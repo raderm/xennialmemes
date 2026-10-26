@@ -6,7 +6,7 @@
  * and a description; xm_tag_alias maps retired slugs to the tag they became.
  */
 import { normalizeTag, parseTags } from './util.js';
-import { clearState, getState, setState } from './db.js';
+import { clearTagCaches, getState, setState } from './db.js';
 
 /** Fixed categories, in the order the topics page shows them. */
 export const CATEGORIES = [
@@ -148,7 +148,7 @@ export async function addTags(db, tags) {
 
 /** Forget the cached tag counts; the next page view rebuilds them. */
 export function invalidateTagCounts(db) {
-  return clearState(db, 'tags_used');
+  return clearTagCaches(db);
 }
 
 /**
@@ -200,8 +200,21 @@ export async function tagDetails(db, slugs) {
   return slugs.map((s) => map.get(s) || { tag: s, label: s.replace(/-/g, ' '), category: 'other' });
 }
 
-/** Tags that most often appear on the same posts as `tag`. */
+/**
+ * Tags that most often appear on the same posts as `tag`. Cached per tag in
+ * xm_state (cleared with the tag counts): computing it reads every link of
+ * every post carrying the tag.
+ */
 export async function relatedTags(db, tag, limit = 8) {
+  const key = `related:${tag}`;
+  const cached = await getState(db, key);
+  if (cached) {
+    try {
+      return JSON.parse(cached).slice(0, limit);
+    } catch {
+      // fall through and recompute
+    }
+  }
   const { results } = await db
     .prepare(
       `SELECT t.tag, t.label, t.category, COUNT(*) AS n
@@ -210,11 +223,13 @@ export async function relatedTags(db, tag, limit = 8) {
          JOIN xm_post p ON p.id = a.post_id AND p.status = 'published'
          JOIN xm_tag t ON t.tag = b.tag
         WHERE a.tag = ?
-        GROUP BY t.tag ORDER BY n DESC, t.tag LIMIT ?`
+        GROUP BY t.tag ORDER BY n DESC, t.tag LIMIT 20`
     )
-    .bind(tag, limit)
+    .bind(tag)
     .all();
-  return results;
+  const rows = results.map((r) => ({ tag: r.tag, label: r.label, category: r.category, n: r.n }));
+  await setState(db, key, JSON.stringify(rows));
+  return rows.slice(0, limit);
 }
 
 /**

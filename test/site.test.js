@@ -411,41 +411,63 @@ test('parseServiceAccount forgives common paste slips and explains real problems
   assert.throws(() => parseServiceAccount(Buffer.from('{"a":1}').toString('base64')), /client_email/);
 });
 
-test('images of removed or hidden memes are not served', async () => {
-  const e = env();
+test('images of removed or hidden memes are not served, and serving reads no D1 rows', async () => {
+  const e = env({ E9_ADMIN_API_KEY: 'e9key_admin' });
   const drive = fakeDrive([
     { id: 'a', name: 'a.png', mimeType: 'image/png' },
     { id: 'b', name: 'b.png', mimeType: 'image/png' }
   ]);
   await runIngest(e, { drive, caption: fakeCaption });
-  const keyOf = (id) => e.DB.raw.prepare('SELECT image_key FROM xm_post WHERE drive_file_id = ?').get(id).image_key;
+  const post = (id) => e.DB.raw.prepare('SELECT id, image_key FROM xm_post WHERE drive_file_id = ?').get(id);
   const deps = { verifySession: fakeVerify };
   const get = (key) => handleSite(request(`/i/${key}`), e, deps);
 
-  const live = await get(keyOf('a'));
+  // Serving a published image issues no database queries.
+  let queries = 0;
+  const counted = { ...e, DB: { ...e.DB, prepare: (sql) => (queries++, e.DB.prepare(sql)) } };
+  const live = await handleSite(request(`/i/${post('a').image_key}`), counted, deps);
   assert.equal(live.status, 200);
+  assert.equal(queries, 0);
   assert.equal(live.headers.get('cache-control'), 'public, max-age=86400');
 
-  // Removed from Drive: the image address stops working.
+  // Removed from Drive: the image moves under hidden/ and its address stops working.
   drive.files = drive.files.slice(1);
   await runIngest(e, { drive, caption: fakeCaption });
-  assert.equal((await get(keyOf('a'))).status, 404);
-  assert.ok(e.MEDIA.objects.has(keyOf('a')), 'the file is kept so a restore brings it back');
+  assert.equal((await get(post('a').image_key)).status, 404);
+  assert.ok(e.MEDIA.objects.has(`hidden/${post('a').image_key}`), 'kept for a restore');
+  assert.equal((await get(`hidden/${post('a').image_key}`)).status, 404, 'the hidden/ prefix is never served');
 
-  // Hidden by an admin: same.
-  e.DB.raw.prepare("UPDATE xm_post SET status = 'hidden' WHERE drive_file_id = 'b'").run();
-  assert.equal((await get(keyOf('b'))).status, 404);
+  // Hidden by an admin: same, and un-hiding brings it back.
+  const hide = (status) =>
+    handleSite(
+      request(`/api/site/admin/posts/${post('b').id}`, { method: 'POST', body: { status }, headers: { authorization: 'Bearer e9key_admin' } }),
+      e,
+      deps
+    );
+  assert.equal((await hide('hidden')).status, 200);
+  assert.equal((await get(post('b').image_key)).status, 404);
+  assert.equal((await hide('published')).status, 200);
+  assert.equal((await get(post('b').image_key)).status, 200);
 
-  // Restored to Drive: served again.
+  // Restored to Drive: moved back and served again.
   drive.files = [{ id: 'a', name: 'a.png', mimeType: 'image/png' }, { id: 'b', name: 'b.png', mimeType: 'image/png' }];
   await runIngest(e, { drive, caption: fakeCaption });
-  assert.equal((await get(keyOf('a'))).status, 200);
-
-  // Thumbnails follow their post; unknown keys are 404.
-  e.DB.raw.prepare("UPDATE xm_post SET thumb_key = 'thumbs/a.webp' WHERE drive_file_id = 'a'").run();
-  await e.MEDIA.put('thumbs/a.webp', new Uint8Array([1]), { httpMetadata: { contentType: 'image/webp' } });
-  assert.equal((await get('thumbs/a.webp')).status, 200);
-  e.DB.raw.prepare("UPDATE xm_post SET status = 'hidden' WHERE drive_file_id = 'a'").run();
-  assert.equal((await get('thumbs/a.webp')).status, 404);
+  assert.equal((await get(post('a').image_key)).status, 200);
   assert.equal((await get('nothing-here.png')).status, 404);
+});
+
+test('memes hidden before the image split are moved on the next ingest run', async () => {
+  const e = env();
+  e.DB.raw.exec('DELETE FROM xm_state'); // a site upgraded from before this change
+  await e.MEDIA.put('old-hidden.png', new Uint8Array([1]), { httpMetadata: { contentType: 'image/png' } });
+  e.DB.raw
+    .prepare("INSERT INTO xm_post (slug, title, alt_text, image_key, mime_type, drive_file_id, status) VALUES ('old-hidden', 't', 'a', 'old-hidden.png', 'image/png', 'gone', 'hidden')")
+    .run();
+  const deps = { verifySession: fakeVerify };
+  // Before the move, /i/ still consults the database and refuses it.
+  assert.equal((await handleSite(request('/i/old-hidden.png'), e, deps)).status, 404);
+  await runIngest(e, { drive: fakeDrive([{ id: 'x', name: 'x.png', mimeType: 'image/png' }]), caption: fakeCaption });
+  assert.ok(e.MEDIA.objects.has('hidden/old-hidden.png'));
+  assert.ok(!e.MEDIA.objects.has('old-hidden.png'));
+  assert.equal(e.DB.raw.prepare("SELECT value FROM xm_state WHERE key = 'images_split'").get().value, '1');
 });

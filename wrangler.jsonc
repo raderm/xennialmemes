@@ -52,6 +52,7 @@
     "INGEST_BATCH": "5",
     "TAG_AUTOMERGE": "true",
     "TAG_DESCRIBE_MIN": "3",
+    "LOG_D1_READS": "false",
     "DELEGATE_URL": "https://delegate.engine9.ai",
     "DRIVE_FOLDER_ID": "1I4fxWJ9zSvoX4I7EOIs_YEbCFXJVG3NT",
     "ADMIN_EMAILS": "rader.m@gmail.com",

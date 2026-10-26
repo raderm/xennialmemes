@@ -10,6 +10,7 @@
  */
 import * as data from '../lib/db.js';
 import * as tags from '../lib/tags.js';
+import { setImagesVisible } from '../lib/media.js';
 import { json, safeEqual } from '../lib/util.js';
 import { postCard } from './render.js';
 
@@ -166,7 +167,10 @@ export async function handleSiteApi(request, env, deps) {
     if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
     const status = (await readJson(request)).status;
     if (!['hidden', 'published'].includes(status)) return json(400, { error: 'status must be hidden or published' });
-    await data.setPostStatus(db, postMatch[1], status);
+    const post = await data.getPostById(db, postMatch[1]);
+    if (!post) return json(404, { error: 'No such post.' });
+    await data.setPostStatus(db, post.id, status);
+    if (env.MEDIA) await setImagesVisible(env.MEDIA, post, status === 'published');
     return json(200, { id: Number(postMatch[1]), status });
   }
 

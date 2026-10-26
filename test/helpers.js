@@ -52,12 +52,15 @@ export function createR2() {
   return {
     objects,
     async put(key, value, opts = {}) {
-      objects.set(key, { bytes: new Uint8Array(value), httpMetadata: opts.httpMetadata || {} });
+      objects.set(key, { bytes: new Uint8Array(value), httpMetadata: opts.httpMetadata || {}, customMetadata: opts.customMetadata || {} });
     },
     async get(key) {
       const o = objects.get(key);
       if (!o) return null;
       return {
+        httpMetadata: o.httpMetadata,
+        customMetadata: o.customMetadata,
+        arrayBuffer: async () => o.bytes.slice().buffer,
         body: new Blob([o.bytes]).stream(),
         httpEtag: '"etag"',
         writeHttpMetadata(headers) {

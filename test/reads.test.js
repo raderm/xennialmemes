@@ -126,3 +126,52 @@ test('everything still works before the xm_state migration has run', async () =>
   d.files.push({ id: 'x', name: 'x meme.png', mimeType: 'image/png' });
   assert.equal((await runIngest(env, { drive: d, caption })).created.length, 1);
 });
+
+import { listPosts } from '../src/lib/db.js';
+import { relatedTags } from '../src/lib/tags.js';
+import { meter, routeName } from '../src/lib/metered.js';
+
+test('tag pages start from the tag\'s links, not from every published post', async () => {
+  const { env } = await seeded(8);
+  const plans = await plansOf(env.DB, (db) => listPosts(db, { tag: 'pogs', before: 6 }));
+  assert.match(plans[0].plan, /SEARCH t USING (COVERING )?INDEX sqlite_autoindex_xm_post_tag_1 \(tag=\? AND post_id<\?\)/);
+  assert.match(plans[0].plan, /SEARCH p USING INTEGER PRIMARY KEY/);
+  assert.doesNotMatch(plans[0].plan, /xm_post_status_id|TEMP B-TREE/, 'no scan and no sort');
+  const { posts, next } = await listPosts(env.DB, { tag: 'pogs', limit: 3 });
+  assert.deepEqual(posts.map((p) => p.id), [8, 7, 6]);
+  assert.equal(next, 6);
+  assert.deepEqual((await listPosts(env.DB, { tag: 'pogs', before: next, limit: 3 })).posts.map((p) => p.id), [5, 4, 3]);
+});
+
+test('related tags are cached per tag and cleared with the tag counts', async () => {
+  const { env, d } = await seeded(4);
+  const first = await relatedTags(env.DB, 'pogs');
+  assert.equal(first.length, 4);
+  const { db, counter } = counting(env.DB);
+  assert.deepEqual(await relatedTags(db, 'pogs'), first);
+  assert.equal(counter.n, 1);
+  d.files.push({ id: 'zzz', name: 'zzz meme.png', mimeType: 'image/png' });
+  await runIngest(env, { drive: d, caption });
+  assert.equal((await relatedTags(env.DB, 'pogs')).length, 5, 'a new meme clears the cache');
+});
+
+test('the meter adds up rows read and written from D1 meta', async () => {
+  const stmt = (meta, rows = [{ a: 1 }]) => ({
+    bind() { return this; },
+    all: async () => ({ results: rows, meta }),
+    run: async () => ({ meta })
+  });
+  const fake = {
+    prepare: (sql) => (sql === 'w' ? stmt({ rows_read: 1, rows_written: 2 }) : stmt({ rows_read: 7, rows_written: 0 })),
+    batch: async (list) => list.map(() => ({ meta: { rows_read: 3, rows_written: 1 } }))
+  };
+  const { db, stats } = meter(fake);
+  assert.deepEqual(await db.prepare('r').bind(1).first(), { a: 1 });
+  assert.equal(await db.prepare('r').first('a'), 1);
+  await db.prepare('w').run();
+  await db.batch([db.prepare('w'), db.prepare('w')]);
+  assert.deepEqual(stats, { rowsRead: 7 + 7 + 1 + 6, rowsWritten: 2 + 2, queries: 5 });
+  assert.equal(routeName('/i/x.png'), 'image');
+  assert.equal(routeName('/api/site/comments'), 'api:comments');
+  assert.equal(routeName('/tag/pogs'), 'tag');
+});

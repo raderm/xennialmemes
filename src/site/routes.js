@@ -4,6 +4,7 @@
  */
 import * as data from '../lib/db.js';
 import * as tagsDb from '../lib/tags.js';
+import { HIDDEN_PREFIX, imagesAreSplit } from '../lib/media.js';
 import { handleSiteApi } from './api.js';
 import {
   favoritesPage,
@@ -30,10 +31,11 @@ function html(body, status = 200, cache = PAGE_CACHE) {
 const IMAGE_CACHE = 'public, max-age=86400';
 
 async function serveImage(env, key, request) {
-  if (!key || key.includes('..')) return null;
-  // Only images of published posts are served: a meme removed from Drive or
-  // hidden by an admin is unreachable even by its direct image address.
-  if (!(await data.imageIsPublished(env.DB, key))) return null;
+  if (!key || key.includes('..') || key.startsWith(HIDDEN_PREFIX)) return null;
+  // Only published memes' images are served. Hidden and removed memes' images
+  // are moved under hidden/ (src/lib/media.js), so R2 alone decides and no
+  // database rows are read. Until that one-time move has run, check D1.
+  if (!(await imagesAreSplit(env)) && !(await data.imageIsPublished(env.DB, key))) return null;
   const object = await env.MEDIA.get(key, { onlyIf: request.headers, range: request.headers });
   if (!object) return null;
   const headers = new Headers();

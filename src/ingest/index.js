@@ -24,6 +24,7 @@ import {
   slugExists,
   syncDriveRemovals
 } from '../lib/db.js';
+import { ensureImagesSplit, setImagesVisible } from '../lib/media.js';
 import { addTags, aliasMap, createMatcher, invalidateTagCounts, resolveTags, vocabulary } from '../lib/tags.js';
 
 const MAX_ATTEMPTS = 3;
@@ -101,6 +102,10 @@ export async function runIngest(env, { limit, drive: driveOverride, caption = ca
 
   const files = await drive.listImages(env.DRIVE_FOLDER_ID);
 
+  // One-time: move images of memes hidden before images were split by
+  // status (see src/lib/media.js). A no-op once done.
+  await ensureImagesSplit(env);
+
   // Listing Drive costs nothing against the database; reading every post to
   // compare does. When the folder holds exactly the files it held after the
   // last clean run, there is nothing to do, so stop after one row read.
@@ -111,7 +116,9 @@ export async function runIngest(env, { limit, drive: driveOverride, caption = ca
 
   // Only trust an empty listing if the folder really is empty: a sharing
   // mistake should not take the whole site down.
-  const removed = files.length ? await syncDriveRemovals(db, files.map((f) => f.id)) : 0;
+  const changed = files.length ? await syncDriveRemovals(db, files.map((f) => f.id)) : [];
+  for (const post of changed) await setImagesVisible(env.MEDIA, post, post.status === 'published');
+  const removed = changed.length;
 
   const known = await knownDriveIds(db);
   const errors = await ingestErrors(db);

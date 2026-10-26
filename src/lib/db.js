@@ -16,23 +16,23 @@ function shapePost(row) {
 
 /** Newest published posts, optionally only those with `tag`, older than `before` (a post id). */
 export async function listPosts(db, { before = null, tag = null, limit = PAGE_SIZE } = {}) {
-  const where = ["p.status = 'published'"];
   const args = [];
-  let from = 'xm_post p';
+  let sql;
   if (tag) {
-    from += ' JOIN xm_post_tag t ON t.post_id = p.id';
-    where.push('t.tag = ?');
+    // Start from the tag's links (primary key tag, post_id gives newest-first
+    // order for free), then fetch each post by id. Starting from xm_post
+    // walked every published post looking for ones with the tag.
+    sql = `SELECT ${POST_COLUMNS} FROM xm_post_tag t CROSS JOIN xm_post p ON p.id = t.post_id
+            WHERE t.tag = ? AND p.status = 'published'${before ? ' AND t.post_id < ?' : ''}
+            ORDER BY t.post_id DESC LIMIT ?`;
     args.push(tag);
+  } else {
+    sql = `SELECT ${POST_COLUMNS} FROM xm_post p WHERE p.status = 'published'${before ? ' AND p.id < ?' : ''}
+            ORDER BY p.id DESC LIMIT ?`;
   }
-  if (before) {
-    where.push('p.id < ?');
-    args.push(Number(before));
-  }
+  if (before) args.push(Number(before));
   args.push(limit + 1);
-  const { results } = await db
-    .prepare(`SELECT ${POST_COLUMNS} FROM ${from} WHERE ${where.join(' AND ')} ORDER BY p.id DESC LIMIT ?`)
-    .bind(...args)
-    .all();
+  const { results } = await db.prepare(sql).bind(...args).all();
   const posts = results.slice(0, limit).map(shapePost);
   const next = results.length > limit ? posts[posts.length - 1].id : null;
   return { posts, next };
@@ -191,25 +191,48 @@ export async function recordIngestError(db, { driveFileId, driveName, error }) {
     .run();
 }
 
-/** Hide posts whose Drive file is gone; re-publish ones that came back. Admin-hidden posts stay hidden. */
+/**
+ * Hide posts whose Drive file is gone; re-publish ones that came back.
+ * Admin-hidden posts stay hidden. Returns the posts that changed, with their
+ * new status and image keys, so the caller can move their images.
+ */
 export async function syncDriveRemovals(db, presentIds) {
   const present = new Set(presentIds);
-  const { results } = await db.prepare('SELECT id, drive_file_id, status FROM xm_post').all();
-  const statements = [];
+  const { results } = await db.prepare('SELECT id, drive_file_id, status, image_key, thumb_key FROM xm_post').all();
+  const changed = [];
   for (const row of results) {
-    if (row.status === 'published' && !present.has(row.drive_file_id)) {
-      statements.push(db.prepare("UPDATE xm_post SET status = 'removed' WHERE id = ?").bind(row.id));
-    } else if (row.status === 'removed' && present.has(row.drive_file_id)) {
-      statements.push(db.prepare("UPDATE xm_post SET status = 'published' WHERE id = ?").bind(row.id));
-    }
+    if (row.status === 'published' && !present.has(row.drive_file_id)) changed.push({ ...row, status: 'removed' });
+    else if (row.status === 'removed' && present.has(row.drive_file_id)) changed.push({ ...row, status: 'published' });
   }
-  if (statements.length) await db.batch(statements);
-  return statements.length;
+  if (changed.length) {
+    await db.batch(changed.map((row) => db.prepare('UPDATE xm_post SET status = ? WHERE id = ?').bind(row.status, row.id)));
+  }
+  return changed;
+}
+
+/** Image keys of posts that are not published (hidden or removed). */
+export async function unpublishedImages(db) {
+  const { results } = await db
+    .prepare("SELECT image_key, thumb_key FROM xm_post WHERE status IN ('hidden', 'removed')")
+    .all();
+  return results;
 }
 
 export async function setPostStatus(db, id, status) {
   await db.prepare('UPDATE xm_post SET status = ? WHERE id = ?').bind(status, Number(id)).run();
-  await clearState(db, 'tags_used');
+  await clearTagCaches(db);
+}
+
+/** Forget cached tag counts and related-tag lists; the next reads rebuild them. */
+export async function clearTagCaches(db) {
+  try {
+    // A key range, not LIKE, so the primary key index is used.
+    await db
+      .prepare("DELETE FROM xm_state WHERE key = 'tags_used' OR (key >= 'related:' AND key < 'related;')")
+      .run();
+  } catch (err) {
+    if (!missingTable(err)) throw err;
+  }
 }
 
 /* ---- members ------------------------------------------------------------ */

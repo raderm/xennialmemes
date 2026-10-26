@@ -26,6 +26,7 @@ import { PersonIdentifierDO } from '@engine9/core/id';
 import { handleSite, notFound } from './site/routes.js';
 import { runIngest } from './ingest/index.js';
 import { runTagUpkeep } from './ingest/tagUpkeep.js';
+import { meter, routeName } from './lib/metered.js';
 
 export { PersonIdentifierDO };
 
@@ -69,8 +70,20 @@ function deps(env) {
 
 export default {
   async fetch(request, env, ctx) {
-    const site = await handleSite(request, env, deps(env));
-    if (site) return site;
+    // Count the D1 rows the site's own queries read for this request. Sent as
+    // response headers (x-d1-rows-read) and, with LOG_D1_READS = "true", logged.
+    const { db, stats } = meter(env.DB);
+    const site = await handleSite(request, { ...env, DB: db }, deps(env));
+    if (site) {
+      const res = new Response(site.body, site);
+      res.headers.set('x-d1-rows-read', String(stats.rowsRead));
+      res.headers.set('x-d1-queries', String(stats.queries));
+      if (env.LOG_D1_READS === 'true') {
+        const route = routeName(new URL(request.url).pathname);
+        console.log(JSON.stringify({ d1: route, rows_read: stats.rowsRead, rows_written: stats.rowsWritten, queries: stats.queries }));
+      }
+      return res;
+    }
 
     const { pathname } = new URL(request.url);
     if (pathname === '/api' || pathname.startsWith('/api/')) {
@@ -82,9 +95,10 @@ export default {
   async scheduled(controller, env, ctx) {
     // Two crons (wrangler.jsonc): Drive ingest every 10 minutes, tag upkeep once a day.
     const job = controller.cron === TAG_UPKEEP_CRON ? ['tag upkeep', runTagUpkeep] : ['ingest', runIngest];
+    const { db, stats } = meter(env.DB);
     ctx.waitUntil(
-      job[1](env).then(
-        (summary) => console.log(job[0], JSON.stringify(summary)),
+      job[1]({ ...env, DB: db }).then(
+        (summary) => console.log(job[0], JSON.stringify({ ...summary, d1: stats })),
         (err) => console.error(`${job[0]} failed`, err?.message || err)
       )
     );
