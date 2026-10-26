@@ -20,6 +20,7 @@ import pluginEntries, { packageVersions } from '@engine9/core/plugins/site';
 import { createPluginRegistry } from '@engine9/core/pluginRegistry';
 import { SqlApiKeyStore } from '@engine9/core/auth';
 import { verifySessionToken } from '@engine9/core/auth/delegate';
+import { roleSegmentId } from '@engine9/core/auth/roles';
 import { BatchLogger, NullLogger, r2Sink } from '@engine9/core/logging';
 import { createApi } from '@engine9/core/api';
 import { PersonIdentifierDO } from '@engine9/core/id';
@@ -55,13 +56,18 @@ function engine9Api(env, ctx) {
       pluginId: env.E9_PLUGIN_ID,
       defaultRemoteInputId: 'website',
       upsertTables: ['person_name', 'person_email', 'person_phone', 'person_address', 'person_segment'],
-      allowedOrigins: env.E9_ALLOWED_ORIGINS || ''
+      allowedOrigins: env.E9_ALLOWED_ORIGINS || '',
+      // engine9's standard roles: the account's `admin` role segment. Members
+      // get it in their session's roles at login (see src/site/api.js adminStatus).
+      roles: 'standard'
     }
   });
 }
 
 function deps(env) {
   return {
+    loginEnabled: !!env.SESSION_SECRET,
+    adminRoleId: roleSegmentId(env.E9_ACCOUNT_ID || 'xennialmemes', 'admin'),
     verifySession: (token) => (env.SESSION_SECRET ? verifySessionToken(token, { secret: env.SESSION_SECRET }) : null),
     runIngest,
     runTagUpkeep

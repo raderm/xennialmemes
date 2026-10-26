@@ -83,10 +83,12 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
     <nav class="nav" aria-label="Site">
       <a href="/tags">Topics</a>
       <a href="/favorites" class="nav-favs" hidden>Your favorites</a>
+      <span class="admin-badge" data-admin-badge hidden>Admin</span>
       <span data-e9-login-widget></span>
     </nav>
   </div>
   ${SQUIGGLE}
+  <p class="account-msg" role="status" data-account-msg hidden></p>
 </header>
 <main id="main">
 ${body}
@@ -253,8 +255,10 @@ export function postPage(env, { post, tags = post.tags, comments, neighbours: ne
         <span class="fav-count" data-fav-count>${post.favorite_count || 0}</span>
       </button>
       <button type="button" class="button-quiet" data-share>Copy link</button>
+      <button type="button" class="button-quiet admin-only" data-edit-post hidden>Edit</button>
       <button type="button" class="button-quiet admin-only" data-hide-post hidden>Hide from site</button>
     </div>
+    <p class="form-msg" role="status" data-post-msg></p>
     ${tagLinks(tags, { label: 'Topics in this meme' })}
     <details class="alt-text">
       <summary>Image description</summary>
@@ -299,6 +303,21 @@ ${related.map(postCard).join('\n')}
     <input id="handle-input" name="handle" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}" required autocomplete="nickname">
     <p class="form-msg" role="status" data-handle-msg></p>
     <div class="form-row"><button type="submit" class="button" value="save">Save handle</button><button type="button" class="button-quiet" data-handle-cancel>Cancel</button></div>
+  </form>
+</dialog>
+<dialog class="handle-dialog edit-dialog" data-edit-dialog>
+  <form method="dialog" data-edit-form>
+    <h2>Edit this meme</h2>
+    <label for="edit-title">Title</label>
+    <input id="edit-title" name="title" maxlength="120" required>
+    <label for="edit-description">Description <span class="hint">(search snippet, up to 300 characters)</span></label>
+    <textarea id="edit-description" name="description" rows="3" maxlength="300"></textarea>
+    <label for="edit-alt">Alt text <span class="hint">(describe the picture and transcribe its words)</span></label>
+    <textarea id="edit-alt" name="alt_text" rows="5" maxlength="600" required></textarea>
+    <label for="edit-tags">Tags <span class="hint">(comma-separated, up to 12; existing tags are matched, new ones are created)</span></label>
+    <input id="edit-tags" name="tags" autocomplete="off">
+    <p class="form-msg" role="status" data-edit-msg></p>
+    <div class="form-row"><button type="submit" class="button" value="save">Save changes</button><button type="button" class="button-quiet" data-edit-cancel>Cancel</button></div>
   </form>
 </dialog>`;
   return layout(env, {

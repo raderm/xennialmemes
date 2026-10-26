@@ -1,0 +1,113 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createD1, createR2, fakePng, request } from './helpers.js';
+import { handleSite } from '../src/site/routes.js';
+import { adminStatus } from '../src/site/api.js';
+import { runIngest } from '../src/ingest/index.js';
+import { normalizeCaption } from '../src/ingest/caption.js';
+import { usedTags } from '../src/lib/tags.js';
+
+const ADMIN_ROLE = '11111111-2222-5333-8444-555555555555';
+
+/** Sessions in these tests: "p<id>[:L<level>][:admin][:email]" */
+function verify(token) {
+  const m = /^p(\d+)((?::[^:]+)*)$/.exec(token || '');
+  if (!m) return null;
+  const parts = m[2].split(':').filter(Boolean);
+  const level = parts.find((x) => /^L\d$/.test(x));
+  return {
+    personId: Number(m[1]),
+    level: level ? Number(level.slice(1)) : 1,
+    roles: parts.includes('admin') ? [ADMIN_ROLE] : [],
+    email: parts.find((x) => x.includes('@'))
+  };
+}
+const deps = { verifySession: verify, adminRoleId: ADMIN_ROLE, loginEnabled: true };
+const caption = async ({ hint }) =>
+  normalizeCaption({ title: `Title ${hint}`, alt_text: `Alt ${hint}`, description: 'desc', filename: hint, tags: [{ tag: 'pogs', label: 'Pogs', category: 'toys' }] });
+
+async function site() {
+  const env = { DB: createD1(), MEDIA: createR2(), DRIVE_FOLDER_ID: 'f', ADMIN_EMAILS: 'boss@example.com' };
+  const drive = { files: [{ id: 'a', name: 'a meme.png', mimeType: 'image/png' }], async listImages() { return this.files; }, download: async () => fakePng(800, 600) };
+  await runIngest(env, { drive, caption });
+  return env;
+}
+const call = (env, path, opts = {}, d = deps) => handleSite(request(path, opts), env, d);
+
+test('admin = the engine9 admin role at Level 3, or a verified ADMIN_EMAILS address', () => {
+  const env = { ADMIN_EMAILS: 'boss@example.com' };
+  assert.equal(adminStatus(verify('p1:L3:admin'), env, deps).isAdmin, true);
+  assert.deepEqual(adminStatus(verify('p1:L1:admin'), env, deps), { isAdmin: false, hasRole: true, levelOk: false });
+  assert.equal(adminStatus(verify('p1:L1:boss@example.com'), env, deps).isAdmin, true);
+  assert.equal(adminStatus(verify('p1:L3'), env, deps).isAdmin, false);
+  assert.equal(adminStatus(null, env, deps).isAdmin, false);
+});
+
+test('/me reports admin status and explains a role held at too low a level', async () => {
+  const env = await site();
+  const admin = await (await call(env, '/api/site/me', { session: 'p1:L3:admin' })).json();
+  assert.equal(admin.isAdmin, true);
+  assert.equal(admin.adminNote, null);
+  const low = await (await call(env, '/api/site/me', { session: 'p1:L1:admin' })).json();
+  assert.equal(low.isAdmin, false);
+  assert.match(low.adminNote, /Google/);
+});
+
+test('401s say why there is no session', async () => {
+  const env = await site();
+  let res = await call(env, '/api/site/me');
+  assert.equal((await res.json()).reason, 'no_session');
+  res = await call(env, '/api/site/me', { session: 'garbage' });
+  assert.equal((await res.json()).reason, 'invalid_session');
+  res = await call(env, '/api/site/me', { session: 'p1' }, { ...deps, loginEnabled: false });
+  const body = await res.json();
+  assert.equal(body.reason, 'login_disabled');
+  assert.match(body.error, /SESSION_SECRET/);
+});
+
+test('admins can read and edit every text field and the tags of a post', async () => {
+  const env = await site();
+  const id = env.DB.raw.prepare('SELECT id FROM xm_post').get().id;
+  const admin = { session: 'p1:L3:admin' };
+
+  assert.equal((await call(env, `/api/site/admin/posts/${id}`, { session: 'p2:L3' })).status, 403);
+  const before = await (await call(env, `/api/site/admin/posts/${id}`, admin)).json();
+  assert.equal(before.title, 'Title a meme');
+  assert.deepEqual(before.tags.map((t) => t.tag), ['pogs']);
+
+  const res = await call(env, `/api/site/admin/posts/${id}/edit`, {
+    method: 'POST',
+    ...admin,
+    body: {
+      title: '  Pogs:   the   playground  economy ',
+      description: 'Slammers, kini and trading on the blacktop.',
+      alt_text: 'A stack of Pogs with a gold slammer on top.',
+      tags: ['POGS', 'Saved by the Bell', 'pog'] // existing (case), new, and a variant of existing
+    }
+  });
+  assert.equal(res.status, 200);
+  const after = await res.json();
+  assert.equal(after.title, 'Pogs: the playground economy');
+  assert.equal(after.alt_text, 'A stack of Pogs with a gold slammer on top.');
+  assert.deepEqual(after.tags.map((t) => t.tag), ['pogs', 'saved-by-the-bell']);
+  assert.deepEqual(after.created_tags, ['saved-by-the-bell']);
+  assert.equal(env.DB.raw.prepare("SELECT category FROM xm_tag WHERE tag='saved-by-the-bell'").get().category, 'other');
+  assert.deepEqual(JSON.parse(env.DB.raw.prepare('SELECT tags FROM xm_post WHERE id = ?').get(id).tags), ['pogs', 'saved-by-the-bell']);
+  assert.deepEqual((await usedTags(env.DB)).map((t) => t.tag).sort(), ['pogs', 'saved-by-the-bell'], 'tag counts refreshed');
+
+  // The post page shows the edits.
+  const slug = env.DB.raw.prepare('SELECT slug FROM xm_post WHERE id = ?').get(id).slug;
+  const html = await (await call(env, `/p/${slug}`)).text();
+  assert.match(html, /<h1 class="post-title">Pogs: the playground economy<\/h1>/);
+  assert.match(html, />Saved by the Bell<\/a>/);
+
+  // Partial edits leave other fields alone; validation; removing all tags.
+  await call(env, `/api/site/admin/posts/${id}/edit`, { method: 'POST', ...admin, body: { description: '' } });
+  assert.equal(env.DB.raw.prepare('SELECT title FROM xm_post WHERE id = ?').get(id).title, 'Pogs: the playground economy');
+  assert.equal((await call(env, `/api/site/admin/posts/${id}/edit`, { method: 'POST', ...admin, body: { title: ' ' } })).status, 400);
+  assert.equal((await call(env, `/api/site/admin/posts/${id}/edit`, { method: 'POST', ...admin, body: { alt_text: 'x'.repeat(601) } })).status, 400);
+  assert.equal((await call(env, `/api/site/admin/posts/${id}/edit`, { method: 'POST', ...admin, body: { tags: [] } })).status, 200);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM xm_post_tag WHERE post_id = ?').get(id).n, 0);
+  assert.equal((await call(env, `/api/site/admin/posts/9999/edit`, { method: 'POST', ...admin, body: {} })).status, 404);
+  assert.equal((await call(env, `/api/site/admin/posts/${id}/edit`, { method: 'POST', session: 'p1:L1:admin', body: { title: 'x' } })).status, 403);
+});

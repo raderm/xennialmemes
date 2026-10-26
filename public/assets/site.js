@@ -159,18 +159,48 @@
     return state.id.core.fetch(`/site${path}`, init);
   }
 
+  /** One line under the masthead for login and account problems; empty hides it. */
+  function accountMsg(text) {
+    const el = $('[data-account-msg]');
+    if (!el) return;
+    el.textContent = text || '';
+    el.hidden = !text;
+  }
+
+  /** Turns the Identity Token into a core session. Returns an error message, or null. */
+  async function coreLogin() {
+    try {
+      const result = await state.id.core.login();
+      if (result && result.ok === false) return result.error || 'the server refused the login';
+      return null;
+    } catch (err) {
+      return err?.message || String(err);
+    }
+  }
+
   async function refreshMe({ retryLogin = true } = {}) {
     if (!state.id || !state.id.getIdentity()) {
       state.me = null;
+      accountMsg('');
       return render();
     }
     let res = await siteFetch('/me');
+    let loginError = null;
     if (res.status === 401 && retryLogin) {
       // The Identity Token is still good but the core session lapsed: renew it.
-      await state.id.core.login();
+      loginError = await coreLogin();
       res = await siteFetch('/me');
     }
-    state.me = res.ok ? await res.json() : null;
+    if (res.ok) {
+      state.me = await res.json();
+      accountMsg(state.me.adminNote || '');
+    } else {
+      state.me = null;
+      const body = await res.json().catch(() => ({}));
+      const why = body.error || `the site answered ${res.status}`;
+      accountMsg(`You're signed in, but the site couldn't start your session: ${loginError || why}. Favorites and comments won't work until this is fixed. Try logging out and back in.`);
+      console.warn('xennialmemes: session problem', { status: res.status, body, loginError });
+    }
     render();
   }
 
@@ -182,6 +212,7 @@
   function render() {
     const me = state.me;
     $$('.nav-favs').forEach((a) => (a.hidden = !me));
+    $$('[data-admin-badge]').forEach((b) => (b.hidden = !me?.isAdmin));
     if (page === 'post') renderPost(me);
     if (page === 'favorites') renderFavorites(me);
   }
@@ -286,7 +317,12 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ post_id: postId })
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        $('[data-post-msg]').textContent = `Couldn't save that favorite: ${body.error || `error ${res.status}`}`;
+        return;
+      }
+      $('[data-post-msg]').textContent = '';
       const { favorited, count } = await res.json();
       state.me.favorites = favorited
         ? [...state.me.favorites, postId]
@@ -296,22 +332,76 @@
     });
 
     $('[data-share]').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
       try {
         await navigator.clipboard.writeText(location.href.split('?')[0]);
-        event.currentTarget.textContent = 'Link copied';
+        button.textContent = 'Link copied';
       } catch {
-        event.currentTarget.textContent = 'Copy failed';
+        button.textContent = 'Copy failed';
+      }
+    });
+
+    $('[data-edit-post]')?.addEventListener('click', async () => {
+      const dialog = $('[data-edit-dialog]');
+      const form = $('[data-edit-form]');
+      const msg = $('[data-edit-msg]');
+      msg.textContent = 'Loading…';
+      const res = await siteFetch(`/admin/posts/${postId}`);
+      const post = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        $('[data-post-msg]').textContent = `Couldn't open the editor: ${post.error || `error ${res.status}`}`;
+        return;
+      }
+      msg.textContent = '';
+      form.elements.title.value = post.title || '';
+      form.elements.description.value = post.description || '';
+      form.elements.alt_text.value = post.alt_text || '';
+      form.elements.tags.value = (post.tags || []).map((t) => t.label || t.slug).join(', ');
+      dialog.showModal();
+      form.elements.title.focus();
+    });
+
+    $('[data-edit-cancel]')?.addEventListener('click', () => $('[data-edit-dialog]').close());
+
+    $('[data-edit-form]')?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const msg = $('[data-edit-msg]');
+      const button = form.querySelector('button[type=submit]');
+      button.disabled = true;
+      msg.textContent = 'Saving…';
+      try {
+        const res = await siteFetch(`/admin/posts/${postId}/edit`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            title: form.elements.title.value,
+            description: form.elements.description.value,
+            alt_text: form.elements.alt_text.value,
+            tags: form.elements.tags.value.split(',').map((t) => t.trim()).filter(Boolean)
+          })
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          msg.textContent = body.error || `Couldn't save (error ${res.status}).`;
+          return;
+        }
+        msg.textContent = 'Saved.';
+        location.reload();
+      } finally {
+        button.disabled = false;
       }
     });
 
     $('[data-hide-post]')?.addEventListener('click', async (event) => {
+      const button = event.currentTarget;
       if (!confirm('Hide this meme from the site? You can bring it back from the admin API.')) return;
       const res = await siteFetch(`/admin/posts/${postId}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ status: 'hidden' })
       });
-      event.currentTarget.textContent = res.ok ? 'Hidden' : 'Could not hide';
+      button.textContent = res.ok ? 'Hidden' : 'Could not hide';
     });
 
     $('[data-comment-form]').addEventListener('submit', async (event) => {
@@ -396,16 +486,23 @@
     siteName: cfg.siteName,
     labels: { login: 'Log in' },
     async onLogin() {
-      await state.id.core.login();
+      const loginError = await coreLogin();
       await refreshMe({ retryLogin: false });
+      if (loginError && !state.me) {
+        accountMsg(`You're signed in, but the site couldn't start your session: ${loginError}. Favorites and comments won't work until this is fixed.`);
+      }
       return undefined; // let the widget show what delegate shared
     },
     onLogout() {
       state.me = null;
+      accountMsg('');
       render();
     }
   });
   Promise.resolve(state.id.ready)
     .then(() => refreshMe())
-    .catch(() => render());
+    .catch((err) => {
+      accountMsg(`Login couldn't start: ${err?.message || err}`);
+      render();
+    });
 })();

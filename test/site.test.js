@@ -287,7 +287,7 @@ test('members: handle, favorites, comments, deletes, admin', async () => {
   assert.equal((await call(e, '/api/site/me', { session: 'forged' })).status, 401);
 
   const me = await (await call(e, '/api/site/me', { session: 'person:7' })).json();
-  assert.deepEqual(me, { personId: 7, handle: null, isAdmin: false, favorites: [] });
+  assert.deepEqual(me, { personId: 7, handle: null, level: null, isAdmin: false, adminNote: null, favorites: [] });
 
   // Favorites toggle.
   let fav = await (await call(e, '/api/site/favorites', { method: 'POST', session: 'person:7', body: { post_id: postId } })).json();

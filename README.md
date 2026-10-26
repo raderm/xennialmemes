@@ -75,8 +75,17 @@ ANTHROPIC_API_KEY=sk-ant-...
 GOOGLE_SERVICE_ACCOUNT_JSON=<the key file, base64: base64 -i key.json | tr -d '\n'>
 ```
 
-Also set `ADMIN_EMAILS` in `wrangler.jsonc` to your email. Admins can delete any
-comment and hide any post from its page.
+**Admins.** Give yourself engine9's `admin` role once the site is deployed:
+
+```bash
+npx e9core segment add --url https://xennialmemes.com --segment admin --email you@example.com
+```
+
+Then log out and log in with **Google** (admin tools need Identity Level 3, a
+recent Google sign-in). An **Admin** badge appears in the masthead, and every
+meme page gets **Edit** (title, description, alt text, tags) and **Hide from
+site**; admins can also delete any comment. `ADMIN_EMAILS` in `wrangler.jsonc`
+is a fallback that works for any login that shares a verified email.
 
 ### 4. Try it locally
 
@@ -181,8 +190,15 @@ curl -X POST $SITE/api/site/admin/tags/upkeep -H "Authorization: Bearer $KEY"
 | Change captioning model | `CLAUDE_MODEL` in `wrangler.jsonc` (`claude-haiku-5-5` is cheaper, `claude-sonnet-5-5` reads meme text better) |
 | Update engine9 | `npm install @engine9/core@latest @engine9/schemas@latest`, `npm run deploy`, `npx e9core upgrade --url https://xennialmemes.com` |
 
-Edits to a post's title or alt text are SQL updates for now:
-`npx wrangler d1 execute DB --remote --command "UPDATE xm_post SET alt_text='…' WHERE slug='…'"`.
+To fix a meme's title, description, alt text or tags, press **Edit** on its page
+while logged in as an admin. Tags you type are matched to existing ones
+("tamagotchis" lands on Tamagotchi); anything new becomes a tag in Everything else,
+which the daily upkeep can recategorize. The page address (slug) and image file
+name don't change, so links keep working.
+
+**If login seems to do nothing,** the line under the masthead now says why (for
+example, the session couldn't be started). Common causes: `SESSION_SECRET` isn't set in
+production (`npx wrangler secret list`), or delegate hasn't allowed the domain.
 
 ## Notes
 

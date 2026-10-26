@@ -25,15 +25,36 @@ export function adminEmails(env) {
     .filter(Boolean);
 }
 
-function sessionFrom(request, verifySession) {
+/** The session on the request, plus why there isn't one (for the 401 reason). */
+function sessionFrom(request, deps) {
+  if (deps.loginEnabled === false) return { session: null, reason: 'login_disabled' };
   const token = request.headers.get('x-engine9-session');
-  if (!token) return null;
-  const session = verifySession(token);
-  return session && Number.isInteger(session.personId) ? session : null;
+  if (!token) return { session: null, reason: 'no_session' };
+  const session = deps.verifySession(token);
+  if (!session || !Number.isInteger(session.personId)) return { session: null, reason: 'invalid_session' };
+  return { session, reason: null };
 }
 
-function isAdminSession(session, env) {
-  return !!session?.email && adminEmails(env).includes(String(session.email).toLowerCase());
+const SESSION_ERRORS = {
+  login_disabled: 'Login is not enabled on the server: the SESSION_SECRET secret is missing.',
+  no_session: 'Log in first.',
+  invalid_session: 'Your session has expired or is no longer valid. Log in again.'
+};
+
+/** Identity Level the engine9 admin role requires (core's STANDARD_ROLES): a recent Google sign-in. */
+export const ADMIN_MIN_LEVEL = 3;
+
+/**
+ * Admin = the account's engine9 `admin` role (granted with
+ * `npx e9core segment add --url … --segment admin --email …`) at Identity
+ * Level 3 or above, or a verified email listed in ADMIN_EMAILS.
+ */
+export function adminStatus(session, env, deps = {}) {
+  if (!session) return { isAdmin: false, hasRole: false };
+  const hasRole = !!deps.adminRoleId && Array.isArray(session.roles) && session.roles.includes(deps.adminRoleId);
+  const levelOk = (Number(session.level) || 0) >= ADMIN_MIN_LEVEL;
+  const byEmail = !!session.email && adminEmails(env).includes(String(session.email).toLowerCase());
+  return { isAdmin: (hasRole && levelOk) || byEmail, hasRole, levelOk };
 }
 
 function hasAdminKey(request, env) {
@@ -61,9 +82,10 @@ export async function handleSiteApi(request, env, deps) {
   const path = url.pathname.replace(/^\/api\/site/, '') || '/';
   const method = request.method.toUpperCase();
   const db = env.DB;
-  const session = sessionFrom(request, deps.verifySession);
-  const isAdmin = isAdminSession(session, env);
-  const needSession = () => json(401, { error: 'Log in first.' });
+  const { session, reason: sessionReason } = sessionFrom(request, deps);
+  const admin = adminStatus(session, env, deps);
+  const isAdmin = admin.isAdmin;
+  const needSession = () => json(401, { error: SESSION_ERRORS[sessionReason] || 'Log in first.', reason: sessionReason });
 
   // GET /api/site/posts?before=<id>&tag=<tag>  — the infinite-scroll feed.
   if (method === 'GET' && path === '/posts') {
@@ -74,14 +96,20 @@ export async function handleSiteApi(request, env, deps) {
     });
   }
 
-  // GET /api/site/me — who is logged in, their handle and favorites.
+  // GET /api/site/me — who is logged in, their handle, favorites and admin status.
   if (method === 'GET' && path === '/me') {
     if (!session) return needSession();
     const profile = await data.getProfile(db, session.personId);
+    let adminNote = null;
+    if (admin.hasRole && !admin.levelOk) {
+      adminNote = 'You have the admin role, but admin tools need a recent Google sign-in (Identity Level 3). Log out and log in with Google.';
+    }
     return json(200, {
       personId: session.personId,
       handle: profile?.handle || null,
+      level: session.level ?? null,
       isAdmin,
+      adminNote,
       favorites: await data.favoriteIds(db, session.personId)
     });
   }
@@ -159,6 +187,59 @@ export async function handleSiteApi(request, env, deps) {
     if (comment.person_id !== session.personId && !isAdmin) return json(403, { error: 'Not your comment.' });
     await data.deleteComment(db, comment.id);
     return json(200, { deleted: true });
+  }
+
+  // GET /api/site/admin/posts/:id — the editable fields of any post (hidden ones too).
+  const editMatch = path.match(/^\/admin\/posts\/(\d+)(\/edit)?$/);
+  if (method === 'GET' && editMatch && !editMatch[2]) {
+    if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
+    const post = await data.getPostById(db, editMatch[1]);
+    if (!post) return json(404, { error: 'No such post.' });
+    return json(200, {
+      id: post.id,
+      slug: post.slug,
+      status: post.status,
+      title: post.title,
+      description: post.description,
+      alt_text: post.alt_text,
+      tags: await tags.tagDetails(db, post.tags)
+    });
+  }
+
+  // POST /api/site/admin/posts/:id/edit { title?, description?, alt_text?, tags? }
+  // tags = labels or slugs; existing tags are matched, new ones are created.
+  if (method === 'POST' && editMatch && editMatch[2]) {
+    if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
+    const post = await data.getPostById(db, editMatch[1]);
+    if (!post) return json(404, { error: 'No such post.' });
+    const input = await readJson(request);
+    const clean = (v) => (v === undefined ? undefined : String(v ?? '').replace(/\s+/g, ' ').trim());
+    const fields = { title: clean(input.title), description: clean(input.description), alt_text: clean(input.alt_text) };
+    const limits = { title: [1, 120], description: [0, 300], alt_text: [1, 600] };
+    for (const [key, [min, max]] of Object.entries(limits)) {
+      const v = fields[key];
+      if (v === undefined) continue;
+      if (v.length < min) return json(400, { error: `${key.replace('_', ' ')} can't be empty.`, field: key });
+      if (v.length > max) return json(400, { error: `${key.replace('_', ' ')} is limited to ${max} characters.`, field: key });
+    }
+    await data.updatePostText(db, post.id, fields);
+    let tagResult = null;
+    if (input.tags !== undefined) {
+      if (!Array.isArray(input.tags)) return json(400, { error: 'tags must be a list', field: 'tags' });
+      if (input.tags.length > 12) return json(400, { error: 'At most 12 tags.', field: 'tags' });
+      tagResult = await tags.setPostTags(db, post.id, input.tags);
+    }
+    await tags.invalidateTagCounts(db);
+    const updated = await data.getPostById(db, post.id);
+    return json(200, {
+      id: updated.id,
+      slug: updated.slug,
+      title: updated.title,
+      description: updated.description,
+      alt_text: updated.alt_text,
+      tags: await tags.tagDetails(db, updated.tags),
+      created_tags: tagResult?.created.map((t) => t.tag) || []
+    });
   }
 
   // POST /api/site/admin/posts/:id { status: "hidden" | "published" }

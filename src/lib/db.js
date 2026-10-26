@@ -218,6 +218,19 @@ export async function unpublishedImages(db) {
   return results;
 }
 
+/** Update any of a post's text fields; undefined fields are left alone. */
+export async function updatePostText(db, id, { title, description, alt_text: altText } = {}) {
+  const sets = [];
+  const args = [];
+  for (const [column, value] of [['title', title], ['description', description], ['alt_text', altText]]) {
+    if (value === undefined) continue;
+    sets.push(`${column} = ?`);
+    args.push(value);
+  }
+  if (!sets.length) return;
+  await db.prepare(`UPDATE xm_post SET ${sets.join(', ')} WHERE id = ?`).bind(...args, Number(id)).run();
+}
+
 export async function setPostStatus(db, id, status) {
   await db.prepare('UPDATE xm_post SET status = ? WHERE id = ?').bind(status, Number(id)).run();
   await clearTagCaches(db);

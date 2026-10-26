@@ -312,3 +312,25 @@ export async function mergeTag(db, from, to, reason = 'auto-merge') {
   await invalidateTagCounts(db);
   return postIds.length;
 }
+
+/**
+ * Replace a post's tags with `inputs` (labels or slugs, as an admin typed
+ * them). Each is matched against the vocabulary (spelling variants and
+ * retired slugs included); anything new is added with category "other" for
+ * the daily upkeep to sort. Returns { tags, created }.
+ */
+export async function setPostTags(db, postId, inputs) {
+  const [vocab, aliases] = await Promise.all([vocabulary(db), aliasMap(db)]);
+  const items = inputs
+    .map((raw) => String(raw ?? '').trim())
+    .filter(Boolean)
+    .map((text) => ({ tag: text, label: text }));
+  const { tags, created } = resolveTags(items, createMatcher(vocab, aliases), { max: 12 });
+  await addTags(db, created);
+  await db.batch([
+    db.prepare('DELETE FROM xm_post_tag WHERE post_id = ?').bind(Number(postId)),
+    ...tags.map((tag) => db.prepare('INSERT OR IGNORE INTO xm_post_tag (post_id, tag) VALUES (?, ?)').bind(Number(postId), tag)),
+    db.prepare('UPDATE xm_post SET tags = ? WHERE id = ?').bind(JSON.stringify(tags), Number(postId))
+  ]);
+  return { tags, created };
+}

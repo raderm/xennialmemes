@@ -617,7 +617,8 @@ main > .tags {
 
 textarea,
 input[type='text'],
-.handle-dialog input {
+.handle-dialog input,
+.handle-dialog textarea {
   width: 100%;
   font: inherit;
   color: var(--ink);
@@ -678,6 +679,38 @@ textarea:focus,
   display: block;
   font-weight: 700;
   margin: 14px 0 6px;
+}
+
+.edit-dialog {
+  max-width: min(560px, calc(100vw - 32px));
+  width: 100%;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+.edit-dialog .hint {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.admin-badge {
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.account-msg {
+  max-width: 1600px;
+  margin: 8px auto 0;
+  padding: 10px 16px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 0.95rem;
 }
 
 .notfound {
