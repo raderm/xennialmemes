@@ -52,9 +52,22 @@ test('image check uses the image and thumbnail indexes, not a scan of posts', as
 test('related posts start from the post\'s tags, not from every published post', async () => {
   const { env } = await seeded();
   const plans = await plansOf(env.DB, (db) => relatedPosts(db, 1));
-  assert.doesNotMatch(plans[0].plan, /xm_post_status_id|SCAN xm_post\b/);
-  assert.match(plans[0].plan, /SEARCH p USING INTEGER PRIMARY KEY/);
+  const query = plans.find((x) => /WITH mine/.test(x.sql));
+  assert.doesNotMatch(query.plan, /xm_post_status_id|SCAN xm_post\b/);
+  assert.match(query.plan, /SEARCH p USING INTEGER PRIMARY KEY/);
   assert.ok((await relatedPosts(env.DB, 1)).length > 0);
+});
+
+test('related posts are cached per post and cleared when posts change', async () => {
+  const { env } = await seeded(6);
+  const first = await relatedPosts(env.DB, 1);
+  assert.ok(first.some((p) => p.id === 2));
+  const { db, counter } = counting(env.DB);
+  assert.equal(JSON.stringify(await relatedPosts(db, 1)), JSON.stringify(first));
+  assert.equal(counter.n, 1, 'a cached read is a single one-row query');
+  // Hiding a post clears the caches, so it drops out of More like this.
+  await setPostStatus(env.DB, 2, 'hidden');
+  assert.ok(!(await relatedPosts(env.DB, 1)).some((p) => p.id === 2));
 });
 
 test('tag counts are computed once and reused until something changes', async () => {

@@ -237,6 +237,24 @@ export async function relatedTags(db, tag, limit = 8) {
  * more, so two memes about the same show outrank two that are merely "90s".
  */
 export async function relatedPosts(db, postId, limit = 6) {
+  // Cached per post in xm_state (about 1 row read instead of ~900), under the
+  // same 'related:' key range that clearTagCaches empties whenever posts or
+  // tags change, so hidden, removed or edited memes drop out on the next view.
+  const key = `related:p:${postId}`;
+  const cached = await getState(db, key);
+  if (cached) {
+    try {
+      return JSON.parse(cached).slice(0, limit);
+    } catch {
+      // fall through and recompute
+    }
+  }
+  const results = await computeRelatedPosts(db, postId, limit);
+  await setState(db, key, JSON.stringify(results));
+  return results;
+}
+
+async function computeRelatedPosts(db, postId, limit) {
   // CROSS JOIN fixes the join order: start from this post's tags, then their
   // posts, then each post by id. Left to itself SQLite walked every
   // published post first.
