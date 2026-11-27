@@ -37,7 +37,7 @@ export function postCard(post) {
   const tag = firstTag(post);
   return `<article class="tile" data-id="${post.id}" style="--ar:${w}/${h}">
   <a class="tile-img" href="${href}" tabindex="-1"><img src="${e(thumbUrl(post))}" alt="${e(post.alt_text)}" width="${w}" height="${h}" loading="lazy" decoding="async"></a>
-  <h3 class="tile-title"><a href="${href}">${e(post.title)}</a></h3>${post.description ? `\n  <p class="tile-desc">${e(post.description)}</p>` : ''}${tag ? `\n  <a class="tile-tag" href="${tagHref(tag)}">${e(tagLabel(tag))}</a>` : ''}
+  <h3 class="tile-title"><a href="${href}">${e(post.title)}</a></h3>${tag ? `\n  <a class="tile-tag" href="${tagHref(tag)}">${e(tagLabel(tag))}</a>` : ''}
 </article>`;
 }
 

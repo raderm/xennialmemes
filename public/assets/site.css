@@ -381,7 +381,7 @@ main > .tags {
 }
 
 .tile-title {
-  margin: 9px 0 0;
+  margin: 9px 0 3px;
   font: 700 1rem/1.2 var(--display);
 }
 .tile-title a {
@@ -391,12 +391,6 @@ main > .tags {
 .tile-title a:hover {
   text-decoration: underline;
   text-decoration-color: var(--accent);
-}
-.tile-desc {
-  margin: 3px 0 4px;
-  color: var(--muted);
-  font-size: 0.9rem;
-  line-height: 1.4;
 }
 .tile-tag {
   font: 600 0.75rem/1.4 var(--mono);
