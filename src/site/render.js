@@ -269,7 +269,9 @@ export function postPage(env, { post, tags = post.tags, comments, neighbours: ne
       <a class="button-quiet share-bsky" href="${e(blueskyShareUrl(post.title, `${site.url}/p/${post.slug}`))}" target="_blank" rel="noopener" data-bsky-share>
         <img src="/assets/bluesky.png" alt="" width="20" height="18"> Share to Bluesky
       </a>
-      <a class="button-quiet share-reddit" href="${e(redditShareUrl(post.title, `${site.url}/p/${post.slug}`))}" target="_blank" rel="noopener" data-reddit-share>Share to Reddit</a>
+      <a class="button-quiet share-reddit" href="${e(redditShareUrl(post.title, `${site.url}/p/${post.slug}`))}" target="_blank" rel="noopener" data-reddit-share>
+        <img src="/assets/reddit.png" alt="" width="20" height="20"> Share to Reddit
+      </a>
       <button type="button" class="button-quiet" data-native-share hidden>Share…</button>
       <button type="button" class="button-quiet" data-share>Copy link</button>
       <button type="button" class="button-quiet admin-only" data-edit-post hidden>Edit</button>

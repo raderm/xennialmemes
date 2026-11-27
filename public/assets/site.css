@@ -777,13 +777,15 @@ a.admin-badge {
   }
 }
 
-.share-bsky {
+.share-bsky,
+.share-reddit {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   text-decoration: none;
 }
-.share-bsky img {
+.share-bsky img,
+.share-reddit img {
   display: block;
 }
 
