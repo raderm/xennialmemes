@@ -370,6 +370,33 @@
       }
     });
 
+    // Download: draws the meme with a "curated by" strip along the bottom, in the browser.
+    const download = $('[data-download]');
+    if (download && document.createElement('canvas').getContext) {
+      download.hidden = false;
+      download.addEventListener('click', async () => {
+        const label = download.textContent;
+        download.disabled = true;
+        download.textContent = 'Preparing…';
+        try {
+          const blob = await watermarked(download.dataset.src);
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(blob);
+          link.download = `${download.dataset.name}.png`;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+          ping('download');
+          download.textContent = label;
+        } catch {
+          download.textContent = 'Download failed';
+          setTimeout(() => (download.textContent = label), 3000);
+        }
+        download.disabled = false;
+      });
+    }
+
     $('[data-edit-post]')?.addEventListener('click', async () => {
       const dialog = $('[data-edit-dialog]');
       const form = $('[data-edit-form]');
@@ -848,3 +875,35 @@
       render();
     });
 })();
+
+/** The meme with a strip along the bottom reading "curated by xennialmemes.com", as a PNG blob. */
+async function watermarked(src) {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  // The strip scales with the picture so the text stays readable on big and small memes.
+  const bar = Math.max(36, Math.round(w * 0.055));
+  const size = Math.round(bar * 0.42);
+  const font = `500 ${size}px "IBM Plex Mono", ui-monospace, monospace`;
+  try {
+    // Don't wait long on a slow font; the fallback monospace face is fine.
+    await Promise.race([document.fonts.load(font, 'curated by xennialmemes.com'), new Promise((r) => setTimeout(r, 1500))]);
+  } catch {
+    // Same: carry on with the fallback.
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h + bar;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#e6e5df';
+  ctx.fillRect(0, h, w, bar);
+  ctx.drawImage(img, 0, 0, w, h);
+  ctx.fillStyle = '#15171c';
+  ctx.font = font;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('curated by xennialmemes.com', w / 2, h + bar / 2, w - bar);
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob'))), 'image/png'));
+}

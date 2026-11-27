@@ -20,7 +20,7 @@
  *   blob8 share channel
  */
 export const DATASET = 'xennialmemes_views';
-export const SHARE_CHANNELS = ['bluesky', 'reddit', 'native', 'copy'];
+export const SHARE_CHANNELS = ['bluesky', 'reddit', 'native', 'copy', 'download'];
 
 const BOT_RE = /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|fetch|monitor|uptime|headless|lighthouse|curl|wget|python|node-|axios|go-http|java\//i;
 
@@ -112,7 +112,7 @@ export function sourceName(host) {
   return SOURCE_NAMES.find(([re]) => re.test(host))?.[1] || host;
 }
 
-const CHANNEL_NAMES = { native: 'Phone share', copy: 'Copy link', reddit: 'Reddit', bluesky: 'Bluesky' };
+const CHANNEL_NAMES = { native: 'Phone share', copy: 'Copy link', download: 'Download', reddit: 'Reddit', bluesky: 'Bluesky' };
 
 function regionName(code) {
   try {

@@ -257,6 +257,7 @@ test('post page has meta tags, JSON-LD, and escapes user text', async () => {
   assert.match(html, /property="og:image" content="https:\/\/xennialmemes.com\/i\//);
   assert.match(html, /"@type":"ImageObject"/);
   assert.match(html, /rel="next"/);
+  assert.match(html, /<button[^>]*data-download data-src="\/i\/[^"]+" data-name="[a-z0-9-]+" hidden>Download image<\/button>/);
   const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
   const types = ld['@graph'].map((n) => n['@type']);
   assert.deepEqual(types, ['ImageObject', 'WebPage', 'BreadcrumbList']);

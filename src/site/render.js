@@ -350,6 +350,7 @@ export function postPage(env, { post, tags = post.tags, comments, neighbours: ne
       </a>
       <button type="button" class="button-quiet" data-native-share hidden>Share…</button>
       <button type="button" class="button-quiet" data-share>Copy link</button>
+      ${post.mime_type === 'image/gif' ? '' : `<button type="button" class="button-quiet" data-download data-src="${e(imageUrl(post))}" data-name="${e(post.slug)}" hidden>Download image</button>`}
       <button type="button" class="button-quiet admin-only" data-edit-post hidden>Edit</button>
       <button type="button" class="button-quiet admin-only" data-hide-post hidden>Hide from site</button>
     </div>
@@ -451,8 +452,8 @@ export function privacyPage(env) {
   <p>The anonymous code is a scrambled value made from your connection and browser details, today's date and a secret held by the site. It changes every day, so it cannot follow you from one day to the next, and it cannot be turned back into your IP address. Your IP address, your full browser details and anything else about you are not stored in these counts.</p>
   <p>Known search engine and monitoring robots are not counted. Counts are kept for 90 days. Nothing is sold, shared or used for advertising.</p>
 
-  <h2>Share buttons</h2>
-  <p>When you press Share to Bluesky, Share to Reddit, Share or Copy link, the site records that a share happened and which button it was, nothing more. Bluesky and Reddit only get information from you if you go on to post there, under their own policies.</p>
+  <h2>Share and download buttons</h2>
+  <p>When you press Share to Bluesky, Share to Reddit, Share, Copy link or Download image, the site records that a share happened and which button it was, nothing more. Bluesky and Reddit only get information from you if you go on to post there, under their own policies.</p>
 
   <h2>If you log in</h2>
   <p>Logging in is optional. It lets you save favorites and post comments. Login is provided by engine9, which holds your email address to sign you in. Your browser keeps a login token in its local storage (similar to a cookie, but not sent with every request) so you stay logged in. It is removed when you log out or clear your site data.</p>
