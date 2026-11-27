@@ -272,6 +272,18 @@ test('post page has meta tags, JSON-LD, and escapes user text', async () => {
   assert.equal(escapeHtml('<script>"'), '&lt;script&gt;&quot;');
 });
 
+test('privacy page is public, linked from every footer, and states no cookies', async () => {
+  const e = await seeded();
+  const res = await call(e, '/privacy');
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /<title>Privacy policy \| Xennial Memes<\/title>/);
+  assert.match(html, /sets none/);
+  assert.match(html, /Google Fonts/);
+  assert.doesNotMatch(html, /noindex/);
+  assert.match(await (await call(e, '/')).text(), /<footer[\s\S]*href="\/privacy"/);
+});
+
 test('sitemap, robots, feed, images, tag pages, www redirect', async () => {
   const e = await seeded();
   const sitemap = await (await call(e, '/sitemap.xml')).text();

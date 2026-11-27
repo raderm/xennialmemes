@@ -13,6 +13,7 @@ import {
   statsPage,
   homePage,
   notFoundPage,
+  privacyPage,
   postPage,
   robotsTxt,
   rssXml,
@@ -121,6 +122,7 @@ export async function handleSite(request, env, deps) {
     return html(postPage(env, { post, tags, comments, neighbours: near, related }));
   }
 
+  if (path === '/privacy' || path === '/privacy/') return html(privacyPage(env));
   if (path === '/favorites') return html(favoritesPage(env), 200, 'no-store');
   if (path === '/admin/rewrites') return html(rewritesPage(env), 200, 'no-store');
   if (path === '/admin/stats') return html(statsPage(env), 200, 'no-store');

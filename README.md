@@ -285,3 +285,7 @@ One-time setup, so the stats page can read the data back:
 4. `npx wrangler secret put CF_ACCOUNT_ID` and paste your account ID (dashboard > Workers & Pages, right-hand side).
 
 Counting starts at the first deploy. Until step 3 and 4 are done, the page tells you what's missing.
+
+## Privacy policy
+
+`/privacy` is linked from the footer. It describes the cookie-free stats and the engine9 login, so update it if you add analytics, ads or other third-party services. Set the optional `CONTACT_EMAIL` variable in `wrangler.jsonc` to show an email address for removal requests; without it the page gives no address.

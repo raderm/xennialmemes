@@ -81,7 +81,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 ${body}
 </main>
 <footer class="footer">
-  <p>${e(site.name)}. New memes land here as soon as they're added. <a href="/feed.xml">RSS feed</a></p>
+  <p>${e(site.name)}. New memes land here as soon as they're added. <a href="/feed.xml">RSS feed</a> <span aria-hidden="true">/</span> <a href="/privacy">Privacy</a></p>
 </footer>
 <script>window.XM = ${JSON.stringify({ publicKey: site.publicKey, siteName: site.name }).replace(/</g, '\\u003c')};</script>
 <script type="module" src="/assets/vendor/engine9-id/iife.js"></script>
@@ -423,6 +423,63 @@ ${related.map(postCard).join('\n')}
     imageAlt: post.alt_text,
     page: 'post',
     jsonLd: postJsonLd(site, post, tags, url, crumbs),
+    body
+  });
+}
+
+export const PRIVACY_UPDATED = 'November 27, 2026';
+
+export function privacyPage(env) {
+  const site = siteConfig(env);
+  const contact = env.CONTACT_EMAIL
+    ? `<p>Questions, or want your comments or account data removed? Email <a href="mailto:${e(env.CONTACT_EMAIL)}">${e(env.CONTACT_EMAIL)}</a>.</p>`
+    : '<p>Questions, or want your comments or account data removed? Write to the site owner through the contact details of this domain.</p>';
+  const body = `<article class="policy">
+  <h1 class="page-title">Privacy policy</h1>
+  <p class="policy-date">Last updated <time datetime="2026-11-27">${PRIVACY_UPDATED}</time></p>
+  <p class="policy-lead">${e(site.name)} is a meme collection. Looking at it needs no account, sets no cookies and runs no tracking scripts. This page says what is counted, what is kept and who else is involved.</p>
+
+  <h2>Just looking around</h2>
+  <p>When you open a page, the site counts the visit. Each count keeps only:</p>
+  <ul>
+    <li>which page was viewed (a meme, a topic, the home page or the topics list)</li>
+    <li>the site that sent you here, as a domain only (for example, bsky.app)</li>
+    <li>your country, as estimated by Cloudflare</li>
+    <li>whether you are on a phone, tablet or desktop</li>
+    <li>an anonymous code for estimating how many different people visited</li>
+  </ul>
+  <p>The anonymous code is a scrambled value made from your connection and browser details, today's date and a secret held by the site. It changes every day, so it cannot follow you from one day to the next, and it cannot be turned back into your IP address. Your IP address, your full browser details and anything else about you are not stored in these counts.</p>
+  <p>Known search engine and monitoring robots are not counted. Counts are kept for 90 days. Nothing is sold, shared or used for advertising.</p>
+
+  <h2>Share buttons</h2>
+  <p>When you press Share to Bluesky, Share to Reddit, Share or Copy link, the site records that a share happened and which button it was, nothing more. Bluesky and Reddit only get information from you if you go on to post there, under their own policies.</p>
+
+  <h2>If you log in</h2>
+  <p>Logging in is optional. It lets you save favorites and post comments. Login is provided by engine9, which holds your email address to sign you in. Your browser keeps a login token in its local storage (similar to a cookie, but not sent with every request) so you stay logged in. It is removed when you log out or clear your site data.</p>
+  <p>The site stores the handle you pick, the memes you favorite and the comments you write. Your handle and comments are public, next to the meme. Your email address is not shown to other visitors.</p>
+
+  <h2>Cookies</h2>
+  <p>${e(site.name)} sets none.</p>
+
+  <h2>Who else is involved</h2>
+  <ul>
+    <li><strong>Cloudflare</strong> hosts the site, delivers the pages and images, and stores the data above. Like any host, it sees the IP address of each request in order to answer it, under <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">its own privacy policy</a>.</li>
+    <li><strong>Google Fonts</strong> supplies the typefaces. Your browser fetches them from Google, which receives your IP address when it does, under <a href="https://policies.google.com/privacy" rel="noopener">Google's privacy policy</a>.</li>
+    <li><strong>engine9</strong> handles login, as described above.</li>
+  </ul>
+
+  <h2>Your choices</h2>
+  <p>You can use the whole site except favorites and comments without logging in. You can ask for your handle, favorites and comments to be removed at any time. Because visits are not tied to you, there is no visit history to look up or delete.</p>
+  ${contact}
+
+  <h2>Changes</h2>
+  <p>If this page changes, the date at the top changes with it.</p>
+</article>`;
+  return layout(env, {
+    title: 'Privacy policy',
+    description: `What ${site.name} counts, what it keeps and who else is involved. No cookies, no tracking scripts.`,
+    path: '/privacy',
+    page: 'privacy',
     body
   });
 }
