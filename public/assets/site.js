@@ -537,6 +537,12 @@
     }
     $('[data-rewrites-bar]').hidden = false;
     showCounts(body.counts);
+    const failures = $('[data-rewrites-failures]');
+    const failed = body.failures || [];
+    failures.hidden = !failed.length;
+    $('ul', failures).replaceChildren(
+      ...failed.map((f) => el('li', {}, el('a', { href: `/p/${f.slug}`, target: '_blank', text: f.title }), `: ${f.error || 'no reason recorded'}`))
+    );
     const list = $('[data-rewrites-list]');
     list.replaceChildren(
       ...body.proposals.map((p) =>

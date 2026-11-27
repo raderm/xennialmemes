@@ -251,7 +251,11 @@ export async function handleSiteApi(request, env, deps) {
 
     // GET /api/site/admin/rewrites — proposals waiting for review, plus progress counts.
     if (method === 'GET' && path === '/admin/rewrites') {
-      return json(200, { proposals: await rewrites.listProposals(db), counts: await rewrites.rewriteCounts(db) });
+      return json(200, {
+        proposals: await rewrites.listProposals(db),
+        failures: await rewrites.listFailures(db),
+        counts: await rewrites.rewriteCounts(db)
+      });
     }
     // POST /api/site/admin/rewrites/generate?limit=5[&retry_failed=1] — ask Claude for more proposals.
     if (method === 'POST' && path === '/admin/rewrites/generate') {

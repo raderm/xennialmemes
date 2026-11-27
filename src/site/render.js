@@ -396,6 +396,7 @@ export function rewritesPage(env) {
     <button type="button" class="button" data-rewrites-generate>Propose 5 more</button>
     <button type="button" class="button-quiet" data-rewrites-retry hidden>Retry failed</button>
   </div>
+  <details class="rewrite-failures" data-rewrites-failures hidden><summary>Why some failed</summary><ul></ul></details>
   <form data-rewrites-form hidden>
     <ol class="rewrite-list" data-rewrites-list></ol>
     <div class="form-row rewrite-actions">

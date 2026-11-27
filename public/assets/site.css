@@ -847,3 +847,16 @@ a.admin-badge {
     scroll-behavior: auto !important;
   }
 }
+
+.rewrite-failures {
+  margin: 0 0 16px;
+  font-size: 0.9rem;
+}
+.rewrite-failures summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.rewrite-failures ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}

@@ -39,23 +39,52 @@ function parseJson(text) {
   }
 }
 
-export async function callTool({ apiKey, model = DEFAULT_MODEL, system, content, tool, maxTokens = 1024, fetchImpl = fetch }) {
+/** Statuses worth one more try: rate limits, overload and gateway timeouts. */
+const RETRY_STATUS = new Set([408, 429, 500, 502, 503, 504, 529]);
+export const ATTEMPT_TIMEOUT_MS = 90_000;
+
+export async function callTool({
+  apiKey,
+  model = DEFAULT_MODEL,
+  system,
+  content,
+  tool,
+  maxTokens = 1024,
+  fetchImpl = fetch,
+  attempts = 3,
+  retryDelayMs = 2000,
+  timeoutMs = ATTEMPT_TIMEOUT_MS
+}) {
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set');
-  const res = await fetchImpl(API_URL, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01'
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: maxTokens,
-      system: tool.description ? `${system}\n\nYour reply: ${tool.description}` : system,
-      messages: [{ role: 'user', content }],
-      output_config: { format: { type: 'json_schema', schema: strictSchema(tool.input_schema) } }
-    })
+  const request = JSON.stringify({
+    model,
+    max_tokens: maxTokens,
+    system: tool.description ? `${system}\n\nYour reply: ${tool.description}` : system,
+    messages: [{ role: 'user', content }],
+    output_config: { format: { type: 'json_schema', schema: strictSchema(tool.input_schema) } }
   });
+  let res;
+  for (let attempt = 1; ; attempt++) {
+    let failure = null;
+    try {
+      res = await fetchImpl(API_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+        body: request,
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (!RETRY_STATUS.has(res.status)) break;
+      const body = await res.json().catch(() => ({}));
+      failure = `Claude API error (${res.status}): ${body.error?.message || 'busy'}`;
+    } catch (err) {
+      failure =
+        err?.name === 'TimeoutError' || err?.name === 'AbortError'
+          ? `Claude API timed out after ${Math.round(timeoutMs / 1000)}s`
+          : `Couldn't reach the Claude API: ${err?.message || err}`;
+    }
+    if (attempt >= attempts) throw new Error(`${failure} (tried ${attempts} times)`);
+    await new Promise((r) => setTimeout(r, retryDelayMs * attempt));
+  }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(`Claude API error (${res.status}): ${body.error?.message || 'unknown error'}`);

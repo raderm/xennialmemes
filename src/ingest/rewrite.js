@@ -12,6 +12,7 @@ import { clearTagCaches, getPostById, updatePostText } from '../lib/db.js';
 import { tagDetails } from '../lib/tags.js';
 import { VOICE } from '../voice.js';
 import { callTool, DEFAULT_MODEL } from './claude.js';
+import { resize } from './index.js';
 
 export const REWRITE_BATCH_MAX = 10;
 const TITLE_MAX = 90;
@@ -68,13 +69,29 @@ export async function rewriteText({ bytes, mimeType, post, tags = [], apiKey, mo
 
 const MIME_BY_EXT = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp' };
 
+/** Claude only needs a look at the picture: big originals (and GIFs, which have no thumbnail) are shrunk first. */
+const REWRITE_IMAGE_WIDTH = 800;
+const REWRITE_RESIZE_ABOVE = 1_000_000;
+const REWRITE_MAX_BYTES = 3_500_000;
+
 async function imageFor(env, post) {
   const key = post.thumb_key || post.image_key;
   if (!env.MEDIA || !key) return null;
   const object = await env.MEDIA.get(key);
   if (!object) return null;
-  const mimeType = object.httpMetadata?.contentType || MIME_BY_EXT[key.split('.').pop().toLowerCase()] || 'image/jpeg';
-  return { bytes: new Uint8Array(await object.arrayBuffer()), mimeType };
+  let mimeType = object.httpMetadata?.contentType || MIME_BY_EXT[key.split('.').pop().toLowerCase()] || 'image/jpeg';
+  let bytes = new Uint8Array(await object.arrayBuffer());
+  if (env.IMAGES && (bytes.length > REWRITE_RESIZE_ABOVE || mimeType === 'image/gif')) {
+    try {
+      bytes = await resize(env.IMAGES, bytes, REWRITE_IMAGE_WIDTH, 'image/jpeg');
+      mimeType = 'image/jpeg';
+    } catch {
+      // Fall through: the size check below decides.
+    }
+  }
+  // Too big to send: rewrite from the text and alt text alone.
+  if (bytes.length > REWRITE_MAX_BYTES) return null;
+  return { bytes, mimeType };
 }
 
 /** Published memes with no rewrite row yet (not proposed, decided, hand-edited or failed). */
@@ -84,6 +101,18 @@ async function candidates(db, limit) {
       `SELECT p.id, p.title, p.description, p.alt_text, p.tags, p.image_key, p.thumb_key FROM xm_post p
         WHERE p.status = 'published' AND NOT EXISTS (SELECT 1 FROM xm_rewrite r WHERE r.post_id = p.id)
         ORDER BY p.id DESC LIMIT ?`
+    )
+    .bind(limit)
+    .all();
+  return results;
+}
+
+/** Recent failures with Claude's error, so the review page can say what went wrong. */
+export async function listFailures(db, { limit = 20 } = {}) {
+  const { results } = await db
+    .prepare(
+      `SELECT r.post_id, r.error, p.slug, p.title FROM xm_rewrite r JOIN xm_post p ON p.id = r.post_id
+        WHERE r.status = 'failed' ORDER BY r.created_at DESC LIMIT ?`
     )
     .bind(limit)
     .all();

@@ -123,3 +123,39 @@ test('the review page is admin-only in the browser and kept out of search', asyn
   assert.ok(html.includes('noindex'));
   assert.ok((await (await call(env, '/robots.txt')).text()).includes('Disallow: /admin/'));
 });
+
+test('Claude calls retry busy or slow responses and say plainly what went wrong', async () => {
+  const { callTool } = await import('../src/ingest/claude.js');
+  const tool = { name: 't', input_schema: { type: 'object', properties: { a: { type: 'string' } }, required: ['a'] } };
+  let calls = 0;
+  const flaky = async () => {
+    calls++;
+    if (calls === 1) return new Response(JSON.stringify({ error: { message: 'Overloaded' } }), { status: 529 });
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: '{"a":"ok"}' }], stop_reason: 'end_turn' }));
+  };
+  assert.deepEqual(await callTool({ apiKey: 'k', system: 's', content: [], tool, fetchImpl: flaky, retryDelayMs: 1 }), { a: 'ok' });
+  assert.equal(calls, 2);
+
+  // AbortSignal.timeout doesn't hold the event loop open, so this stand-in does.
+  const hangs = (_url, init) =>
+    new Promise((_, reject) => {
+      const keepAlive = setTimeout(() => {}, 5000);
+      init.signal.addEventListener('abort', () => {
+        clearTimeout(keepAlive);
+        reject(init.signal.reason);
+      });
+    });
+  await assert.rejects(
+    callTool({ apiKey: 'k', system: 's', content: [], tool, fetchImpl: hangs, retryDelayMs: 1, timeoutMs: 20, attempts: 2 }),
+    /timed out after 0s \(tried 2 times\)/
+  );
+});
+
+test('the review page lists why rewrites failed', async () => {
+  const env = await site(['broken one']);
+  await call(env, '/api/site/admin/rewrites/generate', { method: 'POST', session: 'admin' });
+  const body = await (await call(env, '/api/site/admin/rewrites', { session: 'admin' })).json();
+  assert.equal(body.failures.length, 1);
+  assert.match(body.failures[0].error, /declined/);
+  assert.ok(body.failures[0].slug);
+});

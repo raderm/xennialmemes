@@ -74,7 +74,7 @@ export function usefulHint(file) {
   return parts.join(' — ').slice(0, 300);
 }
 
-async function resize(images, bytes, width, format) {
+export async function resize(images, bytes, width, format) {
   const stream = new Blob([bytes]).stream();
   const result = await images.input(stream).transform({ width }).output({ format, quality: 82 });
   const res = result.response();
