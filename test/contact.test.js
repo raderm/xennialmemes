@@ -68,7 +68,7 @@ test('header injection is neutralised', async () => {
   await post({ ...valid, name: 'Pat\r\nBcc: evil@example.com', about: 'x' });
   assert.doesNotMatch(sent[0].subject, /[\r\n]/);
   assert.equal(oneLine('a\r\nb c', 20), 'a b c');
-  assert.equal((await post({ ...valid, email: 'a@b.co\r\nBcc: x@y.zz' })).status, 400);
+  assert.equal((await post({ ...valid, email: 'a@example.org\r\nBcc: x@example.org' })).status, 400);
   assert.equal(sent.length, 1);
 });
 
@@ -109,7 +109,7 @@ test('missing settings fail closed', async () => {
   assert.deepEqual(missingSettings(env), ['CONTACT_TO']);
   assert.equal((await post(valid)).status, 503);
   assert.equal(sent.length, 0);
-  const res = await handleContact({ ...env, CONTACT_TO: 'x@y.zz', EMAIL: null }, new Request('https://xennialmemes.com/'), valid);
+  const res = await handleContact({ ...env, CONTACT_TO: 'x@example.org', EMAIL: null }, new Request('https://xennialmemes.com/'), valid);
   assert.equal(res.status, 503);
 });
 

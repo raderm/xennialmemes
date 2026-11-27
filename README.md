@@ -84,8 +84,9 @@ npx e9core segment add --url https://xennialmemes.com --segment admin --email yo
 Then log out and log in with **Google** (admin tools need Identity Level 3, a
 recent Google sign-in). An **Admin** badge appears in the masthead, and every
 meme page gets **Edit** (title, description, alt text, tags) and **Hide from
-site**; admins can also delete any comment. `ADMIN_EMAILS` in `wrangler.jsonc`
-is a fallback that works for any login that shares a verified email.
+site**; admins can also delete any comment. `ADMIN_EMAILS` (comma-separated)
+is a fallback that works for any login that shares a verified email. It is a
+secret, not a `wrangler.jsonc` var: `npx wrangler secret put ADMIN_EMAILS`.
 
 ### 4. Try it locally
 
@@ -307,3 +308,7 @@ One-time setup:
 5. Deploy. Until all four settings exist the page says the form is not switched on.
 
 Messages are not stored. Defences: hidden trap field, Turnstile, and ten messages per hour overall.
+
+## Keeping email addresses private
+
+No real email address belongs in the repo, in `wrangler.jsonc`, or in a page the site serves. Addresses live in Worker secrets (`CONTACT_TO`, `ADMIN_EMAILS`) and are set with `npx wrangler secret put NAME`. The site itself stores no member emails (only the engine9 person id and the public handle), and contact messages are emailed on, not saved. `test/privacy.test.js` fails if a real-looking address shows up in tracked files, so a new setting that needs an address has to be a secret too. Only reserved example domains (example.com, .org, .net) and service-account addresses are allowed in tests and docs.
