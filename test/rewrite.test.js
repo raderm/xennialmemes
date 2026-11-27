@@ -159,3 +159,29 @@ test('the review page lists why rewrites failed', async () => {
   assert.match(body.failures[0].error, /declined/);
   assert.ok(body.failures[0].slug);
 });
+
+test('hand-edited memes can be re-reviewed without losing the edit until a proposal is applied', async () => {
+  const env = await site(['keep', 'broken one']);
+  const posts = (await env.DB.prepare('SELECT id, title FROM xm_post').all()).results;
+  for (const p of posts) {
+    const title = p.title.includes('broken') ? `Mine broken ${p.id}` : `Mine ${p.id}`;
+    await call(env, `/api/site/admin/posts/${p.id}/edit`, { method: 'POST', session: 'admin', body: { title } });
+  }
+  const gen = (q) => call(env, `/api/site/admin/rewrites/generate?${q}`, { method: 'POST', session: 'admin' }).then((r) => r.json());
+
+  const counts = (await (await call(env, '/api/site/admin/rewrites', { session: 'admin' })).json()).counts;
+  assert.equal(counts.manual, 2);
+
+  const out = await gen('manual=1');
+  assert.equal(out.proposed, 1, 'the failure is not recorded and the other proposal is made');
+  assert.equal(out.counts.manual, 1, 'the failed one stays hand-edited, still protected');
+  assert.equal(out.counts.failed, 0);
+  assert.equal(out.counts.proposed, 1);
+  const keep = posts.find((p) => p.title.startsWith('keep'));
+  assert.equal(env.DB.raw.prepare('SELECT title FROM xm_post WHERE id = ?').get(keep.id).title, `Mine ${keep.id}`, 'nothing changes until applied');
+
+  const list = await (await call(env, '/api/site/admin/rewrites', { session: 'admin' })).json();
+  assert.equal(list.proposals[0].title, `Mine ${keep.id}`);
+  await call(env, '/api/site/admin/rewrites/decide', { method: 'POST', session: 'admin', body: { apply: [{ post_id: keep.id }], skip: [] } });
+  assert.match(env.DB.raw.prepare('SELECT title FROM xm_post WHERE id = ?').get(keep.id).title, /^Voiced /);
+});

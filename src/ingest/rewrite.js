@@ -5,7 +5,9 @@
  *
  * Each proposal is one Claude call with the meme's thumbnail plus its current
  * text and tags. Proposals live in xm_rewrite (migrations-site/0005); memes
- * edited by hand with the Edit button are marked `manual` and skipped.
+ * edited by hand with the Edit button are marked `manual` and skipped, until
+ * the admin asks to re-review them (generateRewrites with `manual`). That only
+ * proposes: their text changes only if the proposal is applied.
  */
 import { bytesToBase64 } from '../lib/util.js';
 import { clearTagCaches, getPostById, updatePostText } from '../lib/db.js';
@@ -94,8 +96,19 @@ async function imageFor(env, post) {
   return { bytes, mimeType };
 }
 
-/** Published memes with no rewrite row yet (not proposed, decided, hand-edited or failed). */
-async function candidates(db, limit) {
+/** Published memes with no rewrite row yet (not proposed, decided, hand-edited or failed), or with { manual } the hand-edited ones. */
+async function candidates(db, limit, { manual = false } = {}) {
+  if (manual) {
+    const { results } = await db
+      .prepare(
+        `SELECT p.id, p.title, p.description, p.alt_text, p.tags, p.image_key, p.thumb_key FROM xm_post p
+          JOIN xm_rewrite r ON r.post_id = p.id
+          WHERE p.status = 'published' AND r.status = 'manual' ORDER BY p.id DESC LIMIT ?`
+      )
+      .bind(limit)
+      .all();
+    return results;
+  }
   const { results } = await db
     .prepare(
       `SELECT p.id, p.title, p.description, p.alt_text, p.tags, p.image_key, p.thumb_key FROM xm_post p
@@ -137,10 +150,10 @@ export async function rewriteCounts(db) {
  * Propose rewrites for up to `limit` memes that don't have one yet.
  * @returns {Promise<{ proposed: number, failed: Array<{id, error}>, counts }>}
  */
-export async function generateRewrites(env, { limit = 5, rewrite = rewriteText, retryFailed = false } = {}) {
+export async function generateRewrites(env, { limit = 5, rewrite = rewriteText, retryFailed = false, manual = false } = {}) {
   const db = env.DB;
   if (retryFailed) await db.prepare("DELETE FROM xm_rewrite WHERE status = 'failed'").run();
-  const posts = await candidates(db, Math.max(1, Math.min(Number(limit) || 5, REWRITE_BATCH_MAX)));
+  const posts = await candidates(db, Math.max(1, Math.min(Number(limit) || 5, REWRITE_BATCH_MAX)), { manual });
   const failed = [];
   let proposed = 0;
   await Promise.all(
@@ -158,7 +171,9 @@ export async function generateRewrites(env, { limit = 5, rewrite = rewriteText, 
         await db
           .prepare(
             `INSERT INTO xm_rewrite (post_id, status, title, description) VALUES (?, 'proposed', ?, ?)
-             ON CONFLICT (post_id) DO NOTHING`
+             ON CONFLICT (post_id) DO ${
+               manual ? "UPDATE SET status = 'proposed', title = excluded.title, description = excluded.description, error = NULL, decided_at = NULL" : 'NOTHING'
+             }`
           )
           .bind(post.id, text.title, text.description)
           .run();
@@ -166,6 +181,7 @@ export async function generateRewrites(env, { limit = 5, rewrite = rewriteText, 
       } catch (err) {
         const error = String(err?.message || err).slice(0, 500);
         failed.push({ id: post.id, error });
+        if (manual) return; // a hand-edited meme stays protected; try again later
         await db
           .prepare(`INSERT INTO xm_rewrite (post_id, status, error) VALUES (?, 'failed', ?) ON CONFLICT (post_id) DO NOTHING`)
           .bind(post.id, error)

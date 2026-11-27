@@ -523,6 +523,9 @@
     if (c.failed) parts.push(`${c.failed} failed`);
     $('[data-rewrites-counts]').textContent = parts.join(' · ');
     $('[data-rewrites-retry]').hidden = !c.failed;
+    const manual = $('[data-rewrites-manual]');
+    manual.hidden = !c.manual;
+    manual.textContent = `Re-review hand-edited (${c.manual})`;
     $('[data-rewrites-generate]').disabled = !c.remaining;
   }
 
@@ -573,12 +576,13 @@
   }
 
   function wireRewrites() {
-    const generate = async (retry) => {
+    const generate = async (mode) => {
       const button = $('[data-rewrites-generate]');
       button.disabled = true;
       button.textContent = 'Asking Claude…';
+      const extra = mode === 'retry' ? '&retry_failed=1' : mode === 'manual' ? '&manual=1' : '';
       try {
-        const res = await siteFetch(`/admin/rewrites/generate?limit=5${retry ? '&retry_failed=1' : ''}`, { method: 'POST' });
+        const res = await siteFetch(`/admin/rewrites/generate?limit=5${extra}`, { method: 'POST' });
         const body = await res.json().catch(() => ({}));
         const note = !res.ok
           ? body.error || `Couldn't propose rewrites (error ${res.status}).`
@@ -590,8 +594,9 @@
         button.textContent = 'Propose 5 more';
       }
     };
-    $('[data-rewrites-generate]').addEventListener('click', () => generate(false));
-    $('[data-rewrites-retry]').addEventListener('click', () => generate(true));
+    $('[data-rewrites-generate]').addEventListener('click', () => generate(''));
+    $('[data-rewrites-retry]').addEventListener('click', () => generate('retry'));
+    $('[data-rewrites-manual]').addEventListener('click', () => generate('manual'));
 
     const decide = async (which) => {
       const apply = [];

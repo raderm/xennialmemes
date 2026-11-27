@@ -257,7 +257,8 @@ export async function handleSiteApi(request, env, deps) {
         counts: await rewrites.rewriteCounts(db)
       });
     }
-    // POST /api/site/admin/rewrites/generate?limit=5[&retry_failed=1] — ask Claude for more proposals.
+    // POST /api/site/admin/rewrites/generate?limit=5[&retry_failed=1|&manual=1] — ask Claude for more proposals
+    // (manual=1: for memes edited by hand, which are otherwise skipped; nothing changes until applied).
     if (method === 'POST' && path === '/admin/rewrites/generate') {
       try {
         return json(
@@ -265,6 +266,7 @@ export async function handleSiteApi(request, env, deps) {
           await rewrites.generateRewrites(env, {
             limit: Number(url.searchParams.get('limit')) || 5,
             retryFailed: url.searchParams.get('retry_failed') === '1',
+            manual: url.searchParams.get('manual') === '1',
             ...(deps.rewrite ? { rewrite: deps.rewrite } : {})
           })
         );
