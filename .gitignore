@@ -12,5 +12,3 @@ engine9.db
 # Impeccable engine binary, downloaded on first run
 .claude/skills/impeccable/scripts/bin/
 
-# Taste skill build state (written by its finish gate)
-.taste-skill/
