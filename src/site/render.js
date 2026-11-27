@@ -71,8 +71,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
     <nav class="nav" aria-label="Site">
       <a href="/tags">Topics</a>
       <a href="/favorites" class="nav-favs" hidden>Your favorites</a>
-      <a href="/admin/stats" class="nav-stats" data-admin-badge hidden>Stats</a>
-      <a href="/admin/rewrites" class="admin-badge" data-admin-badge hidden title="Admin: review voice rewrites">Admin</a>
+      <a href="/admin/stats" class="admin-badge" data-admin-badge hidden title="Admin: stats and voice rewrites">Admin</a>
       <span data-e9-login-widget></span>
     </nav>
   </div>
@@ -382,8 +381,15 @@ export function favoritesPage(env) {
   return layout(env, { title: 'Your favorites', path: '/favorites', noindex: true, page: 'favorites', body });
 }
 
+/** Links between the admin pages, shown at the top of each. */
+function adminTabs(current) {
+  const item = (href, label, id) => `<a href="${href}"${current === id ? ' aria-current="page"' : ''}>${label}</a>`;
+  return `<nav class="admin-tabs" aria-label="Admin pages">${item('/admin/stats', 'Stats', 'stats')}${item('/admin/rewrites', 'Voice rewrites', 'rewrites')}</nav>`;
+}
+
 export function statsPage(env) {
-  const body = `<div class="stats" data-stats>
+  const body = `${adminTabs('stats')}
+<div class="stats" data-stats>
   <div class="stats-head">
     <div><h1 class="page-title">Site stats</h1><p class="stats-note" data-stats-note>Log in as an admin to see stats.</p></div>
     <div class="range" role="group" aria-label="Date range" data-stats-range hidden>
@@ -408,7 +414,8 @@ export function statsPage(env) {
 }
 
 export function rewritesPage(env) {
-  const body = `<h1 class="page-title">Voice rewrites</h1>
+  const body = `${adminTabs('rewrites')}
+<h1 class="page-title">Voice rewrites</h1>
 <div class="rewrites" data-rewrites>
   <p class="lede">Claude proposes a new title and description for each meme in the site voice (<code>src/voice.js</code>). Nothing changes on the site until you apply it. Alt text is left alone, and memes you've edited by hand are skipped unless you choose to re-review them; even then your text stays until you apply a proposal.</p>
   <p class="empty" data-rewrites-msg>Log in as an admin to review rewrites.</p>

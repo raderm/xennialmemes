@@ -1097,3 +1097,28 @@ a.admin-badge {
     font-size: 1.5rem;
   }
 }
+
+.admin-tabs {
+  display: flex;
+  gap: 0;
+  max-width: 1600px;
+  margin: 18px auto 0;
+  padding: 0 16px;
+}
+.admin-tabs a {
+  padding: 6px 14px;
+  border: 1.5px solid var(--ink);
+  margin-left: -1.5px;
+  font: 600 0.8125rem/1.4 var(--mono);
+  text-decoration: none;
+}
+.admin-tabs a:first-child {
+  margin-left: 0;
+}
+.admin-tabs a[aria-current='page'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.stats {
+  margin-top: 0;
+}
