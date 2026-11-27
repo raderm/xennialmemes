@@ -12,3 +12,4 @@ engine9.db
 # Impeccable engine binary, downloaded on first run
 .claude/skills/impeccable/scripts/bin/
 
+tag-plan.json

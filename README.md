@@ -247,3 +247,15 @@ production (`npx wrangler secret list`), or delegate hasn't allowed the domain.
 - **Database reads (D1 "rows read").** The Free plan allows 5 million a day. Serving an image reads no rows: hidden and removed memes' images are moved under `hidden/` in R2, which `/i/*` never serves. The 10-minute Drive check reads one row when the folder hasn't changed. Tag counts and related tags are cached in `xm_state` and rebuilt only after posts or tags change. Listing, tag-page and related-meme queries go through indexes (`test/reads.test.js` checks their query plans). Every page response carries `x-d1-rows-read` and `x-d1-queries` headers (`curl -sI https://xennialmemes.com/ | grep x-d1`). Set `LOG_D1_READS` to `"true"` in `wrangler.jsonc` to also log reads per request, grouped by route, in `npm run logs`; it's off by default because image requests would add a log line each. For the top queries, run `npx wrangler d1 insights engine9 --sort-by reads`.
 - **Tests.** `npm test` runs the ingest, pages and member API against an
   in-memory SQLite database with Drive, Claude and R2 stubbed out.
+
+## Consolidating tags
+
+Tags used by only one meme clutter the Topics page. To fold them into broader tags (existing, or new ones Claude invents in the site voice) or drop them:
+
+```
+npm run tags:plan      # asks Claude, writes tag-plan.json, changes nothing
+# read and edit tag-plan.json: rename labels, move slugs, delete groups you don't like
+npm run tags:apply     # applies it
+```
+
+Old `/tag/<slug>` addresses redirect to the tag they were folded into. A meme never loses its last tag. New memes can bring new single-use tags again, so re-run `tags:plan` now and then.

@@ -12,6 +12,7 @@ import * as data from '../lib/db.js';
 import * as tags from '../lib/tags.js';
 import { setImagesVisible } from '../lib/media.js';
 import * as rewrites from '../ingest/rewrite.js';
+import * as consolidate from '../ingest/consolidate.js';
 import { json, safeEqual } from '../lib/util.js';
 import { postCard } from './render.js';
 
@@ -324,6 +325,25 @@ export async function handleSiteApi(request, env, deps) {
     }
     const posts = await tags.mergeTag(db, from, to, 'admin');
     return json(200, { from, to, posts });
+  }
+
+  // POST /api/site/admin/tags/consolidate/plan — ask Claude how to fold single-meme tags into broader ones.
+  // Writes nothing; the plan is applied by the call below.
+  if (method === 'POST' && path === '/admin/tags/consolidate/plan') {
+    try {
+      return json(200, await (deps.planConsolidation || consolidate.planConsolidation)(env));
+    } catch (err) {
+      return json(500, { error: err?.message || String(err) });
+    }
+  }
+
+  // POST /api/site/admin/tags/consolidate/apply { groups, drop } — carry out a plan, or part of one.
+  if (method === 'POST' && path === '/admin/tags/consolidate/apply') {
+    const plan = await readJson(request);
+    if (consolidate.planSize(plan) > consolidate.APPLY_MAX_OPERATIONS) {
+      return json(400, { error: `Send at most ${consolidate.APPLY_MAX_OPERATIONS} changes at a time.` });
+    }
+    return json(200, await consolidate.applyConsolidation(db, plan));
   }
 
   // POST /api/site/admin/tags/<tag> { label?, category?, description? } — correct a tag.
