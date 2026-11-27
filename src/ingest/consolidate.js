@@ -195,6 +195,7 @@ async function dropTag(db, slug) {
       db.prepare('UPDATE xm_post SET tags = ? WHERE id = ?').bind(JSON.stringify(parseTags(p.tags).filter((t) => t !== slug)), p.id)
     ),
     db.prepare('DELETE FROM xm_post_tag WHERE tag = ?').bind(slug),
+    db.prepare('DELETE FROM xm_tag_example WHERE tag = ?').bind(slug),
     db.prepare('DELETE FROM xm_tag WHERE tag = ?').bind(slug)
   ]);
   return true;

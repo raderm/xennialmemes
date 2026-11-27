@@ -224,7 +224,7 @@ test('admin tag endpoints: edit, merge, upkeep', async () => {
 
   assert.equal((await call('/api/site/admin/tags/pogs', { label: 'Pogs' }, {})).status, 403);
   let res = await call('/api/site/admin/tags/pogs', { label: 'Pogs', category: 'toys', description: 'Slammers.' });
-  assert.deepEqual(await res.json(), { tag: 'pogs', label: 'Pogs', category: 'toys', description: 'Slammers.' });
+  assert.deepEqual(await res.json(), { tag: 'pogs', label: 'Pogs', category: 'toys', description: 'Slammers.', example: null });
   assert.equal((await call('/api/site/admin/tags/pogs', { category: 'bogus' })).status, 400);
   assert.equal((await call('/api/site/admin/tags/missing', { label: 'x' })).status, 404);
 

@@ -100,8 +100,11 @@ function tagLinks(tags, { current, label = 'Browse by topic', lead = '', allTopi
   if (!tags.length && !allTopics) return '';
   const links = tags.map((t) => {
     const tag = typeof t === 'string' ? t : t.tag;
-    const text = typeof t === 'string' ? tagLabel(t) : t.label || tagLabel(t.tag);
-    return `<a href="${tagHref(tag)}"${tag === current ? ' aria-current="page"' : ''}>${e(text)}</a>`;
+    const name = typeof t === 'string' ? tagLabel(t) : t.label || tagLabel(t.tag);
+    const example = typeof t === 'string' ? '' : t.example || '';
+    // The chip shows a short example; the name is still what screen readers and hovering reveal.
+    const extra = example ? ` aria-label="${e(`${example}: ${name}`)}" title="${e(name)}"` : '';
+    return `<a href="${tagHref(tag)}"${tag === current ? ' aria-current="page"' : ''}${extra}>${e(example || name)}</a>`;
   });
   if (allTopics) links.push('<a class="tags-all" href="/tags">All topics</a>');
   const leadHtml = lead ? `<span class="tags-lead" aria-hidden="true">${e(lead)}</span>` : '';
@@ -147,6 +150,7 @@ export function tagPage(env, { tag, info, posts, next, related, before }) {
   const body = `<header class="tag-head">
   <p class="crumbs"><a href="/tags">Topics</a> <span aria-hidden="true">/</span> <a href="/tags#${e(category)}">${e(categoryLabel(category))}</a></p>
   <h1 class="page-title">${e(label)}</h1>
+  ${info?.example ? `<p class="tag-example">${e(`“${info.example}”`)}</p>` : ''}
   ${info?.description ? `<p class="tag-intro">${e(info.description)}</p>` : ''}
 </header>
 ${related.length ? tagLinks(related, { label: `Often tagged with ${label}`, lead: 'Often tagged with' }) : ''}
@@ -197,10 +201,10 @@ ${groups
   <h2 id="h-${e(g.id)}">${e(g.label)} <span class="count">${g.tags.length}</span></h2>
   <ul class="topic-list">
     ${g.tags
-      .sort((a, b) => a.label.localeCompare(b.label))
+      .sort((a, b) => (a.example || a.label).localeCompare(b.example || b.label))
       .map(
         (t) =>
-          `<li class="${weight(t.n, max)}" data-topic="${e(`${t.label} ${t.tag}`.toLowerCase())}"><a href="${tagHref(t.tag)}">${e(t.label)}</a> <span class="n">${t.n}</span></li>`
+          `<li class="${weight(t.n, max)}" data-topic="${e([t.label, t.example, t.tag].filter(Boolean).join(' ').toLowerCase())}"><a href="${tagHref(t.tag)}"${t.example ? ` title="${e(t.label)}"` : ''}>${e(t.example || t.label)}</a>${t.example ? ` <span class="topic-name">${e(t.label)}</span>` : ''} <span class="n">${t.n}</span></li>`
       )
       .join('\n    ')}
   </ul>

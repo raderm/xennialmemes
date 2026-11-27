@@ -259,3 +259,14 @@ npm run tags:apply     # applies it
 ```
 
 Old `/tag/<slug>` addresses redirect to the tag they were folded into. A meme never loses its last tag. New memes can bring new single-use tags again, so re-run `tags:plan` now and then.
+
+## Tag examples
+
+Chips and topic lists show a short example of each tag ("Time out!" for Saved by the Bell) instead of its name. Tag pages keep the plain name for the heading, title and search snippet, with the example as a subheading.
+
+```
+npm run db:migrate:remote   # adds the xm_tag_example table (run BEFORE deploying this version)
+npm run tags:examples       # asks Claude for an example per tag, writes tag-examples.json, changes nothing
+# read and edit tag-examples.json ("" makes a tag show its name again)
+npm run tags:examples:apply
+```

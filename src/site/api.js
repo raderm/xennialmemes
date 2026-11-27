@@ -13,6 +13,7 @@ import * as tags from '../lib/tags.js';
 import { setImagesVisible } from '../lib/media.js';
 import * as rewrites from '../ingest/rewrite.js';
 import * as consolidate from '../ingest/consolidate.js';
+import * as examples from '../ingest/examples.js';
 import { json, safeEqual } from '../lib/util.js';
 import { postCard } from './render.js';
 
@@ -331,6 +332,25 @@ export async function handleSiteApi(request, env, deps) {
     }
     const posts = await tags.mergeTag(db, from, to, 'admin');
     return json(200, { from, to, posts });
+  }
+
+  // POST /api/site/admin/tags/examples/plan { offset?, taken? } — propose short examples for one batch of tags.
+  // Writes nothing.
+  if (method === 'POST' && path === '/admin/tags/examples/plan') {
+    try {
+      const body = await readJson(request);
+      const options = { offset: body.offset, limit: body.limit, taken: Array.isArray(body.taken) ? body.taken : [] };
+      return json(200, await (deps.planExamples || examples.planExamples)(env, options));
+    } catch (err) {
+      return json(500, { error: err?.message || String(err) });
+    }
+  }
+
+  // POST /api/site/admin/tags/examples/apply { examples: [{ tag, example }] } — save examples ("" clears one).
+  if (method === 'POST' && path === '/admin/tags/examples/apply') {
+    const body = await readJson(request);
+    const items = Array.isArray(body.examples) ? body.examples.slice(0, 100) : [];
+    return json(200, { saved: await tags.setTagExamples(db, items) });
   }
 
   // POST /api/site/admin/tags/consolidate/plan { offset?, proposed? } — ask Claude how to fold one batch of

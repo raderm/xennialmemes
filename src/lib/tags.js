@@ -123,7 +123,7 @@ const PUBLISHED_COUNT = `(SELECT COUNT(*) FROM xm_post_tag pt JOIN xm_post p ON 
 export async function vocabulary(db) {
   const { results } = await db
     .prepare(
-      `SELECT t.tag, t.label, t.category, t.description, t.reviewed_at, ${PUBLISHED_COUNT} AS n
+      `SELECT t.tag, t.label, t.category, t.description, t.reviewed_at, (SELECT x.example FROM xm_tag_example x WHERE x.tag = t.tag) AS example, ${PUBLISHED_COUNT} AS n
          FROM xm_tag t ORDER BY n DESC, t.tag`
     )
     .all();
@@ -170,18 +170,21 @@ export async function usedTags(db, { limit = 500 } = {}) {
   if (!all) {
     const { results } = await db
       .prepare(
-        `SELECT * FROM (SELECT t.tag, t.label, t.category, ${PUBLISHED_COUNT} AS n FROM xm_tag t)
+        `SELECT * FROM (SELECT t.tag, t.label, t.category, (SELECT x.example FROM xm_tag_example x WHERE x.tag = t.tag) AS example, ${PUBLISHED_COUNT} AS n FROM xm_tag t)
           WHERE n > 0 ORDER BY n DESC, tag`
       )
       .all();
-    all = results.map((r) => ({ tag: r.tag, label: r.label, category: r.category, n: r.n }));
+    all = results.map((r) => ({ tag: r.tag, label: r.label, category: r.category, example: r.example || null, n: r.n }));
     await setState(db, 'tags_used', JSON.stringify(all));
   }
   return all.slice(0, limit);
 }
 
 export async function getTag(db, slug) {
-  return db.prepare('SELECT tag, label, category, description FROM xm_tag WHERE tag = ?').bind(slug).first();
+  return db
+    .prepare('SELECT t.tag, t.label, t.category, t.description, (SELECT x.example FROM xm_tag_example x WHERE x.tag = t.tag) AS example FROM xm_tag t WHERE t.tag = ?')
+    .bind(slug)
+    .first();
 }
 
 export async function resolveAlias(db, slug) {
@@ -193,7 +196,7 @@ export async function resolveAlias(db, slug) {
 export async function tagDetails(db, slugs) {
   if (!slugs.length) return [];
   const { results } = await db
-    .prepare(`SELECT tag, label, category FROM xm_tag WHERE tag IN (${slugs.map(() => '?').join(',')})`)
+    .prepare(`SELECT t.tag, t.label, t.category, (SELECT x.example FROM xm_tag_example x WHERE x.tag = t.tag) AS example FROM xm_tag t WHERE t.tag IN (${slugs.map(() => '?').join(',')})`)
     .bind(...slugs)
     .all();
   const map = new Map(results.map((r) => [r.tag, r]));
@@ -217,7 +220,7 @@ export async function relatedTags(db, tag, limit = 8) {
   }
   const { results } = await db
     .prepare(
-      `SELECT t.tag, t.label, t.category, COUNT(*) AS n
+      `SELECT t.tag, t.label, t.category, (SELECT x.example FROM xm_tag_example x WHERE x.tag = t.tag) AS example, COUNT(*) AS n
          FROM xm_post_tag a
          JOIN xm_post_tag b ON b.post_id = a.post_id AND b.tag <> a.tag
          JOIN xm_post p ON p.id = a.post_id AND p.status = 'published'
@@ -227,7 +230,7 @@ export async function relatedTags(db, tag, limit = 8) {
     )
     .bind(tag)
     .all();
-  const rows = results.map((r) => ({ tag: r.tag, label: r.label, category: r.category, n: r.n }));
+  const rows = results.map((r) => ({ tag: r.tag, label: r.label, category: r.category, example: r.example || null, n: r.n }));
   await setState(db, key, JSON.stringify(rows));
   return rows.slice(0, limit);
 }
@@ -313,6 +316,7 @@ export async function mergeTag(db, from, to, reason = 'auto-merge') {
     db.prepare('DELETE FROM xm_post_tag WHERE tag = ?').bind(from),
     db.prepare('UPDATE xm_tag_alias SET tag = ? WHERE tag = ?').bind(to, from),
     db.prepare('INSERT OR REPLACE INTO xm_tag_alias (alias, tag, reason) VALUES (?, ?, ?)').bind(from, to, reason),
+    db.prepare('DELETE FROM xm_tag_example WHERE tag = ?').bind(from),
     db.prepare('DELETE FROM xm_tag WHERE tag = ?').bind(from)
   ];
   // Keep the denormalized xm_post.tags JSON in step.
@@ -351,4 +355,27 @@ export async function setPostTags(db, postId, inputs) {
     db.prepare('UPDATE xm_post SET tags = ? WHERE id = ?').bind(JSON.stringify(tags), Number(postId))
   ]);
   return { tags, created };
+}
+
+/**
+ * Set (or with an empty string, clear) the short example shown for each tag.
+ * `items` are { tag, example }; unknown tags are ignored. Returns how many changed.
+ */
+export async function setTagExamples(db, items) {
+  const known = new Set((await vocabulary(db)).map((t) => t.tag));
+  const statements = [];
+  for (const item of items) {
+    if (!known.has(item?.tag)) continue;
+    const example = String(item.example ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    statements.push(
+      example
+        ? db.prepare('INSERT OR REPLACE INTO xm_tag_example (tag, example) VALUES (?, ?)').bind(item.tag, example)
+        : db.prepare('DELETE FROM xm_tag_example WHERE tag = ?').bind(item.tag)
+    );
+  }
+  if (statements.length) {
+    await db.batch(statements);
+    await invalidateTagCounts(db);
+  }
+  return statements.length;
 }

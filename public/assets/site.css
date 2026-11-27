@@ -219,6 +219,11 @@ main > .tags {
 .crumbs span {
   margin: 0 4px;
 }
+.tag-example {
+  margin: 4px 0 0;
+  font: 500 1.125rem/1.3 var(--mono);
+  color: var(--accent);
+}
 .tag-intro {
   max-width: 62ch;
   margin: 10px 0 0;
@@ -846,4 +851,10 @@ a.admin-badge {
 .rewrite-failures ul {
   margin: 8px 0 0;
   padding-left: 20px;
+}
+
+/* On the topics page the example leads and the plain name follows, so nobody has to guess what a topic is. */
+.topic-name {
+  color: var(--muted);
+  font-size: 0.85rem;
 }
