@@ -20,27 +20,26 @@ function thumbSize(post) {
   return { w: 640, h: Math.round((640 * post.height) / post.width) };
 }
 
+/** First topic slug of a post row, or ''. Rows carry tags as a JSON string of slugs. */
+function firstTag(post) {
+  try {
+    const tags = typeof post.tags === 'string' ? JSON.parse(post.tags || '[]') : post.tags;
+    return Array.isArray(tags) && tags.length ? String(typeof tags[0] === 'string' ? tags[0] : tags[0]?.tag || '') : '';
+  } catch {
+    return '';
+  }
+}
+
 /** One tile in the mosaic. Also returned by /api/site/posts for infinite scroll. */
 export function postCard(post) {
   const { w, h } = thumbSize(post);
-  return `<a class="tile" href="/p/${e(post.slug)}" data-id="${post.id}" style="--ar:${w}/${h}">
-  <img src="${e(thumbUrl(post))}" alt="${e(post.alt_text)}" width="${w}" height="${h}" loading="lazy" decoding="async">
-  <span class="tile-title" aria-hidden="true">${e(post.title)}</span>
-</a>`;
+  const href = `/p/${e(post.slug)}`;
+  const tag = firstTag(post);
+  return `<article class="tile" data-id="${post.id}" style="--ar:${w}/${h}">
+  <a class="tile-img" href="${href}" tabindex="-1"><img src="${e(thumbUrl(post))}" alt="${e(post.alt_text)}" width="${w}" height="${h}" loading="lazy" decoding="async"></a>
+  <h3 class="tile-title"><a href="${href}">${e(post.title)}</a></h3>${post.description ? `\n  <p class="tile-desc">${e(post.description)}</p>` : ''}${tag ? `\n  <a class="tile-tag" href="${tagHref(tag)}">${e(tagLabel(tag))}</a>` : ''}
+</article>`;
 }
-
-const SQUIGGLE = `<svg class="band" aria-hidden="true" focusable="false" preserveAspectRatio="none" viewBox="0 0 1200 28">
-  <defs>
-    <pattern id="sq" width="120" height="28" patternUnits="userSpaceOnUse">
-      <path d="M-4 18 C 12 4, 26 4, 40 16 S 70 28, 86 12 S 112 2, 124 14" fill="none" stroke="var(--teal)" stroke-width="7" stroke-linecap="round"/>
-      <path d="M8 6 q 6 -5 12 0 t 12 0 t 12 0" fill="none" stroke="var(--grape)" stroke-width="2.5" stroke-linecap="round"/>
-      <path d="M70 24 q 5 -4 10 0 t 10 0" fill="none" stroke="var(--grape)" stroke-width="2.5" stroke-linecap="round"/>
-      <circle cx="104" cy="24" r="2.2" fill="var(--ink)"/>
-      <circle cx="58" cy="5" r="1.8" fill="var(--ink)"/>
-    </pattern>
-  </defs>
-  <rect width="1200" height="28" fill="url(#sq)"/>
-</svg>`;
 
 /** The page shell: head, masthead, footer, scripts. */
 export function layout(env, { title, description, path = '/', image, imageAlt, jsonLd, body, noindex = false, page = '' }) {
@@ -71,7 +70,7 @@ ${imageAlt ? `<meta property="og:image:alt" content="${e(imageAlt)}">` : ''}
 <link rel="alternate" type="application/rss+xml" title="${e(site.name)}" href="/feed.xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112..125,700..900&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@500;600&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap">
 <link rel="stylesheet" href="/assets/site.css">
 ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>` : ''}
 </head>
@@ -87,7 +86,6 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
       <span data-e9-login-widget></span>
     </nav>
   </div>
-  ${SQUIGGLE}
   <p class="account-msg" role="status" data-account-msg hidden></p>
 </header>
 <main id="main">
