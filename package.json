@@ -13,7 +13,8 @@
     "ingest:prod": "node scripts/ingest.js https://xennialmemes.com",
     "logs": "wrangler tail",
     "test": "node --test test/*.test.js",
-    "build:id": "node scripts/build-id.js"
+    "build:id": "node scripts/build-id.js",
+    "rewrite:prod": "node scripts/rewrite.js https://xennialmemes.com"
   },
   "engines": {
     "node": ">=22"

@@ -176,6 +176,30 @@ curl -X POST $SITE/api/site/admin/tags/merge -H "Authorization: Bearer $KEY" \
 curl -X POST $SITE/api/site/admin/tags/upkeep -H "Authorization: Bearer $KEY"
 ```
 
+## The site voice
+
+Titles and descriptions are written in a Xennial voice: dry, self-aware,
+specific, "we" not "they". The style guide is `src/voice.js`, plain text with
+example titles. Claude matches the examples more closely than the rules, so
+edit both as you like and `npm run deploy`.
+
+- **New memes** get the voice automatically during captioning.
+- **Existing memes:** log in as an admin and open **Admin → Voice rewrites**
+  (`/admin/rewrites`, linked from the Admin badge). Press **Propose 5 more** and
+  Claude writes a new title and description for the next five memes. Review them
+  side by side with the current text, tweak any wording, untick the ones you
+  don't want, and press **Apply checked**. **Skip unchecked** rejects the unticked
+  ones for good. To queue proposals for every meme at once, run
+  `npm run rewrite:prod`; they still wait for your review.
+- **What doesn't change:** page addresses and image file names (links and
+  search rankings are safe), tags, and alt text, which stays plain for screen
+  readers. Memes you've changed with the **Edit** button are never rewritten.
+- **Cost:** one Claude call per meme (its thumbnail plus about 300 tokens of
+  text in, about 100 out).
+
+Proposals live in the `xm_rewrite` table (`migrations-site/0005_rewrite.sql`),
+so run `npm run db:migrate:remote` once before first use.
+
 ## Running it
 
 | You want to… | Do this |

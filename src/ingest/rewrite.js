@@ -1,0 +1,215 @@
+/**
+ * Rewrite existing memes' titles and descriptions in the site voice
+ * (src/voice.js). Nothing on the site changes until an admin approves a
+ * proposal at /admin/rewrites.
+ *
+ * Each proposal is one Claude call with the meme's thumbnail plus its current
+ * text and tags. Proposals live in xm_rewrite (migrations-site/0005); memes
+ * edited by hand with the Edit button are marked `manual` and skipped.
+ */
+import { bytesToBase64 } from '../lib/util.js';
+import { clearTagCaches, getPostById, updatePostText } from '../lib/db.js';
+import { tagDetails } from '../lib/tags.js';
+import { VOICE } from '../voice.js';
+import { callTool, DEFAULT_MODEL } from './claude.js';
+
+export const REWRITE_BATCH_MAX = 10;
+const TITLE_MAX = 90;
+const DESCRIPTION_MAX = 200;
+
+const TOOL = {
+  name: 'rewrite_meme_text',
+  description: 'JSON with the new title and description for this meme.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      title: { type: 'string', description: 'New headline, 3-10 words, in the site voice. No quotes, no hashtags.' },
+      description: {
+        type: 'string',
+        description: '1-2 sentences in the site voice, under 160 characters. Must name the specific reference the meme plays on.'
+      }
+    },
+    required: ['title', 'description']
+  }
+};
+
+const SYSTEM = `You rewrite the title and description of memes on xennialmemes.com so they sound like the site's voice. You get the meme image, its current title and description, its alt text (a literal description and transcription of the image) and its topic tags.
+
+Keep what the current text gets right: the reference, the facts, the point of the joke. Change how it sounds. Stay accurate to the image: never invent details, and never name a person the image doesn't name. Don't repeat the meme's own caption back as the title; add an angle of your own.
+
+The site voice:
+${VOICE}`;
+
+function clip(text, max) {
+  const value = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (value.length <= max) return value;
+  const cut = value.slice(0, max - 1);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 20))}…`;
+}
+
+/** One Claude call: the new title and description for one post. */
+export async function rewriteText({ bytes, mimeType, post, tags = [], apiKey, model = DEFAULT_MODEL, fetchImpl = fetch }) {
+  const content = [];
+  if (bytes) content.push({ type: 'image', source: { type: 'base64', media_type: mimeType, data: bytesToBase64(bytes) } });
+  content.push({
+    type: 'text',
+    text: [
+      `Current title: ${post.title}`,
+      `Current description: ${post.description || '(none)'}`,
+      `Alt text: ${post.alt_text}`,
+      `Tags: ${tags.map((t) => t.label || t.tag).join(', ') || '(none)'}`
+    ].join('\n')
+  });
+  const out = await callTool({ apiKey, model, system: SYSTEM, content, tool: TOOL, maxTokens: 400, fetchImpl });
+  const title = clip(out?.title, TITLE_MAX);
+  if (!title) throw new Error('Claude returned an empty title');
+  return { title, description: clip(out?.description, DESCRIPTION_MAX) };
+}
+
+const MIME_BY_EXT = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp' };
+
+async function imageFor(env, post) {
+  const key = post.thumb_key || post.image_key;
+  if (!env.MEDIA || !key) return null;
+  const object = await env.MEDIA.get(key);
+  if (!object) return null;
+  const mimeType = object.httpMetadata?.contentType || MIME_BY_EXT[key.split('.').pop().toLowerCase()] || 'image/jpeg';
+  return { bytes: new Uint8Array(await object.arrayBuffer()), mimeType };
+}
+
+/** Published memes with no rewrite row yet (not proposed, decided, hand-edited or failed). */
+async function candidates(db, limit) {
+  const { results } = await db
+    .prepare(
+      `SELECT p.id, p.title, p.description, p.alt_text, p.tags, p.image_key, p.thumb_key FROM xm_post p
+        WHERE p.status = 'published' AND NOT EXISTS (SELECT 1 FROM xm_rewrite r WHERE r.post_id = p.id)
+        ORDER BY p.id DESC LIMIT ?`
+    )
+    .bind(limit)
+    .all();
+  return results;
+}
+
+export async function rewriteCounts(db) {
+  const { results } = await db.prepare('SELECT status, COUNT(*) AS n FROM xm_rewrite GROUP BY status').all();
+  const counts = { proposed: 0, applied: 0, skipped: 0, manual: 0, failed: 0 };
+  for (const r of results) counts[r.status] = r.n;
+  const left = await db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM xm_post p
+        WHERE p.status = 'published' AND NOT EXISTS (SELECT 1 FROM xm_rewrite r WHERE r.post_id = p.id)`
+    )
+    .first();
+  counts.remaining = left?.n || 0;
+  return counts;
+}
+
+/**
+ * Propose rewrites for up to `limit` memes that don't have one yet.
+ * @returns {Promise<{ proposed: number, failed: Array<{id, error}>, counts }>}
+ */
+export async function generateRewrites(env, { limit = 5, rewrite = rewriteText, retryFailed = false } = {}) {
+  const db = env.DB;
+  if (retryFailed) await db.prepare("DELETE FROM xm_rewrite WHERE status = 'failed'").run();
+  const posts = await candidates(db, Math.max(1, Math.min(Number(limit) || 5, REWRITE_BATCH_MAX)));
+  const failed = [];
+  let proposed = 0;
+  await Promise.all(
+    posts.map(async (post) => {
+      try {
+        const tags = await tagDetails(db, JSON.parse(post.tags || '[]'));
+        const image = await imageFor(env, post);
+        const text = await rewrite({
+          ...(image || {}),
+          post,
+          tags,
+          apiKey: env.ANTHROPIC_API_KEY,
+          model: env.CLAUDE_MODEL || DEFAULT_MODEL
+        });
+        await db
+          .prepare(
+            `INSERT INTO xm_rewrite (post_id, status, title, description) VALUES (?, 'proposed', ?, ?)
+             ON CONFLICT (post_id) DO NOTHING`
+          )
+          .bind(post.id, text.title, text.description)
+          .run();
+        proposed++;
+      } catch (err) {
+        const error = String(err?.message || err).slice(0, 500);
+        failed.push({ id: post.id, error });
+        await db
+          .prepare(`INSERT INTO xm_rewrite (post_id, status, error) VALUES (?, 'failed', ?) ON CONFLICT (post_id) DO NOTHING`)
+          .bind(post.id, error)
+          .run();
+      }
+    })
+  );
+  return { proposed, failed, counts: await rewriteCounts(db) };
+}
+
+/** Proposals waiting for review, with the current text beside them. */
+export async function listProposals(db, { limit = 50 } = {}) {
+  const { results } = await db
+    .prepare(
+      `SELECT r.post_id, r.title AS new_title, r.description AS new_description,
+              p.slug, p.title, p.description, p.alt_text, p.thumb_key, p.image_key
+         FROM xm_rewrite r JOIN xm_post p ON p.id = r.post_id
+        WHERE r.status = 'proposed' ORDER BY r.post_id DESC LIMIT ?`
+    )
+    .bind(limit)
+    .all();
+  return results;
+}
+
+/**
+ * Apply or skip proposals. `apply` items may carry an edited title/description.
+ * @param {{ apply?: Array<{post_id, title?, description?}>, skip?: number[] }} decisions
+ */
+export async function decideRewrites(db, { apply = [], skip = [] } = {}) {
+  let applied = 0;
+  let skipped = 0;
+  for (const item of apply) {
+    const id = Number(item.post_id);
+    const row = await db.prepare("SELECT title, description FROM xm_rewrite WHERE post_id = ? AND status = 'proposed'").bind(id).first();
+    if (!row || !(await getPostById(db, id))) continue;
+    const title = clip(item.title ?? row.title, 120);
+    const description = clip(item.description ?? row.description, 300);
+    if (!title) continue;
+    await updatePostText(db, id, { title, description });
+    await db
+      .prepare(
+        "UPDATE xm_rewrite SET status = 'applied', title = ?, description = ?, decided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE post_id = ?"
+      )
+      .bind(title, description, id)
+      .run();
+    applied++;
+  }
+  for (const raw of skip) {
+    const res = await db
+      .prepare(
+        "UPDATE xm_rewrite SET status = 'skipped', decided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE post_id = ? AND status = 'proposed'"
+      )
+      .bind(Number(raw))
+      .run();
+    skipped += Number(res?.meta?.changes) || 0;
+  }
+  // Titles appear in the cached "More like this" lists.
+  if (applied) await clearTagCaches(db);
+  return { applied, skipped };
+}
+
+/** The Edit button calls this so the rewrite tool never overwrites a hand edit. */
+export async function markHandEdited(db, postId) {
+  try {
+    await db
+      .prepare(
+        `INSERT INTO xm_rewrite (post_id, status, decided_at) VALUES (?, 'manual', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+         ON CONFLICT (post_id) DO UPDATE SET status = 'manual', decided_at = excluded.decided_at`
+      )
+      .bind(Number(postId))
+      .run();
+  } catch (err) {
+    // Before migration 0005 has run there is nothing to protect yet.
+    if (!/no such table/i.test(String(err?.message || err))) throw err;
+  }
+}

@@ -7,6 +7,7 @@ import { bytesToBase64, normalizeTag, slugify } from '../lib/util.js';
 import { CATEGORIES, normalizeCategory } from '../lib/tags.js';
 
 import { callTool, DEFAULT_MODEL } from './claude.js';
+import { VOICE } from '../voice.js';
 
 export { DEFAULT_MODEL };
 
@@ -18,7 +19,7 @@ const TOOL = {
     properties: {
       title: {
         type: 'string',
-        description: 'Short headline for the post page, 3-10 words, plain and descriptive with a little wit. No quotes, no hashtags.'
+        description: 'Headline for the post page, 3-10 words, in the site voice. No quotes, no hashtags.'
       },
       alt_text: {
         type: 'string',
@@ -28,7 +29,7 @@ const TOOL = {
       description: {
         type: 'string',
         description:
-          '1-2 sentences for the meta description (under 160 characters) explaining the joke and the Xennial reference it plays on.'
+          '1-2 sentences in the site voice, under 160 characters, also used as the meta description. Name the specific Xennial reference it plays on.'
       },
       filename: {
         type: 'string',
@@ -56,9 +57,12 @@ const TOOL = {
 
 const SYSTEM = `You write metadata for xennialmemes.com, a site of memes for Xennials: people born roughly 1977-1983 who had an analog childhood and a digital adulthood. For each image you get, reply with its metadata as JSON.
 
-Alt text is for blind and low-vision readers: describe the picture plainly and transcribe all visible text word for word, in reading order. Never guess at people's identities unless the image itself names them; describe them instead. The title, description, file name and tags are for search engines: use the words people would actually search, name the specific cultural reference when there is one (a show, toy, game, technology, product), and keep them accurate to the image.
+Alt text is for blind and low-vision readers: describe the picture plainly and transcribe all visible text word for word, in reading order. Never guess at people's identities unless the image itself names them; describe them instead. The title and description are what visitors read, so write them in the site voice below, while still naming the specific cultural reference (a show, toy, game, technology, product) so the page can be found in search. The file name and tags are for search and browsing: plain words people would actually search. Everything must stay accurate to the image.
 
-Tags are how visitors browse the site, so they must be consistent. Prefer one specific tag (the exact show, toy, game or gadget) plus one or two broader themes over many near-synonyms. Never use "meme", "funny", "xennial", "nostalgia" or a bare decade by itself as a tag: every meme here is all of those. Categories: ${CATEGORIES.map((c) => `${c.id} (${c.label})`).join(', ')}.`;
+Tags are how visitors browse the site, so they must be consistent. Prefer one specific tag (the exact show, toy, game or gadget) plus one or two broader themes over many near-synonyms. Never use "meme", "funny", "xennial", "nostalgia" or a bare decade by itself as a tag: every meme here is all of those. Categories: ${CATEGORIES.map((c) => `${c.id} (${c.label})`).join(', ')}.
+
+The site voice, for titles and descriptions only:
+${VOICE}`;
 
 /** Tags that would apply to every post, so they help nobody browse. */
 const BANNED_TAGS = new Set(['meme', 'memes', 'funny', 'humor', 'xennial', 'xennials', 'nostalgia', 'retro', '80s', '90s', '1980s', '1990s']);

@@ -83,7 +83,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
     <nav class="nav" aria-label="Site">
       <a href="/tags">Topics</a>
       <a href="/favorites" class="nav-favs" hidden>Your favorites</a>
-      <span class="admin-badge" data-admin-badge hidden>Admin</span>
+      <a href="/admin/rewrites" class="admin-badge" data-admin-badge hidden title="Admin: review voice rewrites">Admin</a>
       <span data-e9-login-widget></span>
     </nav>
   </div>
@@ -362,6 +362,27 @@ export function favoritesPage(env) {
   return layout(env, { title: 'Your favorites', path: '/favorites', noindex: true, page: 'favorites', body });
 }
 
+export function rewritesPage(env) {
+  const body = `<h1 class="page-title">Voice rewrites</h1>
+<div class="rewrites" data-rewrites>
+  <p class="lede">Claude proposes a new title and description for each meme in the site voice (<code>src/voice.js</code>). Nothing changes on the site until you apply it. Alt text is left alone, and memes you've edited by hand are skipped.</p>
+  <p class="empty" data-rewrites-msg>Log in as an admin to review rewrites.</p>
+  <div class="rewrite-bar" data-rewrites-bar hidden>
+    <span data-rewrites-counts></span>
+    <button type="button" class="button" data-rewrites-generate>Propose 5 more</button>
+    <button type="button" class="button-quiet" data-rewrites-retry hidden>Retry failed</button>
+  </div>
+  <form data-rewrites-form hidden>
+    <ol class="rewrite-list" data-rewrites-list></ol>
+    <div class="form-row rewrite-actions">
+      <button type="submit" class="button">Apply checked</button>
+      <button type="button" class="button-quiet" data-rewrites-skip>Skip unchecked</button>
+    </div>
+  </form>
+</div>`;
+  return layout(env, { title: 'Voice rewrites', path: '/admin/rewrites', noindex: true, page: 'rewrites', body });
+}
+
 export function notFoundPage(env) {
   const body = `<div class="notfound">
   <h1 class="page-title">This page has gone the way of Blockbuster</h1>
@@ -397,6 +418,7 @@ export function robotsTxt(env) {
   return `User-agent: *
 Disallow: /api/
 Disallow: /favorites
+Disallow: /admin/
 Sitemap: ${site.url}/sitemap.xml
 `;
 }

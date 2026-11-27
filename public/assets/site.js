@@ -215,6 +215,7 @@
     $$('[data-admin-badge]').forEach((b) => (b.hidden = !me?.isAdmin));
     if (page === 'post') renderPost(me);
     if (page === 'favorites') renderFavorites(me);
+    if (page === 'rewrites') renderRewrites(me);
   }
 
   /* ---- Post page ---------------------------------------------------------- */
@@ -469,6 +470,141 @@
     if (!favMosaic) favMosaic = createMosaic(grid);
     favMosaic.clear();
     favMosaic.add(tilesFromHtml(body.html));
+  }
+
+  /* ---- Voice rewrites (admin) ------------------------------------------- */
+
+  function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === false || v == null) continue;
+      if (k === 'text') node.textContent = v;
+      else node.setAttribute(k, v === true ? '' : v);
+    }
+    node.append(...children);
+    return node;
+  }
+
+  let rewritesLoaded = false;
+  async function renderRewrites(me) {
+    const msg = $('[data-rewrites-msg]');
+    if (!me?.isAdmin) {
+      msg.hidden = false;
+      msg.textContent = me ? 'This page is for admins.' : 'Log in as an admin to review rewrites.';
+      $('[data-rewrites-bar]').hidden = true;
+      $('[data-rewrites-form]').hidden = true;
+      return;
+    }
+    if (!rewritesLoaded) {
+      rewritesLoaded = true;
+      wireRewrites();
+    }
+    await loadRewrites();
+  }
+
+  function showCounts(c) {
+    const parts = [`${c.proposed} to review`, `${c.remaining} not started`, `${c.applied} applied`];
+    if (c.skipped) parts.push(`${c.skipped} skipped`);
+    if (c.manual) parts.push(`${c.manual} hand-edited (left alone)`);
+    if (c.failed) parts.push(`${c.failed} failed`);
+    $('[data-rewrites-counts]').textContent = parts.join(' · ');
+    $('[data-rewrites-retry]').hidden = !c.failed;
+    $('[data-rewrites-generate]').disabled = !c.remaining;
+  }
+
+  async function loadRewrites(note) {
+    const msg = $('[data-rewrites-msg]');
+    const res = await siteFetch('/admin/rewrites');
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      msg.hidden = false;
+      msg.textContent = body.error || `Couldn't load rewrites (error ${res.status}).`;
+      return;
+    }
+    $('[data-rewrites-bar]').hidden = false;
+    showCounts(body.counts);
+    const list = $('[data-rewrites-list]');
+    list.replaceChildren(
+      ...body.proposals.map((p) =>
+        el(
+          'li',
+          { class: 'rewrite', 'data-post': p.post_id },
+          el('a', { href: `/p/${p.slug}`, class: 'rewrite-thumb', target: '_blank' }, el('img', { src: `/i/${p.thumb_key || p.image_key}`, alt: p.alt_text, loading: 'lazy' })),
+          el(
+            'div',
+            { class: 'rewrite-body' },
+            el('label', { class: 'rewrite-check' }, el('input', { type: 'checkbox', checked: true, 'data-apply': true }), ' Apply'),
+            el('p', { class: 'rewrite-old' }, el('strong', { text: 'Now: ' }), `${p.title} — ${p.description || ''}`),
+            el('label', { text: 'New title' }),
+            el('input', { type: 'text', value: p.new_title, maxlength: 120, 'data-field': 'title' }),
+            el('label', { text: 'New description' }),
+            el('textarea', { rows: 2, maxlength: 300, 'data-field': 'description' }, p.new_description || '')
+          )
+        )
+      )
+    );
+    $('[data-rewrites-form]').hidden = !body.proposals.length;
+    msg.hidden = !!body.proposals.length && !note;
+    msg.textContent =
+      note ||
+      (body.counts.remaining
+        ? 'Nothing waiting for review. Press "Propose 5 more" to have Claude rewrite the next batch.'
+        : 'All done: every meme has been reviewed.');
+  }
+
+  function wireRewrites() {
+    const generate = async (retry) => {
+      const button = $('[data-rewrites-generate]');
+      button.disabled = true;
+      button.textContent = 'Asking Claude…';
+      try {
+        const res = await siteFetch(`/admin/rewrites/generate?limit=5${retry ? '&retry_failed=1' : ''}`, { method: 'POST' });
+        const body = await res.json().catch(() => ({}));
+        const note = !res.ok
+          ? body.error || `Couldn't propose rewrites (error ${res.status}).`
+          : body.failed?.length
+            ? `${body.failed.length} failed: ${body.failed[0].error}`
+            : '';
+        await loadRewrites(note);
+      } finally {
+        button.textContent = 'Propose 5 more';
+      }
+    };
+    $('[data-rewrites-generate]').addEventListener('click', () => generate(false));
+    $('[data-rewrites-retry]').addEventListener('click', () => generate(true));
+
+    const decide = async (which) => {
+      const apply = [];
+      const skip = [];
+      for (const li of $$('[data-rewrites-list] .rewrite')) {
+        const id = Number(li.dataset.post);
+        if (li.querySelector('[data-apply]').checked) {
+          if (which === 'apply')
+            apply.push({
+              post_id: id,
+              title: li.querySelector('[data-field=title]').value,
+              description: li.querySelector('[data-field=description]').value
+            });
+        } else if (which === 'skip') skip.push(id);
+      }
+      if (!apply.length && !skip.length) return;
+      const res = await siteFetch('/admin/rewrites/decide', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ apply, skip })
+      });
+      const body = await res.json().catch(() => ({}));
+      await loadRewrites(
+        res.ok
+          ? `${body.applied ? `Applied ${body.applied}. ` : ''}${body.skipped ? `Skipped ${body.skipped}.` : ''}`.trim()
+          : body.error || `Couldn't save (error ${res.status}).`
+      );
+    };
+    $('[data-rewrites-form]').addEventListener('submit', (event) => {
+      event.preventDefault();
+      decide('apply');
+    });
+    $('[data-rewrites-skip]').addEventListener('click', () => decide('skip'));
   }
 
   /* ---- Start login ------------------------------------------------------- */

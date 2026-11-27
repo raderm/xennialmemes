@@ -8,6 +8,7 @@ import { HIDDEN_PREFIX, imagesAreSplit } from '../lib/media.js';
 import { handleSiteApi } from './api.js';
 import {
   favoritesPage,
+  rewritesPage,
   homePage,
   notFoundPage,
   postPage,
@@ -115,6 +116,7 @@ export async function handleSite(request, env, deps) {
   }
 
   if (path === '/favorites') return html(favoritesPage(env), 200, 'no-store');
+  if (path === '/admin/rewrites') return html(rewritesPage(env), 200, 'no-store');
 
   if (path === '/sitemap.xml') {
     const [rows, tags] = await Promise.all([data.allSlugs(db), tagsDb.usedTags(db, { limit: 5000 })]);

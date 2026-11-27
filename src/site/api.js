@@ -11,6 +11,7 @@
 import * as data from '../lib/db.js';
 import * as tags from '../lib/tags.js';
 import { setImagesVisible } from '../lib/media.js';
+import * as rewrites from '../ingest/rewrite.js';
 import { json, safeEqual } from '../lib/util.js';
 import { postCard } from './render.js';
 
@@ -223,6 +224,7 @@ export async function handleSiteApi(request, env, deps) {
       if (v.length > max) return json(400, { error: `${key.replace('_', ' ')} is limited to ${max} characters.`, field: key });
     }
     await data.updatePostText(db, post.id, fields);
+    if (fields.title !== undefined || fields.description !== undefined) await rewrites.markHandEdited(db, post.id);
     let tagResult = null;
     if (input.tags !== undefined) {
       if (!Array.isArray(input.tags)) return json(400, { error: 'tags must be a list', field: 'tags' });
@@ -240,6 +242,39 @@ export async function handleSiteApi(request, env, deps) {
       tags: await tags.tagDetails(db, updated.tags),
       created_tags: tagResult?.created.map((t) => t.tag) || []
     });
+  }
+
+  /* ---- voice rewrites (src/ingest/rewrite.js, reviewed at /admin/rewrites) ---- */
+  if (path.startsWith('/admin/rewrites')) {
+    if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
+
+    // GET /api/site/admin/rewrites — proposals waiting for review, plus progress counts.
+    if (method === 'GET' && path === '/admin/rewrites') {
+      return json(200, { proposals: await rewrites.listProposals(db), counts: await rewrites.rewriteCounts(db) });
+    }
+    // POST /api/site/admin/rewrites/generate?limit=5[&retry_failed=1] — ask Claude for more proposals.
+    if (method === 'POST' && path === '/admin/rewrites/generate') {
+      try {
+        return json(
+          200,
+          await rewrites.generateRewrites(env, {
+            limit: Number(url.searchParams.get('limit')) || 5,
+            retryFailed: url.searchParams.get('retry_failed') === '1',
+            ...(deps.rewrite ? { rewrite: deps.rewrite } : {})
+          })
+        );
+      } catch (err) {
+        return json(500, { error: err?.message || String(err) });
+      }
+    }
+    // POST /api/site/admin/rewrites/decide { apply: [{post_id, title?, description?}], skip: [post_id] }
+    if (method === 'POST' && path === '/admin/rewrites/decide') {
+      const input = await readJson(request);
+      const apply = Array.isArray(input.apply) ? input.apply.slice(0, 100) : [];
+      const skip = Array.isArray(input.skip) ? input.skip.slice(0, 100) : [];
+      return json(200, { ...(await rewrites.decideRewrites(db, { apply, skip })), counts: await rewrites.rewriteCounts(db) });
+    }
+    return json(404, { error: 'Not found' });
   }
 
   // POST /api/site/admin/posts/:id { status: "hidden" | "published" }
