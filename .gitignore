@@ -8,3 +8,6 @@ engine9.plugins.js
 engine9.db
 *.log
 .DS_Store
+
+# Impeccable engine binary, downloaded on first run
+.claude/skills/impeccable/scripts/bin/
