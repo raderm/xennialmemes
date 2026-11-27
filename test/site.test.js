@@ -257,6 +257,17 @@ test('post page has meta tags, JSON-LD, and escapes user text', async () => {
   assert.match(html, /property="og:image" content="https:\/\/xennialmemes.com\/i\//);
   assert.match(html, /"@type":"ImageObject"/);
   assert.match(html, /rel="next"/);
+  const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
+  const types = ld['@graph'].map((n) => n['@type']);
+  assert.deepEqual(types, ['ImageObject', 'WebPage', 'BreadcrumbList']);
+  const [image, page, crumbs] = ld['@graph'];
+  assert.equal(image.url, `https://xennialmemes.com/p/${slug}`);
+  assert.equal(image.representativeOfPage, true);
+  assert.equal(page.primaryImageOfPage['@id'], image['@id']);
+  assert.equal(crumbs.itemListElement[0].name, 'Topics');
+  assert.equal(crumbs.itemListElement.at(-1).item, image.url, 'last crumb is the page itself');
+  assert.equal(crumbs.itemListElement.at(-1).position, crumbs.itemListElement.length);
+  assert.match(html, /<nav class="crumbs" aria-label="Breadcrumb"><a href="\/tags">Topics<\/a>/);
   assert.equal((await call(e, '/p/nope')).status, 404);
   assert.equal(escapeHtml('<script>"'), '&lt;script&gt;&quot;');
 });

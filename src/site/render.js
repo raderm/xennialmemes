@@ -249,14 +249,90 @@ export function redditShareUrl(title, url) {
   return `https://www.reddit.com/submit?${params}`;
 }
 
+/** Name, slug and link for a tag row or bare slug. */
+function tagRef(t) {
+  const tag = typeof t === 'string' ? t : t.tag;
+  return { tag, name: typeof t === 'string' ? tagLabel(t) : t.label || tagLabel(t.tag), href: tagHref(tag) };
+}
+
+/**
+ * Structured data for a meme page: the image with its details, the page it
+ * lives on, and a breadcrumb trail that matches the visible one.
+ */
+export function postJsonLd(site, post, tags, url, crumbs) {
+  const refs = tags.map(tagRef);
+  const image = `${url}#image`;
+  const publisher = { '@type': 'Organization', name: site.name, url: `${site.url}/`, logo: { '@type': 'ImageObject', url: `${site.url}/assets/og-default.png` } };
+  const description = post.description || post.alt_text.slice(0, 300);
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'ImageObject',
+        '@id': image,
+        name: post.title,
+        description,
+        caption: post.title,
+        abstract: post.alt_text,
+        contentUrl: `${site.url}${imageUrl(post)}`,
+        thumbnailUrl: `${site.url}${thumbUrl(post)}`,
+        url,
+        representativeOfPage: true,
+        datePublished: post.created_at,
+        inLanguage: 'en',
+        isFamilyFriendly: true,
+        creditText: site.name,
+        publisher,
+        ...(refs.length ? { keywords: refs.map((r) => r.name).join(', '), about: refs.map((r) => ({ '@type': 'Thing', name: r.name, url: `${site.url}${r.href}` })) } : {}),
+        ...(post.width ? { width: { '@type': 'QuantitativeValue', value: post.width, unitCode: 'E37' }, height: { '@type': 'QuantitativeValue', value: post.height, unitCode: 'E37' } } : {}),
+        ...(post.mime_type ? { encodingFormat: post.mime_type } : {})
+      },
+      {
+        '@type': 'WebPage',
+        '@id': url,
+        url,
+        name: post.title,
+        description,
+        inLanguage: 'en',
+        datePublished: post.created_at,
+        isPartOf: { '@type': 'WebSite', name: site.name, url: `${site.url}/` },
+        primaryImageOfPage: { '@id': image },
+        breadcrumb: { '@id': `${url}#breadcrumb` }
+      },
+      {
+        '@type': 'BreadcrumbList',
+        '@id': `${url}#breadcrumb`,
+        itemListElement: crumbs.map((c, i) => ({
+          '@type': 'ListItem',
+          position: i + 1,
+          name: c.name,
+          // Google wants the last crumb to be the current page; it needs no link.
+          ...(c.href ? { item: `${site.url}${c.href}` } : { item: url })
+        }))
+      }
+    ]
+  };
+}
+
 export function postPage(env, { post, tags = post.tags, comments, neighbours: near, related = [] }) {
   const site = siteConfig(env);
   const url = `${site.url}/p/${post.slug}`;
+  // Breadcrumb: Topics > the meme's first topic > this meme. Shown and marked up the same way.
+  const first = tags.length ? tagRef(tags[0]) : null;
+  const crumbs = [
+    { name: 'Topics', href: '/tags' },
+    ...(first ? [{ name: first.name, href: first.href }] : []),
+    { name: post.title }
+  ];
+  const crumbsHtml = `<nav class="crumbs" aria-label="Breadcrumb">${crumbs
+    .map((c) => (c.href ? `<a href="${c.href}">${e(c.name)}</a>` : `<span aria-current="page">${e(c.name)}</span>`))
+    .join(' <span aria-hidden="true">/</span> ')}</nav>`;
   const body = `<article class="post" data-post-id="${post.id}">
   <figure class="post-figure">
     <a href="${e(imageUrl(post))}"><img src="${e(imageUrl(post))}" alt="${e(post.alt_text)}"${post.width ? ` width="${post.width}" height="${post.height}"` : ''} fetchpriority="high"></a>
   </figure>
   <div class="post-side">
+    ${crumbsHtml}
     <h1 class="post-title">${e(post.title)}</h1>
     ${post.description ? `<p class="post-desc">${e(post.description)}</p>` : ''}
     <p class="post-date"><time datetime="${e(post.created_at)}">${e(formatDate(post.created_at))}</time></p>
@@ -346,20 +422,7 @@ ${related.map(postCard).join('\n')}
     image: imageUrl(post),
     imageAlt: post.alt_text,
     page: 'post',
-    jsonLd: {
-      '@context': 'https://schema.org',
-      '@type': 'ImageObject',
-      name: post.title,
-      description: post.description,
-      caption: post.alt_text,
-      contentUrl: `${site.url}${imageUrl(post)}`,
-      thumbnailUrl: `${site.url}${thumbUrl(post)}`,
-      url,
-      datePublished: post.created_at,
-      keywords: post.tags.join(', '),
-      ...(post.width ? { width: post.width, height: post.height } : {}),
-      encodingFormat: post.mime_type
-    },
+    jsonLd: postJsonLd(site, post, tags, url, crumbs),
     body
   });
 }
