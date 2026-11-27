@@ -480,3 +480,11 @@ test('post pages link to the Bluesky composer with the title and page link', asy
   const long = new URL(blueskyShareUrl('x'.repeat(400), 'https://xennialmemes.com/p/vhs')).searchParams.get('text');
   assert.ok(long.length <= 300 && long.endsWith('https://xennialmemes.com/p/vhs'));
 });
+
+test('post pages link to Reddit\'s submit page with the title and page link', async () => {
+  const { redditShareUrl } = await import('../src/site/render.js');
+  const url = new URL(redditShareUrl('Be kind, please rewind', 'https://xennialmemes.com/p/vhs'));
+  assert.equal(url.origin + url.pathname, 'https://www.reddit.com/submit');
+  assert.equal(url.searchParams.get('url'), 'https://xennialmemes.com/p/vhs');
+  assert.equal(url.searchParams.get('title'), 'Be kind, please rewind');
+});

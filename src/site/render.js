@@ -249,6 +249,15 @@ export function blueskyShareUrl(title, url) {
   return `https://bsky.app/intent/compose?text=${encodeURIComponent(`${head}\n\n${url}`)}`;
 }
 
+/**
+ * Reddit's submit page, prefilled as a link post: the visitor picks a
+ * community and presses Post. Reddit titles are capped at 300 characters.
+ */
+export function redditShareUrl(title, url) {
+  const params = new URLSearchParams({ url, title: title.slice(0, 300) });
+  return `https://www.reddit.com/submit?${params}`;
+}
+
 export function postPage(env, { post, tags = post.tags, comments, neighbours: near, related = [] }) {
   const site = siteConfig(env);
   const url = `${site.url}/p/${post.slug}`;
@@ -269,6 +278,7 @@ export function postPage(env, { post, tags = post.tags, comments, neighbours: ne
       <a class="button-quiet share-bsky" href="${e(blueskyShareUrl(post.title, `${site.url}/p/${post.slug}`))}" target="_blank" rel="noopener" data-bsky-share>
         <img src="/assets/bluesky.png" alt="" width="20" height="18"> Share to Bluesky
       </a>
+      <a class="button-quiet share-reddit" href="${e(redditShareUrl(post.title, `${site.url}/p/${post.slug}`))}" target="_blank" rel="noopener" data-reddit-share>Share to Reddit</a>
       <button type="button" class="button-quiet" data-native-share hidden>Share…</button>
       <button type="button" class="button-quiet" data-share>Copy link</button>
       <button type="button" class="button-quiet admin-only" data-edit-post hidden>Edit</button>

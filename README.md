@@ -202,7 +202,8 @@ so run `npm run db:migrate:remote` once before first use.
 
 ## Sharing
 
-Every meme page has **Share to Bluesky**, which opens Bluesky's composer with
+Every meme page has **Share to Reddit**, which opens Reddit's submit page as a
+prefilled link post (the visitor picks a community), and **Share to Bluesky**, which opens Bluesky's composer with
 the meme's title and page link filled in (the visitor still presses Post;
 Bluesky builds the preview card from the page's Open Graph tags). On phones a
 **Share…** button also opens the system share sheet. Both are plain links or
