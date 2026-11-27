@@ -10,7 +10,6 @@ engine9.db
 .DS_Store
 
 # Impeccable engine binary, downloaded on first run
-.claude/skills/impeccable/scripts/bin/
 
 tag-plan.json
 tag-examples.json
