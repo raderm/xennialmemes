@@ -367,8 +367,6 @@ main > .tags {
   display: block;
   background: var(--paper-2);
   aspect-ratio: var(--ar);
-  outline: 2px solid var(--ink);
-  outline-offset: -2px;
   overflow: hidden;
 }
 .tile-img img {
