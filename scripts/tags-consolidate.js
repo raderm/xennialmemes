@@ -13,6 +13,7 @@
   folded into. Uses E9_ADMIN_API_KEY from .env.
 */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mergePlans } from '../src/ingest/consolidate.js';
 
 const [mode, base = 'http://localhost:8787', file = 'tag-plan.json'] = process.argv.slice(2);
 if (!['plan', 'apply'].includes(mode)) {
@@ -47,8 +48,18 @@ async function post(path, body) {
 }
 
 if (mode === 'plan') {
-  console.log('Asking Claude for a plan (this can take a minute)...');
-  const plan = await post('plan');
+  // Claude plans about 100 tags per request; later batches see the new tags proposed so far.
+  const parts = [];
+  let offset = 0;
+  while (offset !== null) {
+    const proposed = parts.flatMap((p) => p.groups.filter((g) => !g.existing_target).map((g) => ({ label: g.label, category: g.category })));
+    const part = await post('plan', { offset, proposed });
+    parts.push(part);
+    const done = part.next ?? part.singles;
+    console.log(`Planned ${done} of ${part.singles} single-meme tags`);
+    offset = part.next;
+  }
+  const plan = mergePlans(parts);
   writeFileSync(file, `${JSON.stringify(plan, null, 2)}\n`);
   console.log(`\n${plan.singles} single-meme tags -> ${plan.groups.length} groups, ${plan.drop.length} dropped\n`);
   for (const g of plan.groups) {

@@ -327,11 +327,14 @@ export async function handleSiteApi(request, env, deps) {
     return json(200, { from, to, posts });
   }
 
-  // POST /api/site/admin/tags/consolidate/plan — ask Claude how to fold single-meme tags into broader ones.
+  // POST /api/site/admin/tags/consolidate/plan { offset?, proposed? } — ask Claude how to fold one batch of
+  // single-meme tags into broader ones.
   // Writes nothing; the plan is applied by the call below.
   if (method === 'POST' && path === '/admin/tags/consolidate/plan') {
     try {
-      return json(200, await (deps.planConsolidation || consolidate.planConsolidation)(env));
+      const body = await readJson(request);
+      const options = { offset: body.offset, limit: body.limit, proposed: body.proposed };
+      return json(200, await (deps.planConsolidation || consolidate.planConsolidation)(env, options));
     } catch (err) {
       return json(500, { error: err?.message || String(err) });
     }

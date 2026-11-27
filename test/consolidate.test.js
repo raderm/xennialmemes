@@ -4,7 +4,7 @@ import { createD1, createR2, fakePng, request } from './helpers.js';
 import { handleSite } from '../src/site/routes.js';
 import { runIngest } from '../src/ingest/index.js';
 import { normalizeCaption } from '../src/ingest/caption.js';
-import { planConsolidation, applyConsolidation } from '../src/ingest/consolidate.js';
+import { planConsolidation, applyConsolidation, mergePlans } from '../src/ingest/consolidate.js';
 import { usedTags } from '../src/lib/tags.js';
 
 const TAGS = {
@@ -49,13 +49,14 @@ test('a plan folds single-meme tags into broader tags and drops the rest', async
       drop: ['screen-names', 'zip-disk', 'pogs']
     };
   };
-  const plan = await planConsolidation(env, { ask });
+  const plan = mergePlans([await planConsolidation(env, { ask })]);
   assert.match(asked[0], /slammers \| slammers \| "a meme"/);
   assert.equal(plan.singles, 6);
   assert.equal(plan.groups.length, 2, 'a new tag needs 2+ memes; the single-fold group is rejected');
   assert.deepEqual(plan.groups[0].fold, ['slammers', 'tazos']);
   assert.deepEqual(plan.groups[1].existing_target, 'aim');
-  assert.deepEqual(plan.drop.sort(), ['screen-names', 'zip-disk']);
+  assert.deepEqual(plan.drop, ['screen-names']);
+  assert.match(plan.problems[0], /zip-disk/, 'the rejected group\'s tag is left for review');
   assert.ok(!plan.drop.includes('pogs'), 'a popular tag can never be dropped');
   assert.equal(plan.problems.length, 1);
   // Planning changes nothing.
@@ -64,12 +65,13 @@ test('a plan folds single-meme tags into broader tags and drops the rest', async
   const summary = await applyConsolidation(env.DB, plan);
   assert.equal(summary.folded, 4);
   assert.deepEqual(summary.created, ['playground-currency']);
-  assert.equal(summary.dropped, 2, 'zip-disk and screen-names go; each meme keeps another tag');
+  assert.equal(summary.dropped, 1, 'screen-names goes; its meme keeps another tag');
   const after = await counts(env);
   assert.equal(after['playground-currency'], 2);
   assert.equal(after.aim, 3);
   assert.equal(after.slammers, undefined);
-  assert.ok(Object.values(after).every((n) => n >= 2), JSON.stringify(after));
+  assert.equal(after['zip-disk'], 1, 'left for review');
+  assert.ok(Object.entries(after).every(([t, n]) => n >= 2 || t === 'zip-disk'), JSON.stringify(after));
   const row = env.DB.raw.prepare("SELECT label, category, description FROM xm_tag WHERE tag='playground-currency'").get();
   assert.equal(row.label, 'Playground Currency');
   assert.match(row.description, /lunch money/);
@@ -95,7 +97,7 @@ test('apply never touches a tag that has more than one meme', async () => {
 
 test('the admin endpoints are protected and apply is capped per request', async () => {
   const env = await site();
-  const deps = { verifySession: () => null, loginEnabled: false, planConsolidation: async () => ({ singles: 0, groups: [], drop: [], problems: [] }) };
+  const deps = { verifySession: () => null, loginEnabled: false, planConsolidation: async () => ({ singles: 0, next: null, groups: [], drop: [] }) };
   const call = (path, body, auth) =>
     handleSite(request(path, { method: 'POST', body, headers: auth ? { authorization: 'Bearer k' } : {} }), env, deps);
   assert.equal((await call('/api/site/admin/tags/consolidate/plan', {})).status, 403);
@@ -104,4 +106,24 @@ test('the admin endpoints are protected and apply is capped per request', async 
   const big = { groups: [], drop: Array.from({ length: 61 }, (_, i) => `t${i}`) };
   assert.equal((await call('/api/site/admin/tags/consolidate/apply', big, true)).status, 400);
   assert.equal((await call('/api/site/admin/tags/consolidate/apply', { groups: [], drop: [] }, true)).status, 200);
+});
+
+test('large vocabularies are planned in batches that can share new tags', async () => {
+  const env = await site();
+  const seen = [];
+  const ask = async ({ content }) => {
+    const text = content[0].text;
+    seen.push(text);
+    const mine = [...text.matchAll(/^([a-z-]+) \| [^|]+ \| "/gm)].map((m) => m[1]);
+    return { groups: [{ existing_target: '', label: 'Burned CDs', category: 'music', description: 'd', fold: mine }], drop: [] };
+  };
+  const first = await planConsolidation(env, { ask, offset: 0, limit: 4 });
+  assert.equal(first.next, 4);
+  const second = await planConsolidation(env, { ask, offset: 4, limit: 4, proposed: [{ label: 'Burned CDs', category: 'music' }] });
+  assert.equal(second.next, null);
+  assert.match(seen[1], /Burned CDs \[music\]/, 'later batches see earlier new tags');
+  const plan = mergePlans([first, second]);
+  assert.equal(plan.groups.length, 1);
+  assert.equal(plan.groups[0].fold.length, 6);
+  assert.deepEqual(plan.problems, []);
 });

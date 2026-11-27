@@ -3,7 +3,8 @@
  * either folded into a broader tag (an existing one, or a new one that gathers
  * at least two memes) or dropped. Nothing changes until a plan is applied.
  *
- *   planConsolidation(env)  one Claude call; returns a plan and writes nothing
+ *   planConsolidation(env)  one Claude call per batch of tags; writes nothing
+ *   mergePlans(parts)  joins the batches into one plan
  *   applyConsolidation(db, plan)  carries out (part of) a plan
  *
  * Folded tags go through mergeTag, so /tag/<old> keeps working as a redirect.
@@ -83,23 +84,36 @@ async function singleTagPosts(db) {
   return new Map(results.map((r) => [r.tag, { id: r.id, title: r.title }]));
 }
 
+/** Single-meme tags sent to Claude per call, so its answer fits in one reply. */
+export const PLAN_BATCH = 100;
+
 /**
- * Ask Claude for a plan. Returns { singles, groups, drop, problems }; each group
- * lists the memes it would gather so the plan can be read before it is applied.
+ * Ask Claude for a plan for one batch of single-meme tags (offset, limit).
+ * `proposed` lists new tags suggested by earlier batches ({label, category}),
+ * so later batches can add to them. Returns { singles, next, groups, drop };
+ * each group lists the memes it would gather. Combine batches with mergePlans.
  */
-export async function planConsolidation(env, { ask = callTool } = {}) {
+export async function planConsolidation(env, { ask = callTool, offset = 0, limit = PLAN_BATCH, proposed = [] } = {}) {
   const db = env.DB;
   const [vocab, singlePosts] = await Promise.all([vocabulary(db), singleTagPosts(db)]);
   const bySlug = new Map(vocab.map((t) => [t.tag, t]));
-  const singles = vocab.filter((t) => singlePosts.has(t.tag));
+  const allSingles = vocab.filter((t) => singlePosts.has(t.tag)).sort((x, y) => (x.tag < y.tag ? -1 : 1));
+  const start = Math.max(0, Number(offset) || 0);
+  const size = Math.max(1, Math.min(Number(limit) || PLAN_BATCH, PLAN_BATCH));
+  const singles = allSingles.slice(start, start + size);
+  const next = start + size < allSingles.length ? start + size : null;
+  if (!singles.length) return { singles: allSingles.length, next: null, groups: [], drop: [] };
   const multis = vocab.filter((t) => t.n >= 2);
-  if (!singles.length) return { singles: 0, groups: [], drop: [], problems: [] };
+  const earlier = (Array.isArray(proposed) ? proposed : []).filter((g) => g?.label).slice(0, 300);
 
   const text = [
     `Tags used by 2+ memes (${multis.length}):`,
     ...multis.map((t) => `${t.tag} | ${t.label} | ${t.n}`),
     '',
-    `Tags used by exactly 1 meme (${singles.length}), with that meme's title:`,
+    earlier.length
+      ? `New tags already proposed for other single-meme tags. To add to one, leave existing_target "" and use exactly the same label:\n${earlier.map((g) => `${g.label} [${g.category}]`).join('\n')}\n`
+      : '',
+    `Tags used by exactly 1 meme (${singles.length} of ${allSingles.length}), with that meme's title:`,
     ...singles.map((t) => `${t.tag} | ${t.label} | "${singlePosts.get(t.tag).title}"`)
   ].join('\n');
   const out = await ask({
@@ -111,31 +125,22 @@ export async function planConsolidation(env, { ask = callTool } = {}) {
     maxTokens: 16000
   });
 
-  const problems = [];
+  const batch = new Set(singles.map((t) => t.tag));
   const used = new Set();
-  const take = (slug) => {
-    if (!singlePosts.has(slug)) return false;
-    if (used.has(slug)) return false;
-    used.add(slug);
-    return true;
-  };
+  const take = (slug) => batch.has(slug) && !used.has(slug) && used.add(slug);
   const groups = [];
   for (const g of out?.groups || []) {
     const fold = (g.fold || []).filter(take);
+    if (!fold.length) continue;
     const label = String(g.label || '').trim().slice(0, 60);
     let target = String(g.existing_target || '').trim();
     if (target && !(bySlug.get(target)?.n >= 2)) target = '';
-    if (!target) {
-      const slug = normalizeTag(label);
-      if (bySlug.get(slug)?.n >= 2) target = slug;
-    }
-    const posts = fold.map((s) => ({ tag: s, ...singlePosts.get(s) }));
-    if (!target && (!label || new Set(posts.map((p) => p.id)).size < 2)) {
-      for (const s of fold) used.delete(s);
-      if (fold.length) problems.push(`Not enough memes for new tag "${label}"; its tags are left for review.`);
+    if (!target && bySlug.get(normalizeTag(label))?.n >= 2) target = normalizeTag(label);
+    if (!target && !label) {
+      for (const f of fold) used.delete(f);
       continue;
     }
-    if (!fold.length) continue;
+    const posts = fold.map((f) => ({ tag: f, ...singlePosts.get(f) }));
     groups.push(
       target
         ? { existing_target: target, fold, posts }
@@ -144,8 +149,38 @@ export async function planConsolidation(env, { ask = callTool } = {}) {
   }
   const drop = (out?.drop || []).filter(take);
   const left = singles.filter((t) => !used.has(t.tag)).map((t) => t.tag);
-  if (left.length) problems.push(`${left.length} single-meme tags were not placed: ${left.join(', ')}. Run the plan again or fold them by hand.`);
-  return { singles: singles.length, groups, drop, problems };
+  return { singles: allSingles.length, next, groups, drop, left };
+}
+
+/**
+ * Combine batch plans into one: groups with the same target or label become
+ * one group, and a new tag that still gathers fewer than 2 memes is removed
+ * (its tags are listed in `left` for a later run or a hand fix).
+ */
+export function mergePlans(parts) {
+  const byKey = new Map();
+  const drop = [];
+  const left = [];
+  for (const part of parts) {
+    drop.push(...(part.drop || []));
+    left.push(...(part.left || []));
+    for (const g of part.groups || []) {
+      const key = g.existing_target ? `old:${g.existing_target}` : `new:${normalizeTag(g.label)}`;
+      const have = byKey.get(key);
+      if (have) {
+        have.fold.push(...g.fold);
+        have.posts.push(...(g.posts || []));
+      } else byKey.set(key, { ...g, fold: [...g.fold], posts: [...(g.posts || [])] });
+    }
+  }
+  const groups = [];
+  for (const g of byKey.values()) {
+    if (!g.existing_target && new Set(g.posts.map((p) => p.id)).size < 2) left.push(...g.fold);
+    else groups.push(g);
+  }
+  groups.sort((x, y) => y.fold.length - x.fold.length);
+  const problems = left.length ? [`${left.length} single-meme tags were not placed: ${left.join(', ')}. Run the plan again or fold them by hand.`] : [];
+  return { singles: parts[0]?.singles || 0, groups, drop, problems };
 }
 
 /** Delete a tag from every post, unless that would leave a post with no tags. */
@@ -194,6 +229,10 @@ export async function applyConsolidation(db, plan) {
         continue;
       }
       if (!vocab.has(target)) {
+        if (fold.length < 2) {
+          summary.skipped.push(...fold);
+          continue;
+        }
         await addTags(db, [{ tag: target, label, category: normalizeCategory(g.category) }]);
         await updateTag(db, target, { description: g.description || null, reviewed: true });
         vocab.set(target, { tag: target, label, n: 0 });
