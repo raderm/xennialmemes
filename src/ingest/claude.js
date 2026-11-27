@@ -90,7 +90,13 @@ export async function callTool({
     throw new Error(`Claude API error (${res.status}): ${body.error?.message || 'unknown error'}`);
   }
   if (body.stop_reason === 'refusal') throw new Error('Claude declined to describe this image');
-  if (body.stop_reason === 'max_tokens') throw new Error('Claude ran out of room before finishing its answer');
+  if (body.stop_reason === 'max_tokens') {
+    // The answer (and any thinking before it) did not fit: try once more with four times the room.
+    if (maxTokens < 8000) {
+      return callTool({ apiKey, model, system, content, tool, maxTokens: Math.min(maxTokens * 4, 8000), fetchImpl, attempts, retryDelayMs, timeoutMs });
+    }
+    throw new Error('Claude ran out of room before finishing its answer');
+  }
   const text = (body.content || []).filter((block) => block.type === 'text').map((block) => block.text).join('');
   if (!text) throw new Error(`Claude returned no ${tool.name} output`);
   return parseJson(text);

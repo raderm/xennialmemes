@@ -185,3 +185,17 @@ test('hand-edited memes can be re-reviewed without losing the edit until a propo
   await call(env, '/api/site/admin/rewrites/decide', { method: 'POST', session: 'admin', body: { apply: [{ post_id: keep.id }], skip: [] } });
   assert.match(env.DB.raw.prepare('SELECT title FROM xm_post WHERE id = ?').get(keep.id).title, /^Voiced /);
 });
+
+test('a Claude answer that does not fit is retried with more room', async () => {
+  const { callTool } = await import('../src/ingest/claude.js');
+  const tool = { name: 't', input_schema: { type: 'object', properties: { a: { type: 'string' } }, required: ['a'] } };
+  const sizes = [];
+  const fetchImpl = async (_u, init) => {
+    const max = JSON.parse(init.body).max_tokens;
+    sizes.push(max);
+    return new Response(JSON.stringify(max < 2000 ? { content: [], stop_reason: 'max_tokens' } : { content: [{ type: 'text', text: '{"a":"ok"}' }], stop_reason: 'end_turn' }));
+  };
+  assert.deepEqual(await callTool({ apiKey: 'k', system: 's', content: [], tool, fetchImpl, maxTokens: 500 }), { a: 'ok' });
+  assert.deepEqual(sizes, [500, 2000]);
+  await assert.rejects(callTool({ apiKey: 'k', system: 's', content: [], tool, maxTokens: 8000, fetchImpl: async () => new Response(JSON.stringify({ content: [], stop_reason: 'max_tokens' })) }), /ran out of room/);
+});

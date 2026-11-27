@@ -63,7 +63,7 @@ export async function rewriteText({ bytes, mimeType, post, tags = [], apiKey, mo
       `Tags: ${tags.map((t) => t.label || t.tag).join(', ') || '(none)'}`
     ].join('\n')
   });
-  const out = await callTool({ apiKey, model, system: SYSTEM, content, tool: TOOL, maxTokens: 400, fetchImpl });
+  const out = await callTool({ apiKey, model, system: SYSTEM, content, tool: TOOL, maxTokens: 1000, fetchImpl });
   const title = clip(out?.title, TITLE_MAX);
   if (!title) throw new Error('Claude returned an empty title');
   return { title, description: clip(out?.description, DESCRIPTION_MAX) };
