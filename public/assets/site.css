@@ -785,6 +785,16 @@ a.admin-badge {
   }
 }
 
+.share-bsky {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+.share-bsky img {
+  display: block;
+}
+
 .notfound {
   text-align: center;
   padding-bottom: 40px;

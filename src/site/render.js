@@ -237,6 +237,18 @@ function formatDate(iso) {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
 }
 
+/**
+ * Bluesky's compose intent (https://docs.bsky.app/docs/advanced-guides/intent-links):
+ * opens the composer prefilled; the visitor still presses Post. The page link
+ * goes on its own line after the title so the composer turns it into a link
+ * card from the page's Open Graph tags. Posts are capped at 300 characters.
+ */
+export function blueskyShareUrl(title, url) {
+  const room = 300 - url.length - 2;
+  const head = title.length > room ? `${title.slice(0, room - 1)}…` : title;
+  return `https://bsky.app/intent/compose?text=${encodeURIComponent(`${head}\n\n${url}`)}`;
+}
+
 export function postPage(env, { post, tags = post.tags, comments, neighbours: near, related = [] }) {
   const site = siteConfig(env);
   const url = `${site.url}/p/${post.slug}`;
@@ -254,6 +266,10 @@ export function postPage(env, { post, tags = post.tags, comments, neighbours: ne
         <span data-fav-label>Favorite</span>
         <span class="fav-count" data-fav-count>${post.favorite_count || 0}</span>
       </button>
+      <a class="button-quiet share-bsky" href="${e(blueskyShareUrl(post.title, `${site.url}/p/${post.slug}`))}" target="_blank" rel="noopener" data-bsky-share>
+        <img src="/assets/bluesky.png" alt="" width="20" height="18"> Share to Bluesky
+      </a>
+      <button type="button" class="button-quiet" data-native-share hidden>Share…</button>
       <button type="button" class="button-quiet" data-share>Copy link</button>
       <button type="button" class="button-quiet admin-only" data-edit-post hidden>Edit</button>
       <button type="button" class="button-quiet admin-only" data-hide-post hidden>Hide from site</button>

@@ -200,6 +200,15 @@ edit both as you like and `npm run deploy`.
 Proposals live in the `xm_rewrite` table (`migrations-site/0005_rewrite.sql`),
 so run `npm run db:migrate:remote` once before first use.
 
+## Sharing
+
+Every meme page has **Share to Bluesky**, which opens Bluesky's composer with
+the meme's title and page link filled in (the visitor still presses Post;
+Bluesky builds the preview card from the page's Open Graph tags). On phones a
+**Share…** button also opens the system share sheet. Both are plain links or
+browser features: no server work and no database reads. The prefilled text is
+built by `blueskyShareUrl` in `src/site/render.js`.
+
 ## Running it
 
 | You want to… | Do this |

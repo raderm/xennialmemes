@@ -471,3 +471,12 @@ test('memes hidden before the image split are moved on the next ingest run', asy
   assert.ok(!e.MEDIA.objects.has('old-hidden.png'));
   assert.equal(e.DB.raw.prepare("SELECT value FROM xm_state WHERE key = 'images_split'").get().value, '1');
 });
+
+test('post pages link to the Bluesky composer with the title and page link', async () => {
+  const { blueskyShareUrl } = await import('../src/site/render.js');
+  const url = new URL(blueskyShareUrl('Be kind, please rewind', 'https://xennialmemes.com/p/vhs'));
+  assert.equal(url.origin + url.pathname, 'https://bsky.app/intent/compose');
+  assert.equal(url.searchParams.get('text'), 'Be kind, please rewind\n\nhttps://xennialmemes.com/p/vhs');
+  const long = new URL(blueskyShareUrl('x'.repeat(400), 'https://xennialmemes.com/p/vhs')).searchParams.get('text');
+  assert.ok(long.length <= 300 && long.endsWith('https://xennialmemes.com/p/vhs'));
+});

@@ -332,6 +332,19 @@
       renderPost(state.me);
     });
 
+    // On phones, the system share sheet reaches every app (Bluesky, Messages, …).
+    const nativeShare = $('[data-native-share]');
+    if (nativeShare && navigator.share && matchMedia('(pointer: coarse)').matches) {
+      nativeShare.hidden = false;
+      nativeShare.addEventListener('click', async () => {
+        try {
+          await navigator.share({ title: document.title, url: location.href.split('?')[0] });
+        } catch {
+          // Closing the share sheet rejects; nothing to do.
+        }
+      });
+    }
+
     $('[data-share]').addEventListener('click', async (event) => {
       const button = event.currentTarget;
       try {
