@@ -33,8 +33,8 @@
       let shortest = 0;
       for (let i = 1; i < heights.length; i++) if (heights[i] < heights[shortest] - 0.01) shortest = i;
       columns[shortest].appendChild(tile);
-      /* Caption (title and topic) is roughly a quarter of a column wide in height. */
-      heights[shortest] += tileRatio(tile) + (tile.querySelector('.tile-title') ? 0.28 : 0.04);
+      /* Caption (the title) is roughly a fifth of a column wide in height. */
+      heights[shortest] += tileRatio(tile) + (tile.querySelector('.tile-title') ? 0.2 : 0.04);
     }
 
     function layout() {

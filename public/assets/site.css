@@ -379,7 +379,7 @@ main > .tags {
 }
 
 .tile-title {
-  margin: 9px 0 3px;
+  margin: 9px 0 0;
   font: 700 1rem/1.2 var(--display);
 }
 .tile-title a {
@@ -390,19 +390,6 @@ main > .tags {
   text-decoration: underline;
   text-decoration-color: var(--accent);
 }
-.tile-tag {
-  font: 600 0.75rem/1.4 var(--mono);
-  color: var(--accent);
-  text-decoration: none;
-  text-transform: lowercase;
-}
-.tile-tag::before {
-  content: '#';
-}
-.tile-tag:hover {
-  text-decoration: underline;
-}
-
 .more {
   text-align: center;
   margin: 28px 0 8px;

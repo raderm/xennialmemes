@@ -20,24 +20,13 @@ function thumbSize(post) {
   return { w: 640, h: Math.round((640 * post.height) / post.width) };
 }
 
-/** First topic slug of a post row, or ''. Rows carry tags as a JSON string of slugs. */
-function firstTag(post) {
-  try {
-    const tags = typeof post.tags === 'string' ? JSON.parse(post.tags || '[]') : post.tags;
-    return Array.isArray(tags) && tags.length ? String(typeof tags[0] === 'string' ? tags[0] : tags[0]?.tag || '') : '';
-  } catch {
-    return '';
-  }
-}
-
 /** One tile in the mosaic. Also returned by /api/site/posts for infinite scroll. */
 export function postCard(post) {
   const { w, h } = thumbSize(post);
   const href = `/p/${e(post.slug)}`;
-  const tag = firstTag(post);
   return `<article class="tile" data-id="${post.id}" style="--ar:${w}/${h}">
   <a class="tile-img" href="${href}" tabindex="-1"><img src="${e(thumbUrl(post))}" alt="${e(post.alt_text)}" width="${w}" height="${h}" loading="lazy" decoding="async"></a>
-  <h3 class="tile-title"><a href="${href}">${e(post.title)}</a></h3>${tag ? `\n  <a class="tile-tag" href="${tagHref(tag)}">${e(tagLabel(tag))}</a>` : ''}
+  <h3 class="tile-title"><a href="${href}">${e(post.title)}</a></h3>
 </article>`;
 }
 
