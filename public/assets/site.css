@@ -860,3 +860,240 @@ a.admin-badge {
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+/* ---- Admin stats -------------------------------------------------------- */
+
+.stats {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 16px 48px;
+}
+.stats .page-title {
+  padding: 0;
+}
+.stats-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.stats-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+.range {
+  display: flex;
+}
+.range button {
+  font: 600 0.8125rem/1.4 var(--mono);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  padding: 6px 12px;
+  margin-left: -1.5px;
+  cursor: pointer;
+}
+.range button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border: 2px solid var(--ink);
+  margin: 22px 0;
+  background: var(--surface);
+}
+.kpi {
+  padding: 14px 16px;
+  border-right: 1px solid var(--line);
+  min-width: 0;
+}
+.kpi:last-child {
+  border-right: 0;
+}
+.kpi b {
+  display: block;
+  font: 700 1.75rem/1.1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.kpi span {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.kpi em {
+  display: block;
+  font: 600 0.75rem/1.4 var(--mono);
+  font-style: normal;
+  color: var(--accent);
+  margin-top: 2px;
+}
+.stats section {
+  margin-top: 28px;
+}
+.stats h2 {
+  font: 700 1.2rem/1.2 var(--display);
+  margin: 0 0 10px;
+}
+.stats h2 small {
+  font: 500 0.8125rem var(--body);
+  color: var(--muted);
+  margin-left: 8px;
+}
+.chart {
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  padding: 12px;
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.chart .bar {
+  fill: var(--paper-2);
+  stroke: var(--line);
+}
+.chart .line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.chart .grid {
+  stroke: var(--line);
+  stroke-dasharray: 2 3;
+}
+.chart .ax {
+  font: 500 11px var(--mono);
+  fill: var(--muted);
+}
+.legend {
+  display: flex;
+  gap: 18px;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.legend i {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  margin-right: 6px;
+}
+.stat-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+}
+.stat-cols.two {
+  grid-template-columns: 2fr 1fr;
+}
+.scroll {
+  overflow-x: auto;
+}
+.stats table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+.stats th {
+  text-align: left;
+  font: 600 0.75rem/1.4 var(--mono);
+  color: var(--muted);
+  border-bottom: 2px solid var(--ink);
+  padding: 6px 8px;
+}
+.stats td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.stats td:not(:first-child),
+.stats th:not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.bars + .bars {
+  margin-top: 16px;
+}
+.bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 9.5em) 1fr 4.2em;
+  gap: 10px;
+  align-items: center;
+  font-size: 0.95rem;
+}
+.bars .lab {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bars .track {
+  height: 12px;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+}
+.bars .track i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.bars .num {
+  text-align: right;
+  font: 600 0.8125rem var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.privacy {
+  margin-top: 36px;
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  padding: 16px 18px;
+}
+.privacy p {
+  margin: 0;
+  max-width: 75ch;
+}
+.privacy ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+.nav-stats {
+  font-size: 0.95rem;
+}
+@media (max-width: 900px) {
+  .kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .kpi:nth-child(3) {
+    border-right: 0;
+  }
+  .kpi:nth-child(-n + 3) {
+    border-bottom: 1px solid var(--line);
+  }
+  .stat-cols,
+  .stat-cols.two {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 480px) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kpi {
+    border-right: 1px solid var(--line) !important;
+    border-bottom: 1px solid var(--line);
+  }
+  .kpi:nth-child(2n) {
+    border-right: 0 !important;
+  }
+  .kpi b {
+    font-size: 1.5rem;
+  }
+}

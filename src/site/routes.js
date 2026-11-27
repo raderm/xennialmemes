@@ -6,9 +6,11 @@ import * as data from '../lib/db.js';
 import * as tagsDb from '../lib/tags.js';
 import { HIDDEN_PREFIX, imagesAreSplit } from '../lib/media.js';
 import { handleSiteApi } from './api.js';
+import { recordView } from '../lib/analytics.js';
 import {
   favoritesPage,
   rewritesPage,
+  statsPage,
   homePage,
   notFoundPage,
   postPage,
@@ -76,10 +78,12 @@ export async function handleSite(request, env, deps) {
   if (path === '/') {
     const before = url.searchParams.get('before');
     const [{ posts, next }, tags] = await Promise.all([data.listPosts(db, { before }), tagsDb.usedTags(db, { limit: 16 })]);
+    if (method === 'GET' && !before) await recordView(env, request, 'home', '/');
     return html(homePage(env, { posts, next, tags, before }));
   }
 
   if (path === '/tags' || path === '/tags/') {
+    if (method === 'GET') await recordView(env, request, 'topics', '/tags');
     return html(tagsIndexPage(env, { tags: await tagsDb.usedTags(db) }));
   }
 
@@ -99,6 +103,7 @@ export async function handleSite(request, env, deps) {
       tagsDb.relatedTags(db, tag)
     ]);
     if (!posts.length && !before) return html(notFoundPage(env), 404);
+    if (method === 'GET' && !before) await recordView(env, request, 'tag', `/tag/${tag}`);
     return html(tagPage(env, { tag, info, posts, next, related, before }));
   }
 
@@ -112,11 +117,13 @@ export async function handleSite(request, env, deps) {
       tagsDb.tagDetails(db, post.tags),
       tagsDb.relatedPosts(db, post.id)
     ]);
+    if (method === 'GET') await recordView(env, request, 'post', `/p/${post.slug}`);
     return html(postPage(env, { post, tags, comments, neighbours: near, related }));
   }
 
   if (path === '/favorites') return html(favoritesPage(env), 200, 'no-store');
   if (path === '/admin/rewrites') return html(rewritesPage(env), 200, 'no-store');
+  if (path === '/admin/stats') return html(statsPage(env), 200, 'no-store');
 
   if (path === '/sitemap.xml') {
     const [rows, tags] = await Promise.all([data.allSlugs(db), tagsDb.usedTags(db, { limit: 5000 })]);

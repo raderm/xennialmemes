@@ -1,0 +1,131 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createD1, createR2, fakePng, request } from './helpers.js';
+import { handleSite } from '../src/site/routes.js';
+import { runIngest } from '../src/ingest/index.js';
+import { normalizeCaption } from '../src/ingest/caption.js';
+import { deviceClass, referrerHost, sourceName, visitorHash } from '../src/lib/analytics.js';
+
+const caption = async ({ hint }) =>
+  normalizeCaption({ title: hint, alt_text: 'Alt', description: 'plain', filename: hint, tags: [{ tag: 'vhs', label: 'VHS', category: 'tv-movies' }] });
+const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36';
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605 Mobile/15E148 Safari/604';
+
+async function site() {
+  const points = [];
+  const env = {
+    DB: createD1(),
+    MEDIA: createR2(),
+    DRIVE_FOLDER_ID: 'f',
+    ADMIN_EMAILS: 'boss@example.com',
+    INGEST_BATCH: '10',
+    SESSION_SECRET: 's3cret',
+    ANALYTICS: { writeDataPoint: (p) => points.push(p) }
+  };
+  const drive = { listImages: async () => [{ id: 'a', name: 'dysentery.png', mimeType: 'image/png' }], download: async () => fakePng(10, 10) };
+  await runIngest(env, { drive, caption });
+  return { env, points };
+}
+const deps = { verifySession: (t) => (t === 'admin' ? { personId: 1, level: 3, email: 'boss@example.com' } : null), loginEnabled: true };
+const get = (env, path, headers = {}, method = 'GET') =>
+  handleSite(request(path, { method, headers: { 'user-agent': CHROME, 'cf-connecting-ip': '203.0.113.9', ...headers } }), env, deps);
+
+test('page views are counted without cookies, IPs or bots', async () => {
+  const { env, points } = await site();
+  const res = await get(env, '/p/dysentery', { referer: 'https://www.google.com/search?q=oregon+trail+meme', 'user-agent': IPHONE });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('set-cookie'), null);
+  assert.equal(points.length, 1);
+  const [point] = points;
+  const [event, kind, path, ref, country, device, visitor] = point.blobs;
+  assert.deepEqual([event, kind, path, ref, device], ['view', 'post', '/p/dysentery', 'google.com', 'phone']);
+  assert.equal(point.indexes[0], visitor);
+  assert.match(visitor, /^[0-9a-f]{16}$/);
+  assert.ok(!JSON.stringify(point).includes('203.0.113.9') && !JSON.stringify(point).includes('iPhone'), 'no IP or user agent is stored');
+
+  await get(env, '/');
+  await get(env, '/tag/vhs');
+  await get(env, '/tags');
+  assert.deepEqual(points.slice(1).map((p) => p.blobs[1]), ['home', 'tag', 'topics']);
+  assert.equal(points[1].blobs[3], '', 'no referrer means direct');
+
+  const before = points.length;
+  await get(env, '/', { 'user-agent': 'Googlebot/2.1 (+http://www.google.com/bot.html)' });
+  await get(env, '/p/dysentery', {}, 'HEAD');
+  await get(env, '/p/missing');
+  await get(env, '/admin/stats');
+  await get(env, '/feed.xml');
+  assert.equal(points.length, before, 'bots, HEAD, 404s, admin pages and feeds are not counted');
+});
+
+test('the visitor hash changes every day and with the visitor', async () => {
+  const env = { SESSION_SECRET: 'x' };
+  const req = (ip) => ({ headers: new Headers({ 'cf-connecting-ip': ip, 'user-agent': CHROME }) });
+  const a = await visitorHash(env, req('1.1.1.1'), new Date('2026-11-01T10:00:00Z'));
+  assert.equal(a, await visitorHash(env, req('1.1.1.1'), new Date('2026-11-01T23:00:00Z')), 'same person, same day');
+  assert.notEqual(a, await visitorHash(env, req('1.1.1.1'), new Date('2026-11-02T10:00:00Z')), 'next day');
+  assert.notEqual(a, await visitorHash(env, req('2.2.2.2'), new Date('2026-11-01T10:00:00Z')), 'someone else');
+});
+
+test('devices and referrers are reduced to the coarse bits', () => {
+  assert.equal(deviceClass(CHROME), 'desktop');
+  assert.equal(deviceClass(IPHONE), 'phone');
+  assert.equal(deviceClass('Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605 Mobile/15E148'), 'tablet');
+  assert.equal(referrerHost('https://xennialmemes.com/tags', 'xennialmemes.com'), 'internal');
+  assert.equal(referrerHost('https://l.facebook.com/l.php?u=secret', 'xennialmemes.com'), 'l.facebook.com');
+  assert.equal(referrerHost('', 'xennialmemes.com'), '');
+  assert.deepEqual(['', 'l.facebook.com', 'out.reddit.com', 'www.google.co.uk', 'bsky.app', 'blog.example'].map(sourceName), ['Direct', 'Facebook', 'Reddit', 'Google', 'Bluesky', 'blog.example']);
+});
+
+test('share pings are counted only for real channels and meme pages', async () => {
+  const { env, points } = await site();
+  const ping = (body) => handleSite(request('/api/site/track/share', { method: 'POST', body, headers: { 'user-agent': CHROME } }), env, deps);
+  assert.equal((await ping({ channel: 'reddit', path: '/p/dysentery' })).status, 204);
+  assert.deepEqual([points[0].blobs[0], points[0].blobs[7], points[0].blobs[2]], ['share', 'reddit', '/p/dysentery']);
+  await ping({ channel: 'carrier-pigeon', path: '/p/dysentery' });
+  await ping({ channel: 'copy', path: 'https://evil.example/' });
+  assert.equal(points.length, 1);
+});
+
+test('the stats API is admin-only, explains missing setup, and shapes the numbers', async () => {
+  const { env } = await site();
+  const api = (path, session, extra = {}) => handleSite(request(path, { session }), env, { ...deps, ...extra });
+  assert.equal((await api('/api/site/admin/stats')).status, 403);
+  const unset = await (await api('/api/site/admin/stats', 'admin')).json();
+  assert.equal(unset.configured, false);
+  assert.deepEqual(unset.missing, ['CF_ACCOUNT_ID', 'CF_ANALYTICS_TOKEN']);
+
+  const slug = env.DB.raw.prepare('SELECT slug, id FROM xm_post').get();
+  env.DB.raw.prepare('INSERT INTO xm_favorite (person_id, post_id) VALUES (1, ?)').run(slug.id);
+  const queries = [];
+  const runAnalytics = async (sql) => {
+    queries.push(sql);
+    if (sql.includes('toStartOfInterval')) return [{ day: '2026-11-26 00:00:00', views: '120', visitors: '50' }, { day: '2026-11-27 00:00:00', views: '80', visitors: '40' }];
+    if (sql.includes("IF(")) return [{ period: 'cur', event: 'view', n: '200', visitors: '90' }, { period: 'prev', event: 'view', n: '100', visitors: '60' }, { period: 'cur', event: 'share', n: '7' }];
+    if (sql.includes("blob2 = 'post'")) return [{ path: `/p/${slug.slug}`, n: '150' }, { path: '/p/deleted-meme', n: '3' }];
+    if (sql.includes("blob2 = 'tag'")) return [{ path: '/tag/vhs', n: '60' }];
+    if (sql.includes('blob4')) return [{ name: 'www.google.com', n: '100' }, { name: 'google.co.uk', n: '20' }, { name: '', n: '50' }, { name: 'l.facebook.com', n: '30' }];
+    if (sql.includes('blob5')) return [{ name: 'US', n: '180' }, { name: 'CA', n: '20' }];
+    if (sql.includes('blob6')) return [{ name: 'phone', n: '150' }, { name: 'desktop', n: '50' }];
+    if (sql.includes("blob1 = 'share' AND timestamp") && sql.includes('blob8')) return [{ name: 'reddit', n: '5' }, { name: 'copy', n: '2' }];
+    if (sql.includes("blob1 = 'share'")) return [{ path: `/p/${slug.slug}`, n: '7' }];
+    return [];
+  };
+  const stats = await (await api('/api/site/admin/stats?days=7', 'admin', { runAnalytics })).json();
+  assert.equal(stats.days, 7);
+  assert.ok(queries.every((q) => q.includes('xennialmemes_views')));
+  assert.ok(queries.some((q) => q.includes("INTERVAL '7' DAY")) && queries.some((q) => q.includes("INTERVAL '14' DAY")));
+  assert.deepEqual(stats.totals, { views: 200, visitors: 90, pagesPerVisit: 2.2, shares: 7, favorites: 1, comments: 0 });
+  assert.equal(stats.prior.views, 100);
+  assert.deepEqual(stats.daily[0], { day: '2026-11-26', views: 120, visitors: 50 });
+  assert.deepEqual(stats.memes, [{ slug: slug.slug, title: 'dysentery', views: 150, shares: 7, favorites: 1 }]);
+  assert.deepEqual(stats.topics, [{ slug: 'vhs', label: 'VHS', views: 60 }]);
+  assert.deepEqual(stats.sources, [{ name: 'Google', n: 120 }, { name: 'Direct', n: 50 }, { name: 'Facebook', n: 30 }]);
+  assert.deepEqual(stats.shares, [{ name: 'Reddit', n: 5 }, { name: 'Copy link', n: 2 }]);
+  assert.deepEqual(stats.devices, [{ name: 'Phone', pct: 75 }, { name: 'Desktop', pct: 25 }]);
+  assert.deepEqual(stats.countries.map((c) => c.name), ['United States', 'Canada']);
+
+  const page = await (await get(env, '/admin/stats')).text();
+  assert.ok(page.includes('data-stats') && page.includes('noindex'));
+  assert.ok((await (await get(env, '/robots.txt')).text()).includes('Disallow: /admin/'));
+});

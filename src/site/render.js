@@ -71,6 +71,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
     <nav class="nav" aria-label="Site">
       <a href="/tags">Topics</a>
       <a href="/favorites" class="nav-favs" hidden>Your favorites</a>
+      <a href="/admin/stats" class="nav-stats" data-admin-badge hidden>Stats</a>
       <a href="/admin/rewrites" class="admin-badge" data-admin-badge hidden title="Admin: review voice rewrites">Admin</a>
       <span data-e9-login-widget></span>
     </nav>
@@ -379,6 +380,31 @@ export function favoritesPage(env) {
   <div class="mosaic" data-favorites-grid hidden></div>
 </div>`;
   return layout(env, { title: 'Your favorites', path: '/favorites', noindex: true, page: 'favorites', body });
+}
+
+export function statsPage(env) {
+  const body = `<div class="stats" data-stats>
+  <div class="stats-head">
+    <div><h1 class="page-title">Site stats</h1><p class="stats-note" data-stats-note>Log in as an admin to see stats.</p></div>
+    <div class="range" role="group" aria-label="Date range" data-stats-range hidden>
+      <button type="button" data-days="7" aria-pressed="false">7 days</button>
+      <button type="button" data-days="30" aria-pressed="true">30 days</button>
+      <button type="button" data-days="90" aria-pressed="false">90 days</button>
+    </div>
+  </div>
+  <div data-stats-body hidden></div>
+  <section class="privacy"><h2>How this is counted</h2>
+    <p>No cookies, no tracking scripts, no third parties. The site counts each page as the server sends it, so nothing extra runs in the visitor's browser.</p>
+    <ul>
+      <li>Kept: page address, the site that linked here (domain only), country, and phone, tablet or desktop.</li>
+      <li>Not kept: IP addresses, full browser details, or anything that follows a person across days or other sites.</li>
+      <li>Visitors are estimated from a fingerprint that changes every day and is never stored, so the same person counts once per day at most.</li>
+      <li>Share counts come from a one-line ping the share buttons send to this site when pressed; favorites and comments come from the site's own records.</li>
+      <li>Memes and pages seen from a cached copy in the visitor's browser are not counted again, and known bots are skipped.</li>
+    </ul>
+  </section>
+</div>`;
+  return layout(env, { title: 'Site stats', path: '/admin/stats', noindex: true, page: 'stats', body });
 }
 
 export function rewritesPage(env) {

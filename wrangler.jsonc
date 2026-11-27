@@ -39,6 +39,12 @@
     "directory": "./public",
     "binding": "ASSETS"
   },
+  "analytics_engine_datasets": [
+    {
+      "binding": "ANALYTICS",
+      "dataset": "xennialmemes_views"
+    }
+  ],
   "triggers": {
     "crons": [
       "*/10 * * * *",

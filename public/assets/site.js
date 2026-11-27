@@ -217,6 +217,7 @@
     if (page === 'post') renderPost(me);
     if (page === 'favorites') renderFavorites(me);
     if (page === 'rewrites') renderRewrites(me);
+    if (page === 'stats') renderStats(me);
   }
 
   /* ---- Post page ---------------------------------------------------------- */
@@ -333,11 +334,23 @@
       renderPost(state.me);
     });
 
+    // Count share-button presses (no cookie, no third party; see /admin/stats).
+    const ping = (channel) => {
+      try {
+        navigator.sendBeacon('/api/site/track/share', new Blob([JSON.stringify({ channel, path: location.pathname })], { type: 'application/json' }));
+      } catch {
+        // Stats are optional.
+      }
+    };
+    $('[data-bsky-share]')?.addEventListener('click', () => ping('bluesky'));
+    $('[data-reddit-share]')?.addEventListener('click', () => ping('reddit'));
+
     // On phones, the system share sheet reaches every app (Bluesky, Messages, …).
     const nativeShare = $('[data-native-share]');
     if (nativeShare && navigator.share && matchMedia('(pointer: coarse)').matches) {
       nativeShare.hidden = false;
       nativeShare.addEventListener('click', async () => {
+        ping('native');
         try {
           await navigator.share({ title: document.title, url: location.href.split('?')[0] });
         } catch {
@@ -348,6 +361,7 @@
 
     $('[data-share]').addEventListener('click', async (event) => {
       const button = event.currentTarget;
+      ping('copy');
       try {
         await navigator.clipboard.writeText(location.href.split('?')[0]);
         button.textContent = 'Link copied';
@@ -630,6 +644,173 @@
       decide('apply');
     });
     $('[data-rewrites-skip]').addEventListener('click', () => decide('skip'));
+  }
+
+  /* ---- Admin stats -------------------------------------------------------- */
+
+  let statsWired = false;
+  let statsDays = 30;
+  const nf = new Intl.NumberFormat('en-US');
+  const compact = new Intl.NumberFormat('en-US', { notation: 'compact' });
+
+  async function renderStats(me) {
+    const note = $('[data-stats-note]');
+    if (!me?.isAdmin) {
+      note.textContent = me ? 'This page is for admins.' : 'Log in as an admin to see stats.';
+      return;
+    }
+    if (!statsWired) {
+      statsWired = true;
+      $$('[data-stats-range] button').forEach((b) =>
+        b.addEventListener('click', () => {
+          statsDays = Number(b.dataset.days);
+          loadStats();
+        })
+      );
+    }
+    await loadStats();
+  }
+
+  function delta(now, before, { points = false } = {}) {
+    if (!before && !now) return '';
+    if (points) return `${now >= before ? '+' : '−'}${Math.abs(Math.round((now - before) * 10) / 10)}`;
+    if (!before) return 'new';
+    const pct = Math.round(((now - before) / before) * 100);
+    return `${pct >= 0 ? '+' : '−'}${Math.abs(pct)}%`;
+  }
+
+  function barList(rows, { unit = '', key = 'n' } = {}) {
+    const max = Math.max(1, ...rows.map((r) => r[key]));
+    return el(
+      'ul',
+      { class: 'bars' },
+      ...rows.map((r) =>
+        el(
+          'li',
+          {},
+          el('span', { class: 'lab', title: r.name, text: r.name }),
+          el('span', { class: 'track' }, el('i', { style: `width:${Math.round((r[key] / max) * 100)}%` })),
+          el('span', { class: 'num', text: `${nf.format(r[key])}${unit}` })
+        )
+      )
+    );
+  }
+
+  function trafficChart(daily) {
+    const W = 760;
+    const H = 220;
+    const P = 44;
+    const max = Math.max(10, ...daily.map((d) => d.views)) * 1.1;
+    const n = daily.length;
+    const x = (i) => P + (n > 1 ? (i * (W - P - 8)) / (n - 1) : 0);
+    const y = (v) => H - 24 - (v / max) * (H - 40);
+    const step = Math.pow(10, Math.floor(Math.log10(max)));
+    const ticks = [0, step, step * 2, step * 5].filter((t) => t <= max).slice(0, 3);
+    const grid = ticks
+      .map((t) => `<line x1="${P}" x2="${W - 4}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" class="grid"/><text x="${P - 6}" y="${(y(t) + 4).toFixed(1)}" class="ax" text-anchor="end">${compact.format(t)}</text>`)
+      .join('');
+    const bw = Math.max(3, Math.min(16, ((W - P) / Math.max(n, 1)) * 0.6));
+    const bars = daily
+      .map((d, i) => `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y(d.views).toFixed(1)}" width="${bw.toFixed(1)}" height="${(H - 24 - y(d.views)).toFixed(1)}" class="bar"><title>${d.day}: ${nf.format(d.views)} page views, ${nf.format(d.visitors)} visitors</title></rect>`)
+      .join('');
+    const line = n ? `<path d="M${daily.map((d, i) => `${x(i).toFixed(1)},${y(d.visitors).toFixed(1)}`).join(' L')}" class="line"/>` : '';
+    const fmt = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const labels = n
+      ? [[0, 'start'], [Math.floor((n - 1) / 2), 'middle'], [n - 1, 'end']]
+          .filter(([i], idx, arr) => arr.findIndex(([j]) => j === i) === idx)
+          .map(([i, anchor]) => `<text x="${x(i).toFixed(1)}" y="${H - 6}" class="ax" text-anchor="${anchor}">${fmt(daily[i].day)}</text>`)
+          .join('')
+      : '';
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily page views and visitors">${grid}${bars}${line}${labels}</svg>`;
+  }
+
+  async function loadStats() {
+    const note = $('[data-stats-note]');
+    const body = $('[data-stats-body]');
+    $('[data-stats-range]').hidden = false;
+    $$('[data-stats-range] button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.days) === statsDays)));
+    note.textContent = 'Loading…';
+    const res = await siteFetch(`/admin/stats?days=${statsDays}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      note.textContent = data.error || `Couldn't load stats (error ${res.status}).`;
+      return;
+    }
+    if (!data.configured) {
+      body.hidden = true;
+      note.textContent = `Stats aren't set up yet. Missing: ${data.missing.join(', ')}. See "Stats" in the README.`;
+      return;
+    }
+    note.textContent = `Last ${data.days} days, compared with the ${data.days} before.`;
+    const t = data.totals;
+    const p = data.prior;
+    const kpi = (value, label, change) => el('div', { class: 'kpi' }, el('b', { text: value }), el('span', { text: label }), el('em', { text: change }));
+    const chart = el('div', { class: 'chart' });
+    chart.innerHTML = trafficChart(data.daily);
+    chart.append(
+      el(
+        'div',
+        { class: 'legend' },
+        el('span', {}, el('i', { style: 'background:var(--paper-2);border:1px solid var(--line)' }), 'Page views'),
+        el('span', {}, el('i', { style: 'background:var(--accent)' }), 'Visitors')
+      )
+    );
+    const empty = (text) => el('p', { class: 'empty-small', text });
+    body.replaceChildren(
+      el(
+        'div',
+        { class: 'kpis' },
+        kpi(nf.format(t.views), 'Page views', delta(t.views, p.views)),
+        kpi(nf.format(t.visitors), 'Visitors (estimated)', delta(t.visitors, p.visitors)),
+        kpi(String(t.pagesPerVisit), 'Pages per visit', delta(t.pagesPerVisit, p.pagesPerVisit, { points: true })),
+        kpi(nf.format(t.shares), 'Shares', delta(t.shares, p.shares)),
+        kpi(nf.format(t.favorites), 'New favorites', delta(t.favorites, p.favorites)),
+        kpi(nf.format(t.comments), 'New comments', delta(t.comments, p.comments))
+      ),
+      el('section', {}, el('h2', {}, 'Traffic ', el('small', { text: 'page views by day, visitors as the line' })), chart),
+      el(
+        'section',
+        { class: 'stat-cols two' },
+        el(
+          'div',
+          {},
+          el('h2', { text: 'Top memes' }),
+          data.memes.length
+            ? el(
+                'div',
+                { class: 'scroll' },
+                el(
+                  'table',
+                  {},
+                  el('thead', {}, el('tr', {}, ...['Meme', 'Views', 'Shares', 'Favorites'].map((h) => el('th', { text: h })))),
+                  el(
+                    'tbody',
+                    {},
+                    ...data.memes.map((m) =>
+                      el('tr', {}, el('td', {}, el('a', { href: `/p/${m.slug}`, text: m.title })), el('td', { text: nf.format(m.views) }), el('td', { text: nf.format(m.shares) }), el('td', { text: nf.format(m.favorites) }))
+                    )
+                  )
+                )
+              )
+            : empty('No meme views yet.')
+        ),
+        el('div', {}, el('h2', {}, 'Top topics ', el('small', { text: 'tag page views' })), data.topics.length ? barList(data.topics.map((r) => ({ name: r.label, n: r.views }))) : empty('No topic views yet.'))
+      ),
+      el(
+        'section',
+        { class: 'stat-cols' },
+        el('div', {}, el('h2', { text: 'Where visitors come from' }), data.sources.length ? barList(data.sources) : empty('Nothing yet.')),
+        el('div', {}, el('h2', { text: 'Shares by button' }), data.shares.length ? barList(data.shares) : empty('No shares yet.')),
+        el(
+          'div',
+          {},
+          el('h2', { text: 'Devices and countries' }),
+          data.devices.length ? barList(data.devices.map((r) => ({ name: r.name, n: r.pct })), { unit: '%' }) : empty('Nothing yet.'),
+          data.countries.length ? barList(data.countries.map((r) => ({ name: r.name, n: r.pct })), { unit: '%' }) : ''
+        )
+      )
+    );
+    body.hidden = false;
   }
 
   /* ---- Start login ------------------------------------------------------- */

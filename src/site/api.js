@@ -14,6 +14,7 @@ import { setImagesVisible } from '../lib/media.js';
 import * as rewrites from '../ingest/rewrite.js';
 import * as consolidate from '../ingest/consolidate.js';
 import * as examples from '../ingest/examples.js';
+import * as analytics from '../lib/analytics.js';
 import { json, safeEqual } from '../lib/util.js';
 import { postCard } from './render.js';
 
@@ -296,6 +297,33 @@ export async function handleSiteApi(request, env, deps) {
     await data.setPostStatus(db, post.id, status);
     if (env.MEDIA) await setImagesVisible(env.MEDIA, post, status === 'published');
     return json(200, { id: Number(postMatch[1]), status });
+  }
+
+  // POST /api/site/track/share { channel, path } — the share buttons ping this when pressed. No cookie, no login.
+  if (method === 'POST' && path === '/track/share') {
+    const input = await readJson(request);
+    const target = String(input.path || '');
+    if (analytics.SHARE_CHANNELS.includes(input.channel) && /^\/p\/[a-z0-9-]{1,100}$/.test(target)) {
+      await analytics.recordShare(env, request, input.channel, target);
+    }
+    return new Response(null, { status: 204 });
+  }
+
+  // GET /api/site/admin/stats?days=30 — numbers for /admin/stats.
+  if (method === 'GET' && path === '/admin/stats') {
+    if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
+    if (!deps.runAnalytics && !analytics.analyticsConfigured(env)) {
+      return json(200, {
+        configured: false,
+        missing: [!env.ANALYTICS && 'the ANALYTICS binding (redeploy)', !env.CF_ACCOUNT_ID && 'CF_ACCOUNT_ID', !env.CF_ANALYTICS_TOKEN && 'CF_ANALYTICS_TOKEN'].filter(Boolean)
+      });
+    }
+    try {
+      const days = Number(url.searchParams.get('days')) || 30;
+      return json(200, await analytics.buildStats(env, { days, ...(deps.runAnalytics ? { run: deps.runAnalytics } : {}) }));
+    } catch (err) {
+      return json(500, { error: err?.message || String(err) });
+    }
   }
 
   // POST /api/site/admin/ingest?limit=n — check Drive now instead of waiting for the cron.

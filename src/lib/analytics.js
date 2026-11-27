@@ -1,0 +1,221 @@
+/**
+ * Cookie-free analytics on Cloudflare Workers Analytics Engine.
+ *
+ * Writing: each page the server sends, and each press of a share button,
+ * becomes one data point. Nothing runs in the visitor's browser except the
+ * share ping, no cookie is set, and no IP address or user agent is stored.
+ * "Visitors" are estimated from a hash of the IP and user agent mixed with
+ * the date and a server secret: it changes every day, is never stored
+ * anywhere outside the data point's index, and can't be turned back into an
+ * IP, so one person counts once per day at most.
+ *
+ * Reading: the admin stats page asks the Analytics Engine SQL API (needs
+ * CF_ACCOUNT_ID and CF_ANALYTICS_TOKEN) plus a few D1 counts for favorites
+ * and comments. Analytics Engine keeps 90 days.
+ *
+ * Data point layout (blobs are text):
+ *   index1 visitor hash   blob1 'view' | 'share'   blob2 kind (home|post|tag|topics)
+ *   blob3 path            blob4 referrer host ('' direct, 'internal')
+ *   blob5 country         blob6 device            blob7 visitor hash
+ *   blob8 share channel
+ */
+export const DATASET = 'xennialmemes_views';
+export const SHARE_CHANNELS = ['bluesky', 'reddit', 'native', 'copy'];
+
+const BOT_RE = /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|fetch|monitor|uptime|headless|lighthouse|curl|wget|python|node-|axios|go-http|java\//i;
+
+export const isBot = (ua) => !ua || BOT_RE.test(ua);
+
+export function deviceClass(ua = '') {
+  if (/iPad|Tablet|PlayBook|Silk/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua))) return 'tablet';
+  if (/Mobi|iPhone|iPod|Android/i.test(ua)) return 'phone';
+  return 'desktop';
+}
+
+/** Referring site as a bare host: '' for none, 'internal' for this site. */
+export function referrerHost(referer, ownHost) {
+  if (!referer) return '';
+  try {
+    const host = new URL(referer).hostname.replace(/^www\./, '').toLowerCase();
+    if (host === String(ownHost).replace(/^www\./, '').toLowerCase()) return 'internal';
+    return host.slice(0, 60);
+  } catch {
+    return '';
+  }
+}
+
+export async function visitorHash(env, request, now = new Date()) {
+  const secret = env.SESSION_SECRET || env.E9_ADMIN_API_KEY || 'xennialmemes';
+  const day = now.toISOString().slice(0, 10);
+  const ip = request.headers.get('cf-connecting-ip') || '';
+  const ua = request.headers.get('user-agent') || '';
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${day}|${secret}|${ip}|${ua}`));
+  return [...new Uint8Array(digest)].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function write(env, request, event, kind, path, channel = '') {
+  if (!env.ANALYTICS?.writeDataPoint) return;
+  try {
+    const ua = request.headers.get('user-agent') || '';
+    if (isBot(ua)) return;
+    const visitor = await visitorHash(env, request);
+    env.ANALYTICS.writeDataPoint({
+      indexes: [visitor],
+      blobs: [
+        event,
+        kind,
+        String(path).slice(0, 120),
+        referrerHost(request.headers.get('referer'), new URL(request.url).hostname),
+        request.cf?.country || request.headers.get('cf-ipcountry') || '',
+        deviceClass(ua),
+        visitor,
+        channel
+      ],
+      doubles: [1]
+    });
+  } catch {
+    // Analytics must never break a page.
+  }
+}
+
+export const recordView = (env, request, kind, path) => write(env, request, 'view', kind, path);
+export const recordShare = (env, request, channel, path) => write(env, request, 'share', 'post', path, channel);
+
+/* ---- reading ------------------------------------------------------------ */
+
+export const analyticsConfigured = (env) => !!(env.ANALYTICS && env.CF_ACCOUNT_ID && env.CF_ANALYTICS_TOKEN);
+
+/** Run one SQL query against the dataset; returns the rows. */
+export async function queryAnalytics(env, sql, fetchImpl = fetch) {
+  const res = await fetchImpl(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/analytics_engine/sql`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${env.CF_ANALYTICS_TOKEN}` },
+    body: sql
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Analytics query failed (${res.status}): ${body.errors?.[0]?.message || body.error || 'unknown error'}`);
+  return (body.data || []).map((row) => ({ ...row }));
+}
+
+const SOURCE_NAMES = [
+  [/^(.+\.)?google\./, 'Google'],
+  [/^(.+\.)?bing\.com$/, 'Bing'],
+  [/^(.+\.)?duckduckgo\.com$/, 'DuckDuckGo'],
+  [/^(.+\.)?facebook\.com$|^fb\.com$|^l\.instagram\.com$/, 'Facebook'],
+  [/^(.+\.)?reddit\.com$/, 'Reddit'],
+  [/^bsky\.app$|^(.+\.)?bsky\.social$/, 'Bluesky'],
+  [/^t\.co$|^(.+\.)?twitter\.com$|^x\.com$/, 'X'],
+  [/^(.+\.)?pinterest\./, 'Pinterest']
+];
+export function sourceName(host) {
+  if (!host) return 'Direct';
+  return SOURCE_NAMES.find(([re]) => re.test(host))?.[1] || host;
+}
+
+const CHANNEL_NAMES = { native: 'Phone share', copy: 'Copy link', reddit: 'Reddit', bluesky: 'Bluesky' };
+
+function regionName(code) {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region' }).of(String(code).toUpperCase()) || code;
+  } catch {
+    return code;
+  }
+}
+
+const num = (v) => Number(v) || 0;
+const group = (rows, key) => {
+  const out = new Map();
+  for (const r of rows) out.set(key(r), (out.get(key(r)) || 0) + num(r.n));
+  return [...out].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n);
+};
+const percentages = (rows, keep) => {
+  const total = rows.reduce((s, r) => s + r.n, 0) || 1;
+  const top = rows.slice(0, keep).map((r) => ({ name: r.name, pct: Math.round((r.n / total) * 100) }));
+  const rest = 100 - top.reduce((s, r) => s + r.pct, 0);
+  return rest > 0 && rows.length > keep ? [...top, { name: 'Other', pct: rest }] : top;
+};
+
+/**
+ * Everything the stats page shows, for the last `days` days (7, 30 or 90)
+ * and the same-length period before it.
+ */
+export async function buildStats(env, { days = 30, run = (sql) => queryAnalytics(env, sql) } = {}) {
+  const N = [7, 30, 90].includes(Number(days)) ? Number(days) : 30;
+  const T = DATASET;
+  const since = (n) => `timestamp > NOW() - INTERVAL '${n}' DAY`;
+  const views = `blob1 = 'view' AND ${since(N)}`;
+
+  const [daily, totals, pages, topics, referrers, countries, devices, shares, sharesByPost] = await Promise.all([
+    run(`SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, SUM(_sample_interval) AS views, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE ${views} GROUP BY day ORDER BY day`),
+    run(`SELECT IF(${since(N)}, 'cur', 'prev') AS period, blob1 AS event, SUM(_sample_interval) AS n, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE ${since(N * 2)} GROUP BY period, event`),
+    run(`SELECT blob3 AS path, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} AND blob2 = 'post' GROUP BY path ORDER BY n DESC LIMIT 10`),
+    run(`SELECT blob3 AS path, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} AND blob2 = 'tag' GROUP BY path ORDER BY n DESC LIMIT 8`),
+    run(`SELECT blob4 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} AND blob4 != 'internal' GROUP BY name ORDER BY n DESC LIMIT 60`),
+    run(`SELECT blob5 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} GROUP BY name ORDER BY n DESC LIMIT 12`),
+    run(`SELECT blob6 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} GROUP BY name ORDER BY n DESC`),
+    run(`SELECT blob8 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE blob1 = 'share' AND ${since(N)} GROUP BY name ORDER BY n DESC`),
+    run(`SELECT blob3 AS path, SUM(_sample_interval) AS n FROM ${T} WHERE blob1 = 'share' AND ${since(N)} GROUP BY path ORDER BY n DESC LIMIT 200`)
+  ]);
+
+  const pick = (period, event, field = 'n') => num(totals.find((r) => r.period === period && r.event === event)?.[field]);
+  const period = (p) => {
+    const v = pick(p, 'view');
+    const visitors = pick(p, 'view', 'visitors');
+    return { views: v, visitors, pagesPerVisit: visitors ? Math.round((v / visitors) * 10) / 10 : 0, shares: pick(p, 'share') };
+  };
+
+  // D1: favorites and comments in each period, and favorites for the top memes.
+  const db = env.DB;
+  const ago = (n) => new Date(Date.now() - n * 86400000).toISOString();
+  const count = async (table, where, from, to) =>
+    num((await db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}created_at >= ? AND created_at < ?`).bind(from, to).first())?.n);
+  const now = new Date(Date.now() + 1000).toISOString();
+  const [favCur, favPrev, comCur, comPrev] = await Promise.all([
+    count('xm_favorite', '', ago(N), now),
+    count('xm_favorite', '', ago(N * 2), ago(N)),
+    count('xm_comment', "status = 'visible' AND ", ago(N), now),
+    count('xm_comment', "status = 'visible' AND ", ago(N * 2), ago(N))
+  ]);
+
+  const slugOf = (path) => String(path).replace(/^\/(p|tag)\//, '');
+  const postSlugs = pages.map((r) => slugOf(r.path));
+  const posts = postSlugs.length
+    ? (await db.prepare(`SELECT id, slug, title FROM xm_post WHERE slug IN (${postSlugs.map(() => '?').join(',')})`).bind(...postSlugs).all()).results
+    : [];
+  const favorites = posts.length
+    ? (
+        await db
+          .prepare(`SELECT post_id, COUNT(*) AS n FROM xm_favorite WHERE created_at >= ? AND post_id IN (${posts.map(() => '?').join(',')}) GROUP BY post_id`)
+          .bind(ago(N), ...posts.map((p) => p.id))
+          .all()
+      ).results
+    : [];
+  const sharesFor = new Map(sharesByPost.map((r) => [slugOf(r.path), num(r.n)]));
+  const memes = pages.flatMap((r) => {
+    const post = posts.find((p) => p.slug === slugOf(r.path));
+    if (!post) return [];
+    return [{ slug: post.slug, title: post.title, views: num(r.n), shares: sharesFor.get(post.slug) || 0, favorites: num(favorites.find((f) => f.post_id === post.id)?.n) }];
+  });
+
+  const tagSlugs = topics.map((r) => slugOf(r.path));
+  const tagRows = tagSlugs.length
+    ? (await db.prepare(`SELECT tag, label FROM xm_tag WHERE tag IN (${tagSlugs.map(() => '?').join(',')})`).bind(...tagSlugs).all()).results
+    : [];
+  const topicList = topics.map((r) => ({ slug: slugOf(r.path), label: tagRows.find((t) => t.tag === slugOf(r.path))?.label || slugOf(r.path).replace(/-/g, ' '), views: num(r.n) }));
+
+  const cur = { ...period('cur'), favorites: favCur, comments: comCur };
+  const prev = { ...period('prev'), favorites: favPrev, comments: comPrev };
+  return {
+    configured: true,
+    days: N,
+    totals: cur,
+    prior: prev,
+    daily: daily.map((r) => ({ day: String(r.day).slice(0, 10), views: num(r.views), visitors: num(r.visitors) })),
+    memes,
+    topics: topicList,
+    sources: group(referrers, (r) => sourceName(r.name)).slice(0, 6),
+    shares: group(shares, (r) => CHANNEL_NAMES[r.name] || r.name).filter((r) => r.name),
+    devices: percentages(group(devices, (r) => (r.name || 'desktop')[0].toUpperCase() + (r.name || 'desktop').slice(1)), 3),
+    countries: percentages(group(countries, (r) => (r.name ? regionName(r.name) : 'Unknown')), 4)
+  };
+}

@@ -270,3 +270,18 @@ npm run tags:examples       # asks Claude for an example per tag, writes tag-exa
 # read and edit tag-examples.json ("" makes a tag show its name again)
 npm run tags:examples:apply
 ```
+
+## Stats
+
+`/admin/stats` (the Stats link shows when you're logged in as an admin) shows page views, estimated visitors, top memes and topics, referrers, shares, devices and countries for the last 7, 30 or 90 days. It uses no cookies and no tracking script; see "How this is counted" on the page.
+
+How it works: the Worker writes one Analytics Engine data point per page it serves (page, referring domain, country, phone/tablet/desktop, and a hash that changes daily and can't be reversed to an IP). The share buttons send one tiny ping when pressed. Favorites and comments are counted from D1 when you open the page. Analytics Engine keeps 90 days.
+
+One-time setup, so the stats page can read the data back:
+
+1. `npm run deploy` (creates the `ANALYTICS` binding and the `xennialmemes_views` dataset).
+2. Cloudflare dashboard > My Profile > API Tokens > Create Token > Custom: permission **Account > Account Analytics > Read**. Copy the token.
+3. `npx wrangler secret put CF_ANALYTICS_TOKEN` and paste it.
+4. `npx wrangler secret put CF_ACCOUNT_ID` and paste your account ID (dashboard > Workers & Pages, right-hand side).
+
+Counting starts at the first deploy. Until step 3 and 4 are done, the page tells you what's missing.
