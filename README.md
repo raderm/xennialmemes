@@ -292,4 +292,18 @@ Each post page has a "Download image" button. The browser draws the meme with a 
 
 ## Privacy policy
 
-`/privacy` is linked from the footer. It describes the cookie-free stats and the engine9 login, so update it if you add analytics, ads or other third-party services. Set the optional `CONTACT_EMAIL` variable in `wrangler.jsonc` to show an email address for removal requests; without it the page gives no address.
+`/privacy` is linked from the footer. It describes the cookie-free stats and the engine9 login, so update it if you add analytics, ads or other third-party services.
+
+## Contact form
+
+`/contact` emails the site owner. It is linked from the footer, the privacy policy and each meme ("Report this meme or ask for it to be removed", which prefills the meme in the message), and is kept out of search results (`noindex` tag and header, not in the sitemap). Subjects start with `[XennialMemes site message]`. The recipient address lives only in a secret, never in the repo.
+
+One-time setup:
+
+1. Cloudflare dashboard, Compute (Workers) > Email Service (or Email > Email Sending): onboard `xennialmemes.com` for sending. On the free plan the recipient must also be added as a verified destination address.
+2. `npx wrangler secret put CONTACT_TO` and enter the address that should receive messages.
+3. Turnstile: create a widget for `xennialmemes.com` (type Managed). Put the site key in `wrangler.jsonc` vars as `TURNSTILE_SITE_KEY` (it is public) and run `npx wrangler secret put TURNSTILE_SECRET` with the secret key.
+4. Optional: `CONTACT_FROM` var to change the sender (default `contact@xennialmemes.com`).
+5. Deploy. Until all four settings exist the page says the form is not switched on.
+
+Messages are not stored. Defences: hidden trap field, Turnstile, and ten messages per hour overall.

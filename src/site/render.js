@@ -81,7 +81,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 ${body}
 </main>
 <footer class="footer">
-  <p>${e(site.name)}. New memes land here as soon as they're added. <a href="/feed.xml">RSS feed</a> <span aria-hidden="true">/</span> <a href="/privacy">Privacy</a></p>
+  <p>${e(site.name)}. New memes land here as soon as they're added. <a href="/feed.xml">RSS feed</a> <span aria-hidden="true">/</span> <a href="/privacy">Privacy</a> <span aria-hidden="true">/</span> <a href="/contact" rel="nofollow">Contact</a></p>
 </footer>
 <script>window.XM = ${JSON.stringify({ publicKey: site.publicKey, siteName: site.name }).replace(/</g, '\\u003c')};</script>
 <script type="module" src="/assets/vendor/engine9-id/iife.js"></script>
@@ -356,6 +356,7 @@ export function postPage(env, { post, tags = post.tags, comments, neighbours: ne
     </div>
     <p class="form-msg" role="status" data-post-msg></p>
     ${tagLinks(tags, { label: 'Topics in this meme' })}
+    <p class="post-report"><a href="/contact?post=${e(post.slug)}" rel="nofollow">Report this meme or ask for it to be removed</a></p>
     <details class="alt-text">
       <summary>Image description</summary>
       <p>${e(post.alt_text)}</p>
@@ -428,13 +429,44 @@ ${related.map(postCard).join('\n')}
   });
 }
 
+export function contactPage(env, { about = '' } = {}) {
+  const site = siteConfig(env);
+  const siteKey = env.TURNSTILE_SITE_KEY || '';
+  const ready = !!siteKey && !!env.EMAIL && !!env.CONTACT_TO && !!env.TURNSTILE_SECRET;
+  const form = ready
+    ? `<form class="contact-form" data-contact-form novalidate>
+    ${about ? `<p class="contact-about">About the meme at <a href="/p/${e(about)}">/p/${e(about)}</a>. It will be included in your message.</p><input type="hidden" name="about" value="${e(about)}">` : ''}
+    <label for="contact-name">Your name</label>
+    <input id="contact-name" name="name" type="text" maxlength="80" autocomplete="name" required>
+    <label for="contact-email">Your email <span class="hint">(so we can reply; it is not published)</span></label>
+    <input id="contact-email" name="email" type="email" maxlength="254" autocomplete="email" required>
+    <label for="contact-message">Message${about ? ' <span class="hint">(for a takedown, say who you are and how you hold the rights)</span>' : ''}</label>
+    <textarea id="contact-message" name="message" rows="7" minlength="10" maxlength="5000" required></textarea>
+    <div class="contact-trap" aria-hidden="true"><label>Leave this empty<input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
+    <div class="cf-turnstile" data-sitekey="${e(siteKey)}" data-appearance="interaction-only"></div>
+    <div class="form-row"><button type="submit" class="button">Send message</button><span class="form-msg" role="status" data-contact-msg></span></div>
+  </form>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>`
+    : '<p class="empty">The contact form is not switched on yet. Please check back soon.</p>';
+  const body = `<section class="contact">
+  <h1 class="page-title">Contact</h1>
+  <p class="policy-lead">Questions, corrections, or a takedown request? Send a note and it goes straight to the person who runs the site. See the <a href="/privacy">privacy policy</a> for how messages are handled.</p>
+  ${form}
+</section>`;
+  return layout(env, {
+    title: 'Contact',
+    description: `Send a message to ${site.name}.`,
+    path: '/contact',
+    noindex: true,
+    page: 'contact',
+    body
+  });
+}
+
 export const PRIVACY_UPDATED = 'November 27, 2026';
 
 export function privacyPage(env) {
   const site = siteConfig(env);
-  const contact = env.CONTACT_EMAIL
-    ? `<p>Questions, or want your comments or account data removed? Email <a href="mailto:${e(env.CONTACT_EMAIL)}">${e(env.CONTACT_EMAIL)}</a>.</p>`
-    : '<p>Questions, or want your comments or account data removed? Write to the site owner through the contact details of this domain.</p>';
   const body = `<article class="policy">
   <h1 class="page-title">Privacy policy</h1>
   <p class="policy-date">Last updated <time datetime="2026-11-27">${PRIVACY_UPDATED}</time></p>
@@ -459,6 +491,12 @@ export function privacyPage(env) {
   <p>Logging in is optional. It lets you save favorites and post comments. Login is provided by engine9, which holds your email address to sign you in. Your browser keeps a login token in its local storage (similar to a cookie, but not sent with every request) so you stay logged in. It is removed when you log out or clear your site data.</p>
   <p>The site stores the handle you pick, the memes you favorite and the comments you write. Your handle and comments are public, next to the meme. Your email address is not shown to other visitors.</p>
 
+  <h2>Contact form</h2>
+  <p>The <a href="/contact">contact form</a> asks for your name, your email address and a message. These go by email to the site owner so they can reply, and the site does not keep a copy. To keep out spam, the form uses Cloudflare Turnstile, a check that runs only on that page and stays out of sight unless it has doubts. It receives your IP address and browser details in order to tell people from bots, under <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">Cloudflare's privacy policy</a>.</p>
+
+  <h2>Who made these memes</h2>
+  <p>We don't claim authorship of the vast majority of the memes here. They are collected from around the web, and their original makers are usually unknown to us. If you made a meme, or hold the rights to one, and want it removed, send a request through the <a href="/contact">contact form</a> and tell us which meme it is (the link on its page does this for you). We will honor any legitimate takedown request.</p>
+
   <h2>Cookies</h2>
   <p>${e(site.name)} sets none.</p>
 
@@ -467,11 +505,12 @@ export function privacyPage(env) {
     <li><strong>Cloudflare</strong> hosts the site, delivers the pages and images, and stores the data above. Like any host, it sees the IP address of each request in order to answer it, under <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">its own privacy policy</a>.</li>
     <li><strong>Google Fonts</strong> supplies the typefaces. Your browser fetches them from Google, which receives your IP address when it does, under <a href="https://policies.google.com/privacy" rel="noopener">Google's privacy policy</a>.</li>
     <li><strong>engine9</strong> handles login, as described above.</li>
+    <li><strong>Cloudflare Turnstile and email delivery</strong> handle the contact form, as described above.</li>
   </ul>
 
   <h2>Your choices</h2>
   <p>You can use the whole site except favorites and comments without logging in. You can ask for your handle, favorites and comments to be removed at any time. Because visits are not tied to you, there is no visit history to look up or delete.</p>
-  ${contact}
+  <p>Questions, or want your comments or account data removed? Use the <a href="/contact">contact form</a>.</p>
 
   <h2>Changes</h2>
   <p>If this page changes, the date at the top changes with it.</p>

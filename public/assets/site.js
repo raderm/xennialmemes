@@ -220,6 +220,8 @@
     if (page === 'stats') renderStats(me);
   }
 
+  if (page === 'contact') initContact();
+
   /* ---- Post page ---------------------------------------------------------- */
 
   const article = $('.post[data-post-id]');
@@ -906,4 +908,33 @@ async function watermarked(src) {
   ctx.textBaseline = 'middle';
   ctx.fillText('curated by xennialmemes.com', w / 2, h + bar / 2, w - bar);
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob'))), 'image/png'));
+}
+
+/** Contact form: sends the fields and the Turnstile token to the site, which emails them on. */
+function initContact() {
+  const form = document.querySelector('[data-contact-form]');
+  if (!form) return;
+  const msg = form.querySelector('[data-contact-msg]');
+  const button = form.querySelector('button[type="submit"]');
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    const data = Object.fromEntries(new FormData(form));
+    data.token = data['cf-turnstile-response'] || '';
+    delete data['cf-turnstile-response'];
+    button.disabled = true;
+    msg.textContent = 'Sending…';
+    try {
+      const res = await fetch('/api/site/contact', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'The message could not be sent.');
+      form.reset();
+      form.querySelectorAll('input, textarea, button').forEach((el) => (el.disabled = true));
+      msg.textContent = 'Sent. Thank you, you will hear back by email if a reply is needed.';
+    } catch (err) {
+      msg.textContent = err.message;
+      button.disabled = false;
+      if (window.turnstile) window.turnstile.reset();
+    }
+  });
 }

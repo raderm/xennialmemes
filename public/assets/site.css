@@ -1152,3 +1152,57 @@ a.admin-badge {
   margin: 18px 0 0;
   font-size: 1.125rem;
 }
+
+.contact {
+  max-width: 62ch;
+  margin: 0 auto;
+  padding: 8px 0 24px;
+}
+.contact-form label {
+  display: block;
+  margin: 16px 0 6px;
+  font-size: 0.95rem;
+}
+.contact-form input[type='email'] {
+  width: 100%;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 0;
+  padding: 10px 12px;
+}
+.contact-form input:focus,
+.contact-form textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.contact-about {
+  margin: 18px 0 0;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+}
+/* Off-screen, not display:none, so bots that skip hidden fields still fill it in. */
+.contact-trap {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.contact-form .cf-turnstile {
+  margin-top: 12px;
+}
+.post-report {
+  margin: 14px 0 0;
+  font-size: 0.875rem;
+}
+.post-report a {
+  color: var(--muted);
+}
+.contact .page-title,
+.policy .page-title {
+  margin-left: 0;
+  padding-left: 0;
+}

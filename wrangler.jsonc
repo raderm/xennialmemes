@@ -39,6 +39,9 @@
     "directory": "./public",
     "binding": "ASSETS"
   },
+  "send_email": [
+    { "name": "EMAIL" }
+  ],
   "analytics_engine_datasets": [
     {
       "binding": "ANALYTICS",

@@ -7,6 +7,7 @@ import * as tagsDb from '../lib/tags.js';
 import { HIDDEN_PREFIX, imagesAreSplit } from '../lib/media.js';
 import { handleSiteApi } from './api.js';
 import { recordView } from '../lib/analytics.js';
+import { isSlug } from '../lib/contact.js';
 import {
   favoritesPage,
   rewritesPage,
@@ -14,6 +15,7 @@ import {
   homePage,
   notFoundPage,
   privacyPage,
+  contactPage,
   postPage,
   robotsTxt,
   rssXml,
@@ -123,6 +125,12 @@ export async function handleSite(request, env, deps) {
   }
 
   if (path === '/privacy' || path === '/privacy/') return html(privacyPage(env));
+  if (path === '/contact' || path === '/contact/') {
+    const about = url.searchParams.get('post') || '';
+    const page = html(contactPage(env, { about: isSlug(about) ? about : '' }), 200, 'no-store');
+    page.headers.set('x-robots-tag', 'noindex, nofollow');
+    return page;
+  }
   if (path === '/favorites') return html(favoritesPage(env), 200, 'no-store');
   if (path === '/admin/rewrites') return html(rewritesPage(env), 200, 'no-store');
   if (path === '/admin/stats') return html(statsPage(env), 200, 'no-store');

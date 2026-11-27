@@ -15,6 +15,7 @@ import * as rewrites from '../ingest/rewrite.js';
 import * as consolidate from '../ingest/consolidate.js';
 import * as examples from '../ingest/examples.js';
 import * as analytics from '../lib/analytics.js';
+import { handleContact } from '../lib/contact.js';
 import { json, safeEqual } from '../lib/util.js';
 import { postCard } from './render.js';
 
@@ -297,6 +298,12 @@ export async function handleSiteApi(request, env, deps) {
     await data.setPostStatus(db, post.id, status);
     if (env.MEDIA) await setImagesVisible(env.MEDIA, post, status === 'published');
     return json(200, { id: Number(postMatch[1]), status });
+  }
+
+  // POST /api/site/contact { name, email, message, about?, token, website } — the contact form. No login.
+  if (method === 'POST' && path === '/contact') {
+    const result = await handleContact(env, request, await readJson(request), deps.contact);
+    return json(result.status, result.body, { 'cache-control': 'no-store' });
   }
 
   // POST /api/site/track/share { channel, path } — the share buttons ping this when pressed. No cookie, no login.
