@@ -1,6 +1,7 @@
 /** Server-rendered HTML for every page. Plain template strings; no framework. */
 import { escapeHtml as e } from '../lib/util.js';
 import { CATEGORIES, categoryLabel } from '../lib/tags.js';
+import { textOf } from '../lib/pages.js';
 
 export function siteConfig(env) {
   return {
@@ -70,6 +71,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
     <a class="wordmark" href="/" aria-label="${e(site.name)} home">${e(site.name)}</a>
     <nav class="nav" aria-label="Site">
       <a href="/tags">Topics</a>
+      <a href="/about">About</a>
       <a href="/favorites" class="nav-favs" hidden>Your favorites</a>
       <a href="/admin/stats" class="admin-badge" data-admin-badge hidden title="Admin: stats and voice rewrites">Admin</a>
       <span data-e9-login-widget></span>
@@ -81,7 +83,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 ${body}
 </main>
 <footer class="footer">
-  <p>${e(site.name)}. New memes land here as soon as they're added. <a href="/feed.xml">RSS feed</a> <span aria-hidden="true">/</span> <a href="/privacy">Privacy</a> <span aria-hidden="true">/</span> <a href="/contact" rel="nofollow">Contact</a></p>
+  <p>${e(site.name)}. New memes land here as soon as they're added. <a href="/feed.xml">RSS feed</a> <span aria-hidden="true">/</span> <a href="/about">About</a> <span aria-hidden="true">/</span> <a href="/privacy">Privacy</a> <span aria-hidden="true">/</span> <a href="/contact" rel="nofollow">Contact</a></p>
 </footer>
 <script>window.XM = ${JSON.stringify({ publicKey: site.publicKey, siteName: site.name }).replace(/</g, '\\u003c')};</script>
 <script type="module" src="/assets/vendor/engine9-id/iife.js"></script>
@@ -463,6 +465,67 @@ export function contactPage(env, { about = '' } = {}) {
   });
 }
 
+/** Prompts shown to the admin while writing; they never appear on the public page. */
+const ABOUT_PROMPTS = [
+  'Who is behind Xennial Memes, and why did you start it?',
+  'What kinds of memes belong here, and how do you choose them?',
+  'How can readers reach you or send in a meme?'
+];
+
+const EDITOR_BUTTONS = [
+  ['bold', 'Bold', '<strong>B</strong>'],
+  ['italic', 'Italic', '<em>I</em>'],
+  ['block:h2', 'Heading', 'Heading'],
+  ['block:p', 'Paragraph', 'Paragraph'],
+  ['insertUnorderedList', 'Bulleted list', 'Bullets'],
+  ['insertOrderedList', 'Numbered list', 'Numbers'],
+  ['block:blockquote', 'Quote', 'Quote'],
+  ['link', 'Add link', 'Link'],
+  ['unlink', 'Remove link', 'Unlink']
+];
+
+export function aboutPage(env, { page }) {
+  const site = siteConfig(env);
+  const html = page?.html || '';
+  const description = textOf(html).slice(0, 160) || `About ${site.name}.`;
+  const body = `<article class="about" data-about>
+  <div class="about-head">
+    <h1 class="page-title">About</h1>
+    <button type="button" class="button admin-only" data-about-edit hidden>${html ? 'Edit this page' : 'Write this page'}</button>
+  </div>
+  <div class="prose" data-about-body>${html}</div>
+  <p class="empty"${html ? ' hidden' : ''} data-about-empty>This page has not been written yet.</p>
+  <div class="about-editor" data-about-editor hidden>
+    <aside class="about-prompts" aria-label="What to cover">
+      <p>Things to cover</p>
+      <ul>${ABOUT_PROMPTS.map((q) => `<li>${e(q)}</li>`).join('')}</ul>
+    </aside>
+    <div class="editor-toolbar" role="toolbar" aria-label="Formatting" data-editor-toolbar>
+      ${EDITOR_BUTTONS.map(([cmd, label, shown]) => `<button type="button" class="button-quiet" data-cmd="${cmd}" aria-label="${e(label)}" title="${e(label)}">${shown}</button>`).join('')}
+    </div>
+    <form class="link-row" data-link-row hidden>
+      <label for="about-link">Link address</label>
+      <input id="about-link" type="url" placeholder="https://" autocomplete="off">
+      <button type="submit" class="button">Add link</button>
+      <button type="button" class="button-quiet" data-link-cancel>Cancel</button>
+    </form>
+    <div class="editor-area prose" contenteditable="true" role="textbox" aria-multiline="true" aria-label="About page text" data-about-area></div>
+    <div class="form-row"><button type="button" class="button" data-about-save>Save page</button><button type="button" class="button-quiet" data-about-cancel>Cancel</button><span class="form-msg" role="status" data-about-msg></span></div>
+  </div>
+</article>`;
+  return layout(env, {
+    title: 'About',
+    description,
+    path: '/about',
+    page: 'about',
+    noindex: !html,
+    jsonLd: html
+      ? { '@context': 'https://schema.org', '@type': 'AboutPage', name: `About ${site.name}`, url: `${site.url}/about`, description, isPartOf: { '@type': 'WebSite', name: site.name, url: `${site.url}/` } }
+      : undefined,
+    body
+  });
+}
+
 export const PRIVACY_UPDATED = 'November 27, 2026';
 
 export function privacyPage(env) {
@@ -611,11 +674,12 @@ export function notFoundPage(env) {
 
 const xml = (s) => e(s);
 
-export function sitemapXml(env, rows, tags) {
+export function sitemapXml(env, rows, tags, { about = null } = {}) {
   const site = siteConfig(env);
   const urls = [
     `<url><loc>${site.url}/</loc><changefreq>hourly</changefreq></url>`,
     `<url><loc>${site.url}/tags</loc><changefreq>daily</changefreq></url>`,
+    ...(about ? [`<url><loc>${site.url}/about</loc><lastmod>${xml(String(about.updated_at).slice(0, 10))}</lastmod></url>`] : []),
     ...tags.map((t) => `<url><loc>${site.url}/tag/${xml(encodeURIComponent(t.tag))}</loc></url>`),
     ...rows.map(
       (r) =>

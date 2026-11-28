@@ -1206,3 +1206,122 @@ a.admin-badge {
   margin-left: 0;
   padding-left: 0;
 }
+
+/* ---- About page ---------------------------------------------------------- */
+.about {
+  max-width: 68ch;
+  margin: 0 auto;
+  padding: 8px 0 32px;
+}
+.about .page-title {
+  margin: 28px 0 0;
+  padding: 0;
+}
+.about-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.prose {
+  margin-top: 18px;
+  font-size: 1.125rem;
+  line-height: 1.65;
+}
+.prose h2,
+.prose h3 {
+  margin: 1.6em 0 0.4em;
+  font-family: var(--display);
+  line-height: 1.2;
+}
+.prose h2 {
+  font-size: 1.5rem;
+}
+.prose h3 {
+  font-size: 1.2rem;
+}
+.prose p,
+.prose ul,
+.prose ol,
+.prose blockquote {
+  margin: 0 0 1em;
+}
+.prose ul,
+.prose ol {
+  padding-left: 1.3em;
+}
+.prose blockquote {
+  padding-left: 14px;
+  border-left: 4px solid var(--accent);
+}
+.prose a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+.about-editor {
+  margin-top: 18px;
+}
+.about-prompts {
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+}
+.about-prompts p {
+  margin: 0 0 6px;
+  font-weight: 700;
+}
+.about-prompts ul {
+  margin: 0;
+  padding-left: 1.2em;
+  line-height: 1.5;
+}
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 8px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-bottom: 0;
+}
+.link-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-bottom: 0;
+}
+.link-row input {
+  flex: 1 1 220px;
+  font: inherit;
+  padding: 8px 10px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--line);
+  border-radius: 0;
+}
+.editor-area {
+  min-height: 320px;
+  margin: 0;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+}
+.editor-area:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.link-row[hidden],
+.about-editor[hidden],
+.about [hidden] {
+  display: none;
+}
+
+.editor-toolbar button {
+  padding: 6px 12px;
+}

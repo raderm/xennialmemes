@@ -8,6 +8,7 @@ import { HIDDEN_PREFIX, imagesAreSplit } from '../lib/media.js';
 import { handleSiteApi } from './api.js';
 import { recordView } from '../lib/analytics.js';
 import { isSlug } from '../lib/contact.js';
+import { getPage } from '../lib/pages.js';
 import {
   favoritesPage,
   rewritesPage,
@@ -16,6 +17,7 @@ import {
   notFoundPage,
   privacyPage,
   contactPage,
+  aboutPage,
   postPage,
   robotsTxt,
   rssXml,
@@ -125,6 +127,12 @@ export async function handleSite(request, env, deps) {
   }
 
   if (path === '/privacy' || path === '/privacy/') return html(privacyPage(env));
+  if (path === '/about' || path === '/about/') {
+    const page = await getPage(db, 'about');
+    if (method === 'GET') await recordView(env, request, 'page', '/about');
+    // Admins edit and save this page, so it must never be served from a stale cache.
+    return html(aboutPage(env, { page }), 200, 'no-store');
+  }
   if (path === '/contact' || path === '/contact/') {
     const about = url.searchParams.get('post') || '';
     const page = html(contactPage(env, { about: isSlug(about) ? about : '' }), 200, 'no-store');
@@ -136,8 +144,8 @@ export async function handleSite(request, env, deps) {
   if (path === '/admin/stats') return html(statsPage(env), 200, 'no-store');
 
   if (path === '/sitemap.xml') {
-    const [rows, tags] = await Promise.all([data.allSlugs(db), tagsDb.usedTags(db, { limit: 5000 })]);
-    return new Response(sitemapXml(env, rows, tags), {
+    const [rows, tags, about] = await Promise.all([data.allSlugs(db), tagsDb.usedTags(db, { limit: 5000 }), getPage(db, 'about')]);
+    return new Response(sitemapXml(env, rows, tags, { about: about?.html ? about : null }), {
       headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=600' }
     });
   }

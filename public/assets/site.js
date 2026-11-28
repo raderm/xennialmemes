@@ -218,6 +218,118 @@
     if (page === 'favorites') renderFavorites(me);
     if (page === 'rewrites') renderRewrites(me);
     if (page === 'stats') renderStats(me);
+    if (page === 'about') renderAbout(me);
+  }
+
+  /** About page: an admin edits the page in place, with a small formatting toolbar. */
+  function initAbout() {
+    const view = $('[data-about-body]');
+    const editor = $('[data-about-editor]');
+    const area = $('[data-about-area]');
+    const empty = $('[data-about-empty]');
+    const msg = $('[data-about-msg]');
+    const editButton = $('[data-about-edit]');
+    const linkRow = $('[data-link-row]');
+    const linkInput = $('#about-link');
+    let saved = null; // the selection to turn into a link while the address box has focus
+    if (!view || !editor || !area || !editButton) return;
+
+    const setEditing = (on) => {
+      editor.hidden = !on;
+      view.hidden = on;
+      editButton.hidden = on || !state.me?.isAdmin;
+      empty.hidden = on || !!view.innerHTML.trim();
+    };
+
+    editButton.addEventListener('click', () => {
+      area.innerHTML = view.innerHTML.trim() || '<p><br></p>';
+      msg.textContent = '';
+      setEditing(true);
+      try {
+        document.execCommand('defaultParagraphSeparator', false, 'p');
+      } catch {
+        // Older browsers keep their own default; the server cleans either.
+      }
+      area.focus();
+    });
+    $('[data-about-cancel]').addEventListener('click', () => setEditing(false));
+
+    // Pasted text arrives as plain text so no styles or markup from other pages sneak in.
+    area.addEventListener('paste', (event) => {
+      event.preventDefault();
+      document.execCommand('insertText', false, (event.clipboardData || window.clipboardData).getData('text/plain'));
+    });
+
+    const toolbar = $('[data-editor-toolbar]');
+    // mousedown would steal the selection from the text before the command runs.
+    toolbar.addEventListener('mousedown', (event) => event.target.closest('button') && event.preventDefault());
+    toolbar.addEventListener('click', (event) => {
+      const cmd = event.target.closest('button')?.dataset.cmd;
+      if (!cmd) return;
+      area.focus();
+      if (cmd === 'link') {
+        const sel = getSelection();
+        saved = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+        linkRow.hidden = false;
+        linkInput.value = '';
+        linkInput.focus();
+      } else if (cmd.startsWith('block:')) {
+        document.execCommand('formatBlock', false, cmd.slice(6));
+      } else {
+        document.execCommand(cmd);
+      }
+    });
+
+    const closeLink = () => {
+      linkRow.hidden = true;
+      area.focus();
+    };
+    $('[data-link-cancel]').addEventListener('click', closeLink);
+    linkRow.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const url = linkInput.value.trim();
+      if (!/^https?:\/\//i.test(url)) {
+        msg.textContent = 'Links start with https://';
+        return;
+      }
+      msg.textContent = '';
+      area.focus();
+      const sel = getSelection();
+      sel.removeAllRanges();
+      if (saved) sel.addRange(saved);
+      document.execCommand('createLink', false, url);
+      closeLink();
+    });
+
+    $('[data-about-save]').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      msg.textContent = 'Saving…';
+      try {
+        const res = await siteFetch('/admin/pages/about', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ html: area.innerHTML })
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error || `The site answered ${res.status}.`);
+        view.innerHTML = body.html;
+        editButton.textContent = body.html ? 'Edit this page' : 'Write this page';
+        setEditing(false);
+      } catch (err) {
+        msg.textContent = `Couldn't save: ${err.message}`;
+      }
+      button.disabled = false;
+    });
+  }
+
+  let aboutReady = false;
+  function renderAbout(me) {
+    $$('.admin-only').forEach((el) => (el.hidden = !me?.isAdmin || !!$('[data-about-editor]:not([hidden])')));
+    if (!aboutReady) {
+      aboutReady = true;
+      initAbout();
+    }
   }
 
   if (page === 'contact') initContact();

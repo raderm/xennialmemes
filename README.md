@@ -312,3 +312,7 @@ Messages are not stored. Defences: hidden trap field, Turnstile, and ten message
 ## Keeping email addresses private
 
 No real email address belongs in the repo, in `wrangler.jsonc`, or in a page the site serves. Addresses live in Worker secrets (`CONTACT_TO`, `ADMIN_EMAILS`) and are set with `npx wrangler secret put NAME`. The site itself stores no member emails (only the engine9 person id and the public handle), and contact messages are emailed on, not saved. `test/privacy.test.js` fails if a real-looking address shows up in tracked files, so a new setting that needs an address has to be a secret too. Only reserved example domains (example.com, .org, .net) and service-account addresses are allowed in tests and docs.
+
+## About page
+
+`/about` is written in the browser: log in as an admin, open the page and press "Write this page" (later "Edit this page"). The editor has bold, italic, heading, lists, quote and links, plus three short prompts on what to cover; there is no starter text. Until something is saved the page says it has not been written yet and is kept out of search results; once it has text it is indexed and added to the sitemap. The text is stored in the `xm_page` table (`migrations-site/0007_pages.sql`, so run `npm run db:migrate:remote` before deploying) after being cleaned to a short allowlist of tags (`src/lib/pages.js`): no scripts, no event handlers, and links only to http(s) addresses or pages on this site.

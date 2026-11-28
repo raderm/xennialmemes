@@ -16,6 +16,7 @@ import * as consolidate from '../ingest/consolidate.js';
 import * as examples from '../ingest/examples.js';
 import * as analytics from '../lib/analytics.js';
 import { handleContact } from '../lib/contact.js';
+import { MAX_CLEAN, MAX_RAW, sanitizeHtml, savePage } from '../lib/pages.js';
 import { json, safeEqual } from '../lib/util.js';
 import { postCard } from './render.js';
 
@@ -300,6 +301,21 @@ export async function handleSiteApi(request, env, deps) {
     await data.setPostStatus(db, post.id, status);
     if (env.MEDIA) await setImagesVisible(env.MEDIA, post, status === 'published');
     return json(200, { id: Number(postMatch[1]), status });
+  }
+
+  // POST /api/site/admin/pages/about { html } — saves the About page the admin wrote in the editor.
+  if (method === 'POST' && path === '/admin/pages/about') {
+    if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
+    const raw = String((await readJson(request)).html ?? '');
+    if (raw.length > MAX_RAW) return json(413, { error: 'That page is too long.' });
+    const clean = sanitizeHtml(raw);
+    if (clean.length > MAX_CLEAN) return json(413, { error: `That page is too long. The limit is ${MAX_CLEAN} characters including formatting.` });
+    try {
+      await savePage(db, 'about', clean);
+    } catch (err) {
+      return json(500, { error: /no such table/i.test(err?.message || '') ? 'The pages table is missing. Run npm run db:migrate:remote, then try again.' : 'Could not save the page.' });
+    }
+    return json(200, { html: clean });
   }
 
   // POST /api/site/contact { name, email, message, about?, token, website } — the contact form. No login.
