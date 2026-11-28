@@ -331,3 +331,13 @@ Ways the site keeps token use down:
 ## Accessibility audit
 
 `npm run a11y` builds a throwaway copy of the site with test data, opens every page in a real browser (light and dark mode, desktop and 320px phone width, text spacing loosened, and tabbing through by keyboard) and checks what a machine can check against WCAG 2.2 AA: language and title, landmarks, heading order, ids, alt text, accessible names, form labels, text contrast, control borders, link underlines, target size, reflow, skip link, visible focus, dialog naming and focus return. It exits 1 on any problem, so it can run in CI. It needs Playwright (`npm i -D playwright && npx playwright install chromium`; not a dependency of the site). It cannot judge whether alt text or link wording makes sense or how a screen reader sounds, so it complements trying the keyboard and a screen reader yourself. Run it after changing templates or styles. Text fields use `--field-line` for their borders so they keep 3:1 contrast against the page.
+
+## Estimating earlier Claude usage
+
+Usage tracking only counts calls made after it was deployed. To rebuild a rough picture of earlier hours from the database (memes created, rewrites proposed, tags reviewed), run this on your own computer, where wrangler is signed in:
+
+```
+npm run usage:estimate -- --hours 12 --until 2026-11-27T23:30:00Z
+```
+
+Set `--until` to the moment tracking was deployed so the estimate and the real counts do not overlap. Nothing is changed unless you add `--save`, which writes rows labelled "(estimated)" to the stats page; running it again replaces them. It counts calls from real records and multiplies by typical prompt sizes, so treat it as ballpark. It cannot see cache hits or retries, and tag intros and tag examples leave no timestamp, so they are left out.

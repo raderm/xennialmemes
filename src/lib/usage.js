@@ -9,7 +9,11 @@ export const JOBS = {
   'tag-review': 'Tag review',
   'tag-intros': 'Tag intros',
   'tag-consolidation': 'Tag consolidation',
-  'tag-examples': 'Tag examples'
+  'tag-examples': 'Tag examples',
+  'captions-est': 'New meme captions (estimated)',
+  'rewrites-est': 'Voice rewrites (estimated)',
+  'tag-review-est': 'Tag review (estimated)',
+  'tag-consolidation-est': 'Tag consolidation (estimated)'
 };
 
 const int = (v) => Math.max(0, Math.round(Number(v) || 0));
