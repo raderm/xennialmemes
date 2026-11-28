@@ -288,6 +288,10 @@ for (const scheme of ['light', 'dark']) {
   for (const [name, url] of PAGES) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: scheme });
     const page = await ctx.newPage();
+    // A page that breaks the Content Security Policy would work in this audit but not for visitors.
+    page.on('console', (m) => {
+      if (/Content Security Policy/i.test(m.text())) record(`${name} (${scheme})`, [{ rule: 'Content Security Policy', el: 'page', text: '', detail: m.text().slice(0, 200) }]);
+    });
     await page.goto(base + url);
     await page.waitForTimeout(700);
     record(`${name} (${scheme})`, await page.evaluate(auditPage));

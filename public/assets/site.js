@@ -153,7 +153,14 @@
      /api/auth/login turns that into a session, which id.core.fetch sends
      with every /api/site call. */
 
-  const cfg = window.XM || {};
+  // Page settings arrive as a JSON block, not a script, so the Content Security Policy can forbid inline scripts.
+  const cfg = (() => {
+    try {
+      return JSON.parse(document.getElementById('xm-config')?.textContent || '{}');
+    } catch {
+      return {};
+    }
+  })();
   const state = { me: null, id: null, widget: null };
 
   function siteFetch(path, init) {

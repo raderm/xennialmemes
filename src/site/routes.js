@@ -4,7 +4,8 @@
  */
 import * as data from '../lib/db.js';
 import * as tagsDb from '../lib/tags.js';
-import { HIDDEN_PREFIX, imagesAreSplit, makeShareCard } from '../lib/media.js';
+import { HIDDEN_PREFIX, VARIANT_WIDTHS, imagesAreSplit, makeShareCard, makeVariant, variantKey } from '../lib/media.js';
+import { withSecurityHeaders } from '../lib/security.js';
 import { matchingTopics, parseQuery, searchPosts } from '../lib/search.js';
 import { handleSiteApi } from './api.js';
 import { recordView } from '../lib/analytics.js';
@@ -42,14 +43,16 @@ function html(body, status = 200, cache = PAGE_CACHE) {
 // from Drive or hidden by an admin drops out of caches within a day.
 const IMAGE_CACHE = 'public, max-age=86400';
 
-async function serveImage(env, key, request) {
-  if (!key || key.includes('..') || key.startsWith(HIDDEN_PREFIX)) return null;
-  // Only published memes' images are served. Hidden and removed memes' images
-  // are moved under hidden/ (src/lib/media.js), so R2 alone decides and no
+/** Only published memes' images are served; see src/lib/media.js for how R2 alone decides. */
+async function isServable(env, key) {
+  if (!key || key.includes('..') || key.startsWith(HIDDEN_PREFIX)) return false;
+  // Hidden and removed memes' images are moved under hidden/, so R2 alone decides and no
   // database rows are read. Until that one-time move has run, check D1.
-  if (!(await imagesAreSplit(env)) && !(await data.imageIsPublished(env.DB, key))) return null;
-  const object = await env.MEDIA.get(key, { onlyIf: request.headers, range: request.headers });
-  if (!object) return null;
+  return (await imagesAreSplit(env)) || (await data.imageIsPublished(env.DB, key));
+}
+
+/** An R2 object as a response, honouring conditional and range requests. */
+function respondWith(object, request) {
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('etag', object.httpEtag);
@@ -58,6 +61,36 @@ async function serveImage(env, key, request) {
   // R2 returns an object without a body when the conditional request matched.
   if (!('body' in object) || !object.body) return new Response(null, { status: 304, headers });
   return new Response(object.body, { headers });
+}
+
+async function serveImage(env, key, request) {
+  if (!(await isServable(env, key))) return null;
+  const object = await env.MEDIA.get(key, { onlyIf: request.headers, range: request.headers });
+  return object ? respondWith(object, request) : null;
+}
+
+/**
+ * /v/<width>/<image key>: a WebP copy of a meme, made from the original the first time it is asked
+ * for and kept in R2 (it moves under hidden/ with the meme, see imageKeys). Without the Images
+ * binding, for animated GIFs, or if resizing fails, the original is sent instead.
+ */
+async function serveVariant(env, width, key, request) {
+  if (!VARIANT_WIDTHS.includes(width) || key.includes('/')) return null;
+  if (!(await isServable(env, key))) return null;
+  const stored = await env.MEDIA.get(variantKey(key, width), { onlyIf: request.headers, range: request.headers });
+  if (stored) return respondWith(stored, request);
+  const original = await env.MEDIA.get(key);
+  if (!original) return null;
+  const instead = () => new Response(null, { status: 302, headers: { location: `/i/${key}`, 'cache-control': 'public, max-age=300' } });
+  if (!env.IMAGES || /\.gif$/i.test(key)) return instead();
+  try {
+    const bytes = await makeVariant(env.IMAGES, original.body, width);
+    await env.MEDIA.put(variantKey(key, width), bytes, { httpMetadata: { contentType: 'image/webp', cacheControl: IMAGE_CACHE } });
+    return new Response(bytes, { headers: { 'content-type': 'image/webp', 'cache-control': IMAGE_CACHE, 'x-content-type-options': 'nosniff' } });
+  } catch (err) {
+    console.error('resized copy failed', key, width, err?.message || err);
+    return instead();
+  }
 }
 
 const CARD_CACHE = 'public, max-age=86400';
@@ -93,6 +126,10 @@ async function serveShareCard(env, slug) {
  * (engine9 core's /api and static assets handle the rest).
  */
 export async function handleSite(request, env, deps) {
+  return withSecurityHeaders(await routeSite(request, env, deps), env, request);
+}
+
+async function routeSite(request, env, deps) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method.toUpperCase();
@@ -111,6 +148,9 @@ export async function handleSite(request, env, deps) {
   if (path.startsWith('/i/')) {
     return (await serveImage(env, decodeURIComponent(path.slice(3)), request)) || html(notFoundPage(env), 404);
   }
+
+  const variantMatch = path.match(/^\/v\/(\d+)\/(.+)$/);
+  if (variantMatch) return (await serveVariant(env, Number(variantMatch[1]), decodeURIComponent(variantMatch[2]), request)) || html(notFoundPage(env), 404);
 
   const cardMatch = path.match(/^\/og\/([a-z0-9-]+)\.jpg$/);
   if (cardMatch) return (await serveShareCard(env, cardMatch[1])) || html(notFoundPage(env), 404);

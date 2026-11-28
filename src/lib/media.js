@@ -11,8 +11,13 @@ import { getState, setState, unpublishedImages } from './db.js';
 export const HIDDEN_PREFIX = 'hidden/';
 const SPLIT_FLAG = 'images_split';
 
+/** Widths of the resized copies shown on a meme's own page (made the first time they are asked for). */
+export const VARIANT_WIDTHS = [800, 1600];
+export const variantKey = (imageKey, width) => `v/${width}/${imageKey}.webp`;
+
+/** Everything stored for a meme: the original, its grid thumbnail and any resized copies. */
 export function imageKeys(post) {
-  return [post.image_key, post.thumb_key].filter(Boolean);
+  return [post.image_key, post.thumb_key, ...VARIANT_WIDTHS.map((w) => variantKey(post.image_key, w))].filter(Boolean);
 }
 
 /** Move one object; a missing source means it was already moved, so it's a no-op. */
@@ -75,5 +80,14 @@ export async function makeShareCard(images, source) {
     .input(source)
     .transform({ width: SHARE_CARD.width, height: SHARE_CARD.height, fit: 'pad', background: SHARE_CARD.background })
     .output({ format: 'image/jpeg', quality: 82 });
+  return new Uint8Array(await result.response().arrayBuffer());
+}
+
+/**
+ * A WebP copy of a meme no wider than `width`, never enlarged. A meme's page shows this
+ * instead of the original, which can be many megabytes. `source` is the original's stream.
+ */
+export async function makeVariant(images, source, width) {
+  const result = await images.input(source).transform({ width, fit: 'scale-down' }).output({ format: 'image/webp', quality: 85 });
   return new Uint8Array(await result.response().arrayBuffer());
 }

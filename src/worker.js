@@ -29,6 +29,7 @@ import { runIngest } from './ingest/index.js';
 import { runTagUpkeep } from './ingest/tagUpkeep.js';
 import { meter, routeName } from './lib/metered.js';
 import { recordJobRun } from './lib/alerts.js';
+import { withSecurityHeaders } from './lib/security.js';
 
 export { PersonIdentifierDO };
 
@@ -96,7 +97,7 @@ export default {
     if (pathname === '/api' || pathname.startsWith('/api/')) {
       return engine9Api(env, ctx).handleFetch(request, { basePath: '/api', ctx });
     }
-    return notFound(env);
+    return withSecurityHeaders(notFound(env), env, request);
   },
 
   async scheduled(controller, env, ctx) {

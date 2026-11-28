@@ -3,6 +3,7 @@ import { escapeHtml as e } from '../lib/util.js';
 import { CATEGORIES, categoryLabel } from '../lib/tags.js';
 import { textOf } from '../lib/pages.js';
 import { SEARCH_LIMIT } from '../lib/search.js';
+import { VARIANT_WIDTHS } from '../lib/media.js';
 
 export function siteConfig(env) {
   return {
@@ -22,13 +23,35 @@ function thumbSize(post) {
   return { w: 640, h: Math.round((640 * post.height) / post.width) };
 }
 
+/** The first tiles on a page are what the visitor sees at once: load them right away instead of lazily. */
+const EAGER_TILES = 6;
+
+/**
+ * The big picture on a meme's page. The original can be many megabytes, so the page offers resized WebP
+ * copies (src/lib/media.js, served from /v/) and the browser picks the one that fits the screen. The link
+ * around it, and the Download button, still go to the original.
+ */
+export function postImage(env, post) {
+  const alt = e(post.alt_text);
+  const size = post.width ? ` width="${post.width}" height="${post.height}"` : '';
+  const base = `alt="${alt}"${size} fetchpriority="high" decoding="async"`;
+  const resizable = env.IMAGES && post.width && post.mime_type !== 'image/gif';
+  const widths = resizable ? VARIANT_WIDTHS.filter((w) => w < post.width) : [];
+  if (!widths.length) return `<img src="${e(imageUrl(post))}" ${base}>`;
+  const candidates = widths.map((w) => `/v/${w}/${e(post.image_key)} ${w}w`);
+  // A meme only a little wider than the largest copy is cheap enough to offer as it is.
+  if (post.width <= VARIANT_WIDTHS[VARIANT_WIDTHS.length - 1]) candidates.push(`${e(imageUrl(post))} ${post.width}w`);
+  const fallback = `/v/${widths[widths.length - 1]}/${e(post.image_key)}`;
+  return `<img src="${fallback}" srcset="${candidates.join(', ')}" sizes="(max-width: 900px) 100vw, 60vw" ${base}>`;
+}
+
 /** One tile in the mosaic. Also returned by /api/site/posts for infinite scroll. */
 /** `level` is the heading level of the title: 2 on pages of memes, 3 under another h2 ("More like this"). */
-export function postCard(post, { level = 2 } = {}) {
+export function postCard(post, { level = 2, eager = false, priority = false } = {}) {
   const { w, h } = thumbSize(post);
   const href = `/p/${e(post.slug)}`;
   return `<article class="tile" data-id="${post.id}" style="--ar:${w}/${h}">
-  <a class="tile-img" href="${href}" tabindex="-1"><img src="${e(thumbUrl(post))}" alt="${e(post.alt_text)}" width="${w}" height="${h}" loading="lazy" decoding="async"></a>
+  <a class="tile-img" href="${href}" tabindex="-1"><img src="${e(thumbUrl(post))}" alt="${e(post.alt_text)}" width="${w}" height="${h}" ${eager ? (priority ? 'fetchpriority="high"' : '') : 'loading="lazy"'} decoding="async"></a>
   <h${level} class="tile-title"><a href="${href}">${e(post.title)}</a></h${level}>
 </article>`;
 }
@@ -94,7 +117,7 @@ ${body}
 <footer class="footer">
   <p>${e(site.name)}. New memes land here as soon as they're added. <a href="/feed.xml">RSS feed</a> <span aria-hidden="true">/</span> <a href="/about">About</a> <span aria-hidden="true">/</span> <a href="/privacy">Privacy</a> <span aria-hidden="true">/</span> <a href="/contact" rel="nofollow">Contact</a></p>
 </footer>
-<script>window.XM = ${JSON.stringify({ publicKey: site.publicKey, siteName: site.name }).replace(/</g, '\\u003c')};</script>
+<script type="application/json" id="xm-config">${JSON.stringify({ publicKey: site.publicKey, siteName: site.name }).replace(/</g, '\\u003c')}</script>
 <script type="module" src="/assets/vendor/engine9-id/iife.js"></script>
 <script src="/assets/site.js" defer></script>
 </body>
@@ -128,7 +151,7 @@ function mosaic({ posts, next, tag, emptyText }) {
   }
   const feed = `/api/site/posts${tag ? `?tag=${encodeURIComponent(tag)}` : ''}`;
   return `<div class="mosaic" data-feed="${e(feed)}" data-next="${next ?? ''}">
-${posts.map((p) => postCard(p)).join('\n')}
+${posts.map((p, i) => postCard(p, { eager: i < EAGER_TILES, priority: i < 2 })).join('\n')}
 </div>
 ${next ? `<p class="more"><a class="button" href="?before=${next}" data-load-more>Show more memes</a></p>` : ''}`;
 }
@@ -340,7 +363,7 @@ export function postPage(env, { post, tags = post.tags, comments, neighbours: ne
     .join(' <span aria-hidden="true">/</span> ')}</nav>`;
   const body = `<article class="post" data-post-id="${post.id}">
   <figure class="post-figure">
-    <a href="${e(imageUrl(post))}"><img src="${e(imageUrl(post))}" alt="${e(post.alt_text)}"${post.width ? ` width="${post.width}" height="${post.height}"` : ''} fetchpriority="high"></a>
+    <a href="${e(imageUrl(post))}">${postImage(env, post)}</a>
   </figure>
   <div class="post-side">
     ${crumbsHtml}

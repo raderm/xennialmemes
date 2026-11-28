@@ -384,3 +384,23 @@ How it works: each meme's original gets a sha256 and a 256-bit difference hash (
 Memes added before this feature are fingerprinted 10 per ingest run in the background (the Duplicates tab says how many are left), then new files are compared with all of them. Run `npm run db:migrate:remote` once for the two new tables. The look-alike hash uses one small Images transformation per meme, once.
 
 Not covered yet: a scan for duplicates already published on the site.
+
+## Image delivery
+
+- **Meme pages** no longer load the original, which can be many megabytes. With the Images binding on, the page offers WebP copies 800 and 1600 px wide (`/v/<width>/<file>`) in a `srcset`, so the browser picks one for its screen and pixel density. The original is still what the picture links to and what Download uses. Copies are made from the original the first time they are asked for (one Images transformation each, only for memes people open), stored in R2 under `v/`, and never enlarged. Memes 800 px wide or less, animated GIFs, and sites without the Images binding keep using the original. If making a copy fails, the original is sent.
+- **Hiding a meme** moves its copies under `hidden/` with the original (and back when unhidden), so a hidden meme has no public copies. Browsers may keep a copy for up to a day, as before.
+- **Grid thumbnails** are the 640 px WebP made at ingest. The first 6 tiles on a page load at once (the first 2 with priority) instead of lazily, which is what the page's largest image paint depends on; the rest stay lazy.
+- Not done: AVIF (a smaller format, but it needs per-browser negotiation and costs more to make) and caching images at Cloudflare's edge (R2 reads are cheap at this size).
+
+## Content Security Policy and security headers
+
+Every page is sent with a Content Security Policy (`src/lib/security.js`):
+
+- Scripts may only come from this site, so markup that slips onto a page (a comment, a title, the About editor) cannot run code. There are no inline scripts: the page settings are a JSON block that `site.js` reads. `/contact` alone also allows Cloudflare Turnstile.
+- Pages cannot be framed, forms can only submit to this site, plugins and `<base>` tricks are off, and requests are upgraded to https.
+- Connections go to this site and the engine9 login service (`DELEGATE_URL`). Fonts come from Google Fonts, as the privacy policy says.
+- Styles may be inline, on purpose: the login widget injects a `<style>` into its shadow DOM and each tile sets its aspect ratio inline. Script is what the policy protects.
+
+Also sent on pages: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and `Strict-Transport-Security` (one year). Uploaded images are sent with their own locked-down policy, so opening one directly can do nothing but display it.
+
+If something breaks after a deploy, set `CSP_MODE` to `"report-only"` in wrangler.jsonc (the browser then logs what it would have blocked, in its console, and blocks nothing) or `"off"`, and deploy. `npm run a11y` also fails on any CSP violation on the audited pages. If you add a new outside service (an embed, an analytics script), its address has to be added to the policy.
