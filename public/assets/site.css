@@ -1325,3 +1325,18 @@ a.admin-badge {
 .editor-toolbar button {
   padding: 6px 12px;
 }
+
+.about-source {
+  margin: 14px 0 0;
+}
+.about-source a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+.about-source a:hover {
+  color: var(--accent);
+}

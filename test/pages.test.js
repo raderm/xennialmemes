@@ -52,6 +52,7 @@ test('empty About page: no sample text, noindex, not in the sitemap, prompts onl
   const html = await res.text();
   assert.match(html, /<meta name="robots" content="noindex">/);
   assert.match(html, /not been written yet/);
+  assert.match(html, /<p class="about-source"><a href="https:\/\/github\.com\/raderm\/xennialmemes"[^>]*><svg[\s\S]*Source code on GitHub/);
   assert.match(html, /<div class="prose" data-about-body><\/div>/);
   assert.match(html, /data-about-editor hidden/);
   assert.match(html, /Who is behind Xennial Memes/);
