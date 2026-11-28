@@ -81,6 +81,42 @@ async function write(env, request, event, kind, path, channel = '') {
 export const recordView = (env, request, kind, path) => write(env, request, 'view', kind, path);
 export const recordShare = (env, request, channel, path) => write(env, request, 'share', 'post', path, channel);
 
+/* ---- leaving out the admin's own visits ---------------------------------- */
+
+const ADMIN_KEEP_DAYS = 95; // a little past the 90 days Analytics Engine keeps
+
+/**
+ * Remembers today's visitor code for a logged-in admin, so the stats page can
+ * leave those visits out. Page views are counted before any login check is
+ * possible (no cookie says who is asking), so this works after the fact: the
+ * page's own script asks /api/site/me, which lands here, and every data point
+ * with this code, before or after, is filtered out when stats are read.
+ * Only the admin's anonymous daily code is kept, never an IP or an email.
+ */
+export async function markAdminVisitor(env, request, now = new Date()) {
+  try {
+    const hash = await visitorHash(env, request, now);
+    const today = now.toISOString().slice(0, 10);
+    const added = await env.DB.prepare('INSERT OR IGNORE INTO xm_state (key, value) VALUES (?, ?)').bind(`admin_hash:${hash}`, today).run();
+    if (added?.meta?.changes) {
+      const cutoff = new Date(now.getTime() - ADMIN_KEEP_DAYS * 86400000).toISOString().slice(0, 10);
+      await env.DB.prepare("DELETE FROM xm_state WHERE key LIKE 'admin_hash:%' AND value < ?").bind(cutoff).run();
+    }
+  } catch {
+    // Missing cache table or a hiccup: the only cost is an admin visit staying in the numbers.
+  }
+}
+
+/** Visitor codes to leave out of the stats (hex only, so they are safe to put in SQL). */
+export async function adminHashes(db) {
+  try {
+    const rows = (await db.prepare("SELECT key FROM xm_state WHERE key LIKE 'admin_hash:%'").all()).results;
+    return rows.map((r) => String(r.key).slice('admin_hash:'.length)).filter((h) => /^[0-9a-f]{16}$/.test(h));
+  } catch {
+    return [];
+  }
+}
+
 /* ---- reading ------------------------------------------------------------ */
 
 export const analyticsConfigured = (env) => !!(env.ANALYTICS && env.CF_ACCOUNT_ID && env.CF_ANALYTICS_TOKEN);
@@ -143,18 +179,21 @@ export async function buildStats(env, { days = 30, run = (sql) => queryAnalytics
   const N = [7, 30, 90].includes(Number(days)) ? Number(days) : 30;
   const T = DATASET;
   const since = (n) => `timestamp > NOW() - INTERVAL '${n}' DAY`;
-  const views = `blob1 = 'view' AND ${since(N)}`;
+  const mine = await adminHashes(env.DB);
+  const notMine = mine.length ? ` AND blob7 NOT IN (${mine.map((h) => `'${h}'`).join(', ')})` : '';
+  const views = `blob1 = 'view' AND ${since(N)}${notMine}`;
+  const shareRows = `blob1 = 'share' AND ${since(N)}${notMine}`;
 
   const [daily, totals, pages, topics, referrers, countries, devices, shares, sharesByPost] = await Promise.all([
     run(`SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, SUM(_sample_interval) AS views, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE ${views} GROUP BY day ORDER BY day`),
-    run(`SELECT IF(${since(N)}, 'cur', 'prev') AS period, blob1 AS event, SUM(_sample_interval) AS n, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE ${since(N * 2)} GROUP BY period, event`),
+    run(`SELECT IF(${since(N)}, 'cur', 'prev') AS period, blob1 AS event, SUM(_sample_interval) AS n, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE ${since(N * 2)}${notMine} GROUP BY period, event`),
     run(`SELECT blob3 AS path, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} AND blob2 = 'post' GROUP BY path ORDER BY n DESC LIMIT 10`),
     run(`SELECT blob3 AS path, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} AND blob2 = 'tag' GROUP BY path ORDER BY n DESC LIMIT 8`),
     run(`SELECT blob4 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} AND blob4 != 'internal' GROUP BY name ORDER BY n DESC LIMIT 60`),
     run(`SELECT blob5 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} GROUP BY name ORDER BY n DESC LIMIT 12`),
     run(`SELECT blob6 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} GROUP BY name ORDER BY n DESC`),
-    run(`SELECT blob8 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE blob1 = 'share' AND ${since(N)} GROUP BY name ORDER BY n DESC`),
-    run(`SELECT blob3 AS path, SUM(_sample_interval) AS n FROM ${T} WHERE blob1 = 'share' AND ${since(N)} GROUP BY path ORDER BY n DESC LIMIT 200`)
+    run(`SELECT blob8 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE ${shareRows} GROUP BY name ORDER BY n DESC`),
+    run(`SELECT blob3 AS path, SUM(_sample_interval) AS n FROM ${T} WHERE ${shareRows} GROUP BY path ORDER BY n DESC LIMIT 200`)
   ]);
 
   const pick = (period, event, field = 'n') => num(totals.find((r) => r.period === period && r.event === event)?.[field]);

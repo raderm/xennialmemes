@@ -104,6 +104,8 @@ export async function handleSiteApi(request, env, deps) {
   // GET /api/site/me — who is logged in, their handle, favorites and admin status.
   if (method === 'GET' && path === '/me') {
     if (!session) return needSession();
+    // Keep the admin's own visits out of the stats (see markAdminVisitor).
+    if (isAdmin) await analytics.markAdminVisitor(env, request);
     const profile = await data.getProfile(db, session.personId);
     let adminNote = null;
     if (admin.hasRole && !admin.levelOk) {

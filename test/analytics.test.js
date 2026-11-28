@@ -129,3 +129,39 @@ test('the stats API is admin-only, explains missing setup, and shapes the number
   assert.ok(page.includes('data-stats') && page.includes('noindex'));
   assert.ok((await (await get(env, '/robots.txt')).text()).includes('Disallow: /admin/'));
 });
+
+test("an admin's own visits are left out of the stats, including ones counted before login", async () => {
+  const { env, points } = await site();
+  const me = { 'user-agent': CHROME, 'cf-connecting-ip': '198.51.100.7' };
+  // The admin browses first (counted, since nothing says who they are yet)...
+  await get(env, '/p/dysentery', me);
+  const adminCode = points[0].indexes[0];
+  // ...then the page's script calls /me with their session.
+  const meRes = await handleSite(request('/api/site/me', { session: 'admin', headers: me }), env, deps);
+  assert.equal(meRes.status, 200);
+  // Calling /me again stores nothing new, and a non-admin never gets marked.
+  await handleSite(request('/api/site/me', { session: 'admin', headers: me }), env, deps);
+  await handleSite(request('/api/site/me', { session: 'p5:L1', headers: { ...me, 'cf-connecting-ip': '192.0.2.50' } }), env, { ...deps, verifySession: () => ({ personId: 5, level: 1 }) });
+  const rows = env.DB.raw.prepare("SELECT key, value FROM xm_state WHERE key LIKE 'admin_hash:%'").all();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].key, `admin_hash:${adminCode}`);
+  assert.doesNotMatch(JSON.stringify(rows), /198\.51|boss@/, 'only the anonymous code is kept');
+
+  const queries = [];
+  const runAnalytics = async (sql) => (queries.push(sql), []);
+  await handleSite(request('/api/site/admin/stats', { session: 'admin' }), env, { ...deps, runAnalytics });
+  assert.ok(queries.length >= 9);
+  assert.ok(queries.every((q) => q.includes(`blob7 NOT IN ('${adminCode}')`)), 'every query drops the admin code');
+});
+
+test('stale admin codes are cleaned up and junk codes never reach the SQL', async () => {
+  const { env } = await site();
+  const old = new Date(Date.now() - 200 * 86400000).toISOString().slice(0, 10);
+  env.DB.raw.prepare("INSERT INTO xm_state (key, value) VALUES ('admin_hash:0123456789abcdef', ?)").run(old);
+  env.DB.raw.prepare("INSERT INTO xm_state (key, value) VALUES ('admin_hash:x'' OR 1=1 --', ?)").run(new Date().toISOString().slice(0, 10));
+  const { markAdminVisitor, adminHashes } = await import('../src/lib/analytics.js');
+  await markAdminVisitor(env, request('/', { headers: { 'user-agent': CHROME, 'cf-connecting-ip': '203.0.113.99' } }));
+  const hashes = await adminHashes(env.DB);
+  assert.equal(hashes.length, 1, 'the old code is deleted and the malformed one is ignored');
+  assert.match(hashes[0], /^[0-9a-f]{16}$/);
+});
