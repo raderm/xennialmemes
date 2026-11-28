@@ -371,3 +371,16 @@ It uses plain `LIKE` matching, not a full-text index, because D1 cannot export a
 Each meme page sets `og:image`, its size and type, `og:image:alt` and `twitter:card=summary_large_image`. With the Images binding on, `og:image` is `/og/<slug>.jpg`, a 1200×630 JPEG of the whole meme (scaled to fit, centered on the site's paper color, never cropped) made the first time it is requested, stored in R2 under `og/` and served from there afterwards, so each meme costs one image transformation. Without the binding, or if making a card fails, the original image is used. Hidden and removed memes have no card. Every other page uses `public/assets/og-default.png` (1200×630).
 
 After deploying, check a meme with the [Bluesky card validator](https://cards-dev.bsky.app/) or the Facebook Sharing Debugger. Networks cache previews, so a link already shared may keep its old picture for a while.
+
+## Duplicate detection
+
+Before Claude is asked about a new Drive file, the site checks whether it already has that meme (`src/lib/dupes.js`), so a copy never costs a caption or gets published twice.
+
+- **Identical file** (same sha256): skipped automatically and listed under "Identical files skipped automatically" on `/admin/duplicates`, where "Add it anyway" overrides it.
+- **Looks the same** (a resized or re-saved copy, a screenshot of it, or the same template with different words): held on `/admin/duplicates` beside the meme it resembles. "Not a duplicate, add it" lets it in on the next ingest run; "Skip it" drops it for good. Held files stay in Drive and are not downloaded again on every run. A "waiting for a duplicate check" alert appears on the Alerts tab.
+
+How it works: each meme's original gets a sha256 and a 256-bit difference hash (the Images binding squeezes it to 17×16 pixels, which are read back as a tiny PNG; each bit says whether a pixel is brighter than its right-hand neighbour). Copies differ in a few bits, different pictures in about half. Files within 10 bits are held for review; set `DUP_DISTANCE` in wrangler.jsonc to change that (lower is stricter, higher catches more but asks you about more template variants). Near-blank pictures are only ever matched exactly. Without the Images binding only identical files are caught.
+
+Memes added before this feature are fingerprinted 10 per ingest run in the background (the Duplicates tab says how many are left), then new files are compared with all of them. Run `npm run db:migrate:remote` once for the two new tables. The look-alike hash uses one small Images transformation per meme, once.
+
+Not covered yet: a scan for duplicates already published on the site.

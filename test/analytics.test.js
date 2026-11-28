@@ -22,7 +22,7 @@ async function site() {
     SESSION_SECRET: 's3cret',
     ANALYTICS: { writeDataPoint: (p) => points.push(p) }
   };
-  const drive = { listImages: async () => [{ id: 'a', name: 'dysentery.png', mimeType: 'image/png' }], download: async () => fakePng(10, 10) };
+  const drive = { listImages: async () => [{ id: 'a', name: 'dysentery.png', mimeType: 'image/png' }], download: async (id) => fakePng(10, 10, id) };
   await runIngest(env, { drive, caption });
   return { env, points };
 }

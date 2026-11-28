@@ -23,7 +23,7 @@ async function site() {
   const env = { DB: createD1(), MEDIA: createR2(), DRIVE_FOLDER_ID: 'f', ADMIN_EMAILS: 'boss@example.com', INGEST_BATCH: '10', E9_ADMIN_API_KEY: 'k' };
   const drive = {
     listImages: async () => ['a one', 'a two', 'b one'].map((n) => ({ id: n, name: `${n}.png`, mimeType: 'image/png' })),
-    download: async () => fakePng(10, 10)
+    download: async (id) => fakePng(10, 10, id)
   };
   await runIngest(env, { drive, caption });
   return env;

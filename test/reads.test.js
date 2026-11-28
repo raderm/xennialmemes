@@ -31,7 +31,7 @@ const caption = async ({ hint }) =>
     filename: hint,
     tags: [{ tag: 'pogs', label: 'Pogs', category: 'toys' }, { tag: hint.split(' ')[0], label: hint, category: 'other' }]
   });
-const drive = (ids) => ({ files: ids.map((id) => ({ id, name: `${id} meme.png`, mimeType: 'image/png' })), async listImages() { return this.files; }, download: async () => fakePng(800, 600) });
+const drive = (ids) => ({ files: ids.map((id) => ({ id, name: `${id} meme.png`, mimeType: 'image/png' })), async listImages() { return this.files; }, download: async (id) => fakePng(800, 600, id) });
 
 async function seeded(n = 12) {
   const env = { DB: createD1(), MEDIA: createR2(), DRIVE_FOLDER_ID: 'f', INGEST_BATCH: String(n) };

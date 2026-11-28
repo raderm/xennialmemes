@@ -28,7 +28,7 @@ const caption = async ({ hint }) =>
 async function site() {
   const env = { DB: createD1(), MEDIA: createR2(), DRIVE_FOLDER_ID: 'f', ADMIN_EMAILS: 'boss@example.com', INGEST_BATCH: '10', E9_ADMIN_API_KEY: 'k' };
   const names = Object.keys(TAGS);
-  const drive = { listImages: async () => names.map((n) => ({ id: n, name: `${n} meme.png`, mimeType: 'image/png' })), download: async () => fakePng(10, 10) };
+  const drive = { listImages: async () => names.map((n) => ({ id: n, name: `${n} meme.png`, mimeType: 'image/png' })), download: async (id) => fakePng(10, 10, id) };
   await runIngest(env, { drive, caption });
   return env;
 }

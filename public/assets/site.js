@@ -219,6 +219,7 @@
     if (page === 'rewrites') renderRewrites(me);
     if (page === 'stats') renderStats(me);
     if (page === 'alerts') renderAlerts(me);
+    if (page === 'duplicates') renderDuplicates(me);
     else if (me?.isAdmin) loadAlertCount();
     if (page === 'about') renderAbout(me);
   }
@@ -787,6 +788,81 @@
       decide('apply');
     });
     $('[data-rewrites-skip]').addEventListener('click', () => decide('skip'));
+  }
+
+  /* ---- Admin duplicates --------------------------------------------------- */
+
+  const fileSize = (b) => (b ? (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`) : '');
+
+  async function renderDuplicates(me) {
+    const msg = $('[data-dupes-msg]');
+    if (!me?.isAdmin) {
+      msg.textContent = me ? 'This page is for admins.' : 'Log in as an admin to see duplicates.';
+      return;
+    }
+    const res = await siteFetch('/admin/duplicates');
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      msg.textContent = data.error || `Couldn't load duplicates (error ${res.status}).`;
+      return;
+    }
+    const review = data.items.filter((i) => i.status === 'review');
+    const skipped = data.items.filter((i) => i.status === 'skipped');
+    msg.textContent = review.length || skipped.length ? '' : 'No duplicates have been found. New files that match an existing meme will appear here.';
+    msg.hidden = !!(review.length || skipped.length);
+    const note = $('[data-dupes-note]');
+    const notes = [];
+    if (data.unhashed) notes.push(`Still fingerprinting ${data.unhashed} existing memes (10 per ingest run). Until that finishes, new files are only compared with the ones done so far.`);
+    if (!data.lookAlikes) notes.push('The Images binding is off, so only identical files are caught, not resized or re-saved copies.');
+    note.textContent = notes.join(' ');
+    note.hidden = !notes.length;
+
+    const card = (item) => {
+      const status = el('p', { class: 'alert-status' });
+      const decide = async (action, button) => {
+        button.disabled = true;
+        status.textContent = 'Saving…';
+        const r = await siteFetch('/admin/duplicates/decide', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: item.id, action }) });
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          status.textContent = body.error || `That didn't work (error ${r.status}).`;
+          button.disabled = false;
+          return;
+        }
+        status.textContent = action === 'add' ? 'Approved. It is added on the next ingest run, within 10 minutes.' : 'Skipped for good.';
+        li.classList.add('dupe-done');
+      };
+      const add = el('button', { type: 'button', class: 'button' }, item.status === 'skipped' ? 'Add it anyway' : 'Not a duplicate, add it');
+      add.addEventListener('click', () => decide('add', add));
+      const skip = item.status === 'review' ? el('button', { type: 'button', class: 'button-quiet' }, 'Skip it') : null;
+      skip?.addEventListener('click', () => decide('skip', skip));
+      const size = [item.width && item.height ? `${item.width}×${item.height}` : '', fileSize(item.bytes)].filter(Boolean).join(', ');
+      const li = el(
+        'li',
+        { class: 'dupe' },
+        item.match
+          ? el('a', { class: 'dupe-thumb', href: `/p/${item.match.slug}` }, el('img', { src: item.match.image, alt: '', loading: 'lazy' }))
+          : '',
+        el(
+          'div',
+          { class: 'dupe-body' },
+          el('p', { class: 'dupe-title' }, el('strong', { text: item.name }), size ? ` (${size})` : '', ' ', el('a', { href: item.driveUrl, target: '_blank', rel: 'noopener' }, 'Open in Drive')),
+          el(
+            'p',
+            {},
+            item.kind === 'exact' ? 'The identical file is already on the site as ' : 'Looks very similar to ',
+            item.match ? el('a', { href: `/p/${item.match.slug}` }, item.match.title) : 'a meme that is no longer on the site',
+            item.kind === 'exact' ? '.' : '. It could be a copy, or the same template with different words.'
+          ),
+          el('div', { class: 'form-row' }, add, skip || '', status)
+        )
+      );
+      return li;
+    };
+    $('[data-dupes-review-title]').hidden = !review.length;
+    $('[data-dupes-review]').replaceChildren(...review.map(card));
+    $('[data-dupes-skipped-box]').hidden = !skipped.length;
+    $('[data-dupes-skipped]').replaceChildren(...skipped.map(card));
   }
 
   /* ---- Admin alerts ------------------------------------------------------- */

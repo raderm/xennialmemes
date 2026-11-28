@@ -11,6 +11,7 @@
 import { analyticsConfigured } from './analytics.js';
 import { missingSettings } from './contact.js';
 import { getState, setState } from './db.js';
+import { countReviews } from './dupes.js';
 
 export const SEVERITY_ORDER = { critical: 0, warning: 1, info: 2 };
 const MIN = 60_000;
@@ -208,6 +209,12 @@ export async function collectAlerts(env, { now = new Date() } = {}) {
     });
   }
   if (retrying.length) add({ id: 'ingest-retrying', severity: 'info', title: `${retrying.length} file${retrying.length === 1 ? ' hit' : 's hit'} an error and will be retried`, detail: 'Each file gets 3 tries on separate runs. This clears by itself if the cause was temporary.', items: retrying.slice(0, 5).map((e) => `${e.drive_name || '(unnamed file)'}: ${clip(e.last_error)}`) });
+
+  /* New files held back as possible duplicates. */
+  const waiting = await countReviews(db);
+  if (waiting) {
+    add({ id: 'duplicates-review', severity: 'warning', title: `${waiting} new file${waiting === 1 ? ' is' : 's are'} waiting for a duplicate check`, detail: 'They look almost the same as memes already on the site, so they were not captioned or published. Nothing is lost; they stay in Drive.', steps: ['Open Duplicates, compare each with the meme it resembles, and choose "Not a duplicate, add it" or "Skip it".'], link: { href: '/admin/duplicates', label: 'Open Duplicates' } });
+  }
 
   /* Claude problems, whichever job ran into them. */
   const failedRewrites = await safe(async () => (await db.prepare("SELECT error, created_at FROM xm_rewrite WHERE status = 'failed' ORDER BY created_at DESC LIMIT 50").all()).results, []);

@@ -98,7 +98,7 @@ test('the light model is used for simple writing and falls back to the main mode
 
 test('tag examples and tag intros ask the light model; tag review and consolidation ask the main one', async () => {
   const env = { DB: createD1(), MEDIA: createR2(), DRIVE_FOLDER_ID: 'f', INGEST_BATCH: '10', CLAUDE_MODEL: 'main-model', CLAUDE_MODEL_LIGHT: 'light-model', ANTHROPIC_API_KEY: 'k', TAG_DESCRIBE_MIN: '1' };
-  const drive = { listImages: async () => ['a', 'b'].map((n) => ({ id: n, name: `${n}.png`, mimeType: 'image/png' })), download: async () => fakePng(10, 10) };
+  const drive = { listImages: async () => ['a', 'b'].map((n) => ({ id: n, name: `${n}.png`, mimeType: 'image/png' })), download: async (id) => fakePng(10, 10, id) };
   const tags = [{ tag: 'vhs', label: 'VHS', category: 'tech' }];
   await runIngest(env, { drive, caption: async ({ hint }) => ({ title: hint, alt_text: 'a', description: 'd', filename: hint, tags }) });
   const asked = [];
@@ -133,7 +133,7 @@ test('usage report groups by job, compares with the prior period, and handles a 
 
 test('usage endpoint is admin-only and ingest records caption tokens', async () => {
   const env = { DB: createD1(), MEDIA: createR2(), DRIVE_FOLDER_ID: 'f', INGEST_BATCH: '10', ADMIN_EMAILS: 'boss@example.com', ANTHROPIC_API_KEY: 'k' };
-  const drive = { listImages: async () => [{ id: 'a', name: 'a.png', mimeType: 'image/png' }], download: async () => fakePng(10, 10) };
+  const drive = { listImages: async () => [{ id: 'a', name: 'a.png', mimeType: 'image/png' }], download: async (id) => fakePng(10, 10, id) };
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => reply({ title: 'T', alt_text: 'A', description: 'D', filename: 'a-thing', tags: [{ tag: 'vhs', label: 'VHS', category: 'tech' }] }, { input_tokens: 1234, output_tokens: 56 });
   try {

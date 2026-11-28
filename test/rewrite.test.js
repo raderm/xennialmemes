@@ -23,7 +23,7 @@ async function site(names = ['one', 'two', 'three']) {
   const drive = {
     files: names.map((n) => ({ id: n, name: `${n} meme.png`, mimeType: 'image/png' })),
     async listImages() { return this.files; },
-    download: async () => fakePng(800, 600)
+    download: async (id) => fakePng(800, 600, id)
   };
   await runIngest(env, { drive, caption });
   return env;

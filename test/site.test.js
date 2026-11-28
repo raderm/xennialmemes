@@ -135,7 +135,7 @@ function fakeDrive(files) {
     },
     async download(id) {
       if (id === 'broken') throw new Error('Drive download failed (500)');
-      return fakePng(1000, 800);
+      return fakePng(1000, 800, id);
     }
   };
 }

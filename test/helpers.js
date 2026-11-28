@@ -26,7 +26,7 @@ class Statement {
 export function createD1() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
-  for (const file of ['0001_site.sql', '0002_tags.sql', '0003_image_lookup.sql', '0004_state.sql', '0005_rewrite.sql', '0006_tag_example.sql', '0007_pages.sql', '0008_usage.sql', '0009_alerts.sql']) {
+  for (const file of ['0001_site.sql', '0002_tags.sql', '0003_image_lookup.sql', '0004_state.sql', '0005_rewrite.sql', '0006_tag_example.sql', '0007_pages.sql', '0008_usage.sql', '0009_alerts.sql', '0010_duplicates.sql']) {
     db.exec(readFileSync(new URL(`../migrations-site/${file}`, import.meta.url), 'utf8'));
   }
   return {
@@ -76,8 +76,10 @@ export function createR2() {
 }
 
 /** A 1x1-ish PNG header with the given size, enough for imageSize(). */
-export function fakePng(width, height) {
+export function fakePng(width, height, seed = '') {
   const b = new Uint8Array(64);
+  // A seed (such as the Drive file id) makes otherwise identical test images differ, as real files do.
+  [...String(seed)].forEach((ch, i) => (b[32 + (i % 30)] = (b[32 + (i % 30)] * 31 + ch.charCodeAt(0)) & 255));
   b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
   const v = new DataView(b.buffer);
   v.setUint32(16, width);

@@ -622,7 +622,7 @@ export function favoritesPage(env) {
 /** Links between the admin pages, shown at the top of each. */
 function adminTabs(current) {
   const item = (href, label, id) => `<a href="${href}"${current === id ? ' aria-current="page"' : ''}>${label}</a>`;
-  return `<nav class="admin-tabs" aria-label="Admin pages">${item('/admin/stats', 'Stats', 'stats')}${item('/admin/rewrites', 'Voice rewrites', 'rewrites')}${item('/admin/alerts', 'Alerts <span class="tab-count" data-alert-count hidden></span>', 'alerts')}</nav>`;
+  return `<nav class="admin-tabs" aria-label="Admin pages">${item('/admin/stats', 'Stats', 'stats')}${item('/admin/rewrites', 'Voice rewrites', 'rewrites')}${item('/admin/alerts', 'Alerts <span class="tab-count" data-alert-count hidden></span>', 'alerts')}${item('/admin/duplicates', 'Duplicates', 'duplicates')}</nav>`;
 }
 
 export function statsPage(env) {
@@ -655,6 +655,23 @@ export function statsPage(env) {
   </section>
 </div>`;
   return layout(env, { title: 'Site stats', path: '/admin/stats', noindex: true, page: 'stats', body });
+}
+
+export function duplicatesPage(env) {
+  const body = `${adminTabs('duplicates')}
+<h1 class="page-title">Duplicates</h1>
+<div class="dupes" data-dupes>
+  <p class="lede">New files are checked against every meme on the site before Claude sees them, so a copy never costs a caption. An identical file is skipped on its own. A file whose picture looks almost the same as an existing meme (a resized or re-saved copy, or the same template with different words) waits here for you.</p>
+  <p class="empty" data-dupes-msg>Log in as an admin to see duplicates.</p>
+  <p class="stats-note" data-dupes-note hidden></p>
+  <h2 data-dupes-review-title hidden>Waiting for your decision</h2>
+  <ol class="dupe-list" data-dupes-review></ol>
+  <details class="dupe-skipped" data-dupes-skipped-box hidden>
+    <summary>Identical files skipped automatically</summary>
+    <ol class="dupe-list" data-dupes-skipped></ol>
+  </details>
+</div>`;
+  return layout(env, { title: 'Duplicates', path: '/admin/duplicates', noindex: true, page: 'duplicates', body });
 }
 
 /** Search results. `words` is empty when nothing searchable was typed. */

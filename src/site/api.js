@@ -17,6 +17,7 @@ import * as examples from '../ingest/examples.js';
 import * as analytics from '../lib/analytics.js';
 import { handleContact } from '../lib/contact.js';
 import { usageReport } from '../lib/usage.js';
+import { decideDuplicate, listDuplicates, unhashedCount } from '../lib/dupes.js';
 import { collectAlerts, recordJobRun, retryStuckFiles, summarize } from '../lib/alerts.js';
 import { MAX_CLEAN, MAX_RAW, sanitizeHtml, savePage } from '../lib/pages.js';
 import { json, safeEqual } from '../lib/util.js';
@@ -340,6 +341,22 @@ export async function handleSiteApi(request, env, deps) {
   if (method === 'GET' && path === '/admin/usage') {
     if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
     return json(200, await usageReport(db, { days: Number(url.searchParams.get('days')) || 30 }), { 'cache-control': 'no-store' });
+  }
+
+  // GET /api/site/admin/duplicates — new files held back because they look like memes the site already has.
+  if (method === 'GET' && path === '/admin/duplicates') {
+    if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
+    const [items, unhashed] = await Promise.all([listDuplicates(db), unhashedCount(db)]);
+    return json(200, { items, unhashed, lookAlikes: !!env.IMAGES }, { 'cache-control': 'no-store' });
+  }
+
+  // POST /api/site/admin/duplicates/decide { id, action: "add" | "skip" }
+  if (method === 'POST' && path === '/admin/duplicates/decide') {
+    if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
+    const input = await readJson(request);
+    if (typeof input.id !== 'string' || !['add', 'skip'].includes(input.action)) return json(400, { error: 'Send { id, action: "add" or "skip" }.' });
+    if (!(await decideDuplicate(db, input.id, input.action))) return json(404, { error: 'That file is no longer waiting for a decision.' });
+    return json(200, { ok: true });
   }
 
   // GET /api/site/admin/alerts — what needs attention, with troubleshooting steps.

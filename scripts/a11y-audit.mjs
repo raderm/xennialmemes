@@ -69,7 +69,7 @@ const env = {
 const deps = { verifySession: () => ({ personId: 1, level: 3, email: 'boss@example.com' }), loginEnabled: true };
 const drive = {
   listImages: async () => Array.from({ length: 12 }, (_, i) => ({ id: `f${i}`, name: `vhs tape ${i}.png`, mimeType: 'image/png' })),
-  download: async () => fakePng(800, 600)
+  download: async (id) => fakePng(800, 600, id)
 };
 await runIngest(env, {
   drive,
@@ -271,7 +271,7 @@ function auditPage() {
 /* ---- run ------------------------------------------------------------------ */
 const PAGES = [
   ['Home', '/'], ['A meme', '/p/vhs-tape-3'], ['Topics', '/tags'], ['A topic', '/tag/vhs'], ['About', '/about'],
-  ['Contact', '/contact?post=vhs-tape-3'], ['Privacy', '/privacy'], ['Favorites', '/favorites'], ['Stats', '/admin/stats'], ['Voice rewrites', '/admin/rewrites'], ['Alerts', '/admin/alerts'], ['Search', '/search?q=vhs'], ['Search (no results)', '/search?q=zeppelin'], ['Not found', '/no-such-page']
+  ['Contact', '/contact?post=vhs-tape-3'], ['Privacy', '/privacy'], ['Favorites', '/favorites'], ['Stats', '/admin/stats'], ['Voice rewrites', '/admin/rewrites'], ['Alerts', '/admin/alerts'], ['Duplicates', '/admin/duplicates'], ['Search', '/search?q=vhs'], ['Search (no results)', '/search?q=zeppelin'], ['Not found', '/no-such-page']
 ];
 const browser = await chromium.launch();
 const found = new Map(); // rule|element|detail -> { ..., where: Set }

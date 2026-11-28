@@ -27,6 +27,7 @@ import {
   syncDriveRemovals
 } from '../lib/db.js';
 import { ensureImagesSplit, setImagesVisible } from '../lib/media.js';
+import { backfillHashes, computeHashes, DEFAULT_DISTANCE, duplicateStatuses, findDuplicate, loadHashIndex, recordDuplicate, saveHashes } from '../lib/dupes.js';
 import { addTags, aliasMap, createMatcher, invalidateTagCounts, resolveTags, vocabulary } from '../lib/tags.js';
 
 const MAX_ATTEMPTS = 3;
@@ -91,9 +92,12 @@ export async function listingFingerprint(files) {
 }
 
 /**
- * @returns {Promise<{ listed: number, created: Array<{slug: string, title: string}>, failed: Array<{name: string, error: string}>, removed: number, pending: number, unchanged?: boolean }>}
+ * New files that duplicate a meme already on the site are held back before Claude sees them
+ * (src/lib/dupes.js); `duplicates` lists them.
+ *
+ * @returns {Promise<{ listed: number, created: Array<{slug: string, title: string}>, failed: Array<{name: string, error: string}>, duplicates: Array<{name: string, kind: string}>, removed: number, pending: number, unchanged?: boolean }>}
  */
-export async function runIngest(env, { limit, drive: driveOverride, caption = captionImage, log = console } = {}) {
+export async function runIngest(env, { limit, drive: driveOverride, caption = captionImage, hasher = computeHashes, log = console } = {}) {
   const db = env.DB;
   if (!env.DRIVE_FOLDER_ID) throw new Error('DRIVE_FOLDER_ID is not set');
   if (!env.MEDIA) throw new Error('The MEDIA R2 bucket binding is missing');
@@ -108,12 +112,15 @@ export async function runIngest(env, { limit, drive: driveOverride, caption = ca
   // status (see src/lib/media.js). A no-op once done.
   await ensureImagesSplit(env);
 
+  // Memes from before duplicate detection get fingerprinted a few at a time.
+  await backfillHashes(env, { hasher });
+
   // Listing Drive costs nothing against the database; reading every post to
   // compare does. When the folder holds exactly the files it held after the
   // last clean run, there is nothing to do, so stop after one row read.
   const fingerprint = await listingFingerprint(files);
   if ((await getState(db, 'drive_fp')) === fingerprint) {
-    return { listed: files.length, created: [], failed: [], removed: 0, pending: 0, unchanged: true };
+    return { listed: files.length, created: [], failed: [], duplicates: [], removed: 0, pending: 0, unchanged: true };
   }
 
   // Only trust an empty listing if the folder really is empty: a sharing
@@ -124,20 +131,28 @@ export async function runIngest(env, { limit, drive: driveOverride, caption = ca
 
   const known = await knownDriveIds(db);
   const errors = await ingestErrors(db);
+  const held = await duplicateStatuses(db);
   const fresh = files.filter(
-    (f) => !known.has(f.id) && (errors.get(f.id) || 0) < MAX_ATTEMPTS && EXTENSION_FOR_MIME[f.mimeType]
+    (f) =>
+      !known.has(f.id) &&
+      (errors.get(f.id) || 0) < MAX_ATTEMPTS &&
+      EXTENSION_FOR_MIME[f.mimeType] &&
+      !['review', 'skipped', 'dismissed'].includes(held.get(f.id)) // an admin decides these at /admin/duplicates
   );
   const batch = fresh.slice(0, Number(limit ?? env.INGEST_BATCH ?? 5));
 
   // The tag vocabulary is shared with Claude and grows as this run adds tags.
   const tagging = batch.length ? await startTagging(db) : null;
+  const dupes = batch.length ? { index: await loadHashIndex(db), hasher, maxDistance: Number(env.DUP_DISTANCE) || DEFAULT_DISTANCE, held } : null;
 
   const created = [];
   const failed = [];
+  const duplicates = [];
   for (const file of batch) {
     try {
-      const post = await ingestOne(env, drive, file, caption, tagging);
-      if (post) created.push(post);
+      const post = await ingestOne(env, drive, file, caption, tagging, dupes);
+      if (post?.duplicate) duplicates.push({ name: file.name, kind: post.duplicate.kind });
+      else if (post) created.push(post);
     } catch (err) {
       const message = err?.message || String(err);
       log.error?.(`ingest failed for ${file.name} (${file.id}): ${message}`);
@@ -150,7 +165,7 @@ export async function runIngest(env, { limit, drive: driveOverride, caption = ca
   // Remember this listing only when nothing is left to do, so files still
   // waiting or being retried keep the next runs going.
   if (!pending && !failed.length) await setState(db, 'drive_fp', fingerprint);
-  return { listed: files.length, created, failed, removed, pending };
+  return { listed: files.length, created, failed, duplicates, removed, pending };
 }
 
 async function startTagging(db) {
@@ -158,7 +173,7 @@ async function startTagging(db) {
   return { vocab, base: [...vocab], aliases: await aliasMap(db) };
 }
 
-async function ingestOne(env, drive, file, caption, tagging) {
+async function ingestOne(env, drive, file, caption, tagging, dupes) {
   if (Number(file.size) > MAX_SOURCE_BYTES) throw new Error(`file is larger than ${MAX_SOURCE_BYTES / 1048576} MB`);
   const bytes = await drive.download(file.id);
   const size = imageSize(bytes) || {};
@@ -167,6 +182,17 @@ async function ingestOne(env, drive, file, caption, tagging) {
   if (!ext) throw new Error(`unsupported image type ${mimeType}`);
   const width = size.width || file.imageMediaMetadata?.width || null;
   const height = size.height || file.imageMediaMetadata?.height || null;
+
+  // Is this a meme the site already has? Checked before Claude is asked anything. A file an admin
+  // approved at /admin/duplicates skips the check.
+  const hashes = await dupes.hasher(env, bytes);
+  if (dupes.held.get(file.id) !== 'approved') {
+    const match = findDuplicate(dupes.index, hashes, dupes.maxDistance);
+    if (match) {
+      await recordDuplicate(env.DB, { file, match, width, height });
+      return { duplicate: match };
+    }
+  }
 
   // What Claude sees: the original when it is small enough, otherwise a downscaled JPEG.
   let captionBytes = bytes;
@@ -237,5 +263,7 @@ async function ingestOne(env, drive, file, caption, tagging) {
     await env.MEDIA.delete(thumbKey ? [imageKey, thumbKey] : [imageKey]);
     return null;
   }
+  await saveHashes(env.DB, id, hashes);
+  dupes.index.add(id, hashes);
   return { slug, title: meta.title, tags };
 }

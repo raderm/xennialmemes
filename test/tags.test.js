@@ -72,7 +72,7 @@ function env(extra = {}) {
 }
 
 function drive(files) {
-  return { files, listImages: async function () { return this.files; }, download: async () => fakePng(800, 600) };
+  return { files, listImages: async function () { return this.files; }, download: async (id) => fakePng(800, 600, id) };
 }
 
 /** Each file name says which tags Claude "sees": "a+b.png" -> tags a, b. */

@@ -15,6 +15,7 @@ import {
   rewritesPage,
   statsPage,
   alertsPage,
+  duplicatesPage,
   searchPage,
   homePage,
   notFoundPage,
@@ -187,6 +188,7 @@ export async function handleSite(request, env, deps) {
   if (path === '/admin/rewrites') return html(rewritesPage(env), 200, 'no-store');
   if (path === '/admin/stats') return html(statsPage(env), 200, 'no-store');
   if (path === '/admin/alerts') return html(alertsPage(env), 200, 'no-store');
+  if (path === '/admin/duplicates') return html(duplicatesPage(env), 200, 'no-store');
 
   if (path === '/sitemap.xml') {
     const [rows, tags, about] = await Promise.all([data.allSlugs(db), tagsDb.usedTags(db, { limit: 5000 }), getPage(db, 'about')]);

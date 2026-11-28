@@ -28,7 +28,7 @@ const caption = async ({ hint }) =>
 
 async function site() {
   const env = { DB: createD1(), MEDIA: createR2(), DRIVE_FOLDER_ID: 'f', ADMIN_EMAILS: 'boss@example.com' };
-  const drive = { files: [{ id: 'a', name: 'a meme.png', mimeType: 'image/png' }], async listImages() { return this.files; }, download: async () => fakePng(800, 600) };
+  const drive = { files: [{ id: 'a', name: 'a meme.png', mimeType: 'image/png' }], async listImages() { return this.files; }, download: async (id) => fakePng(800, 600, id) };
   await runIngest(env, { drive, caption });
   return env;
 }
