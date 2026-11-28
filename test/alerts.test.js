@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createD1, request } from './helpers.js';
 import { handleSite } from '../src/site/routes.js';
 import { handleContact, verifyTurnstile } from '../src/lib/contact.js';
-import { checkAndNotify, collectAlerts, explainError, notifyAlerts, recordIssue, recordJobRun, retryStuckFiles, summarize } from '../src/lib/alerts.js';
+import { collectAlerts, explainError, recordIssue, recordJobRun, retryStuckFiles, summarize } from '../src/lib/alerts.js';
 
 const NOW = new Date('2026-11-28T12:00:00Z');
 const minutesAgo = (n) => new Date(NOW.getTime() - n * 60_000);
@@ -242,42 +242,14 @@ test('alerts are sorted most urgent first and summarized', async () => {
   assert.deepEqual(summarize(alerts), { critical: 1, warning: 1, info: 0, attention: 2 });
 });
 
-test('emails go out once per alert, again after the reminder period, and again after a recurrence', async () => {
+test('alerts are never emailed', async () => {
   const { env, sent } = healthy({ ANTHROPIC_API_KEY: '' });
   await allGood(env);
-  const check = async (at) => {
-    await run(env, 'ingest', { ok: true, summary: { listed: 3 } }, at);
-    await run(env, 'tag-upkeep', { ok: true }, at);
-    return notifyAlerts(env, await collectAlerts(env, { now: at }), { now: at });
-  };
-  assert.equal((await check(NOW)).sent, 1);
-  assert.equal(sent.length, 1);
-  assert.match(sent[0].subject, /^\[XennialMemes alert\] No Claude API key/);
-  assert.match(sent[0].text, /ANTHROPIC_API_KEY/);
-  assert.equal(sent[0].to, 'owner@example.net');
-  assert.equal((await check(new Date(NOW.getTime() + 3600_000))).sent, 0);
-  assert.equal((await check(new Date(NOW.getTime() + 25 * 3600_000))).sent, 1);
-  env.ANTHROPIC_API_KEY = 'fixed';
-  await notifyAlerts(env, await collectAlerts(env, { now: NOW }), { now: NOW });
-  env.ANTHROPIC_API_KEY = '';
-  assert.equal((await check(new Date(NOW.getTime() + 26 * 3600_000))).sent, 1);
-});
-
-test('info alerts never email, and ALERT_EMAILS=off silences everything', async () => {
-  const a = healthy();
-  assert.equal((await notifyAlerts(a.env, await collectAlerts(a.env, { now: NOW }), { now: NOW })).sent, 0);
-  const b = healthy({ ANTHROPIC_API_KEY: '', ALERT_EMAILS: 'off' });
-  assert.equal((await notifyAlerts(b.env, await collectAlerts(b.env, { now: NOW }), { now: NOW })).sent, 0);
-  assert.equal(b.sent.length, 0);
-});
-
-test('checkAndNotify is throttled to every 30 minutes unless forced', async () => {
-  const { env, sent } = healthy({ ANTHROPIC_API_KEY: '' });
-  await allGood(env);
-  assert.ok(await checkAndNotify(env, { now: NOW }));
-  assert.equal(await checkAndNotify(env, { now: new Date(NOW.getTime() + 5 * 60_000) }), null);
-  assert.ok(await checkAndNotify(env, { now: new Date(NOW.getTime() + 5 * 60_000), force: true }));
-  assert.equal(sent.length, 1);
+  assert.ok((await collectAlerts(env, { now: NOW })).length);
+  const alerts = await import('../src/lib/alerts.js');
+  assert.equal(alerts.notifyAlerts, undefined);
+  assert.equal(alerts.checkAndNotify, undefined);
+  assert.equal(sent.length, 0);
 });
 
 test('the alerts API is for admins only, and the page is noindex', async () => {

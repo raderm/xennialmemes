@@ -28,7 +28,7 @@ import { handleSite, notFound } from './site/routes.js';
 import { runIngest } from './ingest/index.js';
 import { runTagUpkeep } from './ingest/tagUpkeep.js';
 import { meter, routeName } from './lib/metered.js';
-import { checkAndNotify, recordJobRun } from './lib/alerts.js';
+import { recordJobRun } from './lib/alerts.js';
 
 export { PersonIdentifierDO };
 
@@ -114,8 +114,6 @@ export default {
           console.error(`${name} failed`, err?.message || err);
           await recordJobRun(env.DB, key, { ok: false, error: err?.message || String(err) });
         }
-        // Look for problems and email a new one (at most every 30 minutes; always after the daily job).
-        await checkAndNotify(env, { force: upkeep });
       })()
     );
   }

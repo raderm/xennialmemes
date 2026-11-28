@@ -4,13 +4,11 @@
  * form that cannot send, a token spike, missing settings. Each alert says what
  * happened, why it usually happens and what to do about it.
  *
- * Nothing here calls Claude or any outside service. Alerts are worked out from
- * the site's own records when /admin/alerts is opened, and from the cron job
- * after each run (to send one email when something new breaks).
+ * Nothing here calls Claude or any outside service, and nothing is sent anywhere:
+ * alerts are worked out from the site's own records when /admin/alerts is opened.
  */
 import { analyticsConfigured } from './analytics.js';
 import { missingSettings } from './contact.js';
-import { getState, setState } from './db.js';
 import { countReviews } from './dupes.js';
 
 export const SEVERITY_ORDER = { critical: 0, warning: 1, info: 2 };
@@ -276,72 +274,6 @@ export function summarize(alerts) {
   const counts = { critical: 0, warning: 0, info: 0 };
   for (const a of alerts) counts[a.severity]++;
   return { ...counts, attention: counts.critical + counts.warning };
-}
-
-/* ---- email -------------------------------------------------------------- */
-
-const REMIND_AFTER = { critical: 24 * HOUR, warning: 72 * HOUR };
-export const ALERT_SUBJECT_PREFIX = '[XennialMemes alert]';
-
-/**
- * Emails the owner about critical and warning alerts, at most once per alert per day (critical) or
- * three days (warning), in one message. Alerts that clear are forgotten, so a recurrence emails
- * again. Needs the EMAIL binding and CONTACT_TO; ALERT_EMAILS = "off" turns it off.
- */
-export async function notifyAlerts(env, alerts, { now = new Date() } = {}) {
-  const db = env.DB;
-  const live = alerts.filter((a) => a.severity !== 'info');
-  try {
-    const rows = (await db.prepare("SELECT key FROM xm_state WHERE key LIKE 'alert-mail:%'").all()).results;
-    for (const r of rows) {
-      if (!live.some((a) => `alert-mail:${a.id}` === r.key)) await db.prepare('DELETE FROM xm_state WHERE key = ?').bind(r.key).run();
-    }
-  } catch {
-    return { sent: 0 };
-  }
-  if (env.ALERT_EMAILS === 'off' || !env.EMAIL || !env.CONTACT_TO || !live.length) return { sent: 0 };
-
-  const due = [];
-  for (const a of live) {
-    const last = await getState(db, `alert-mail:${a.id}`);
-    if (!last || now.getTime() - new Date(last).getTime() >= REMIND_AFTER[a.severity]) due.push(a);
-  }
-  if (!due.length) return { sent: 0 };
-
-  const site = String(env.SITE_URL || 'https://xennialmemes.com').replace(/\/$/, '');
-  const text = [
-    ...due.flatMap((a) => [`${a.severity.toUpperCase()}: ${a.title}`, a.detail, ...(a.error ? [`Error: ${a.error}`] : []), ...a.steps.map((s, i) => `  ${i + 1}. ${s.replace(/`/g, '')}`), '']),
-    `Everything is listed at ${site}/admin/alerts`,
-    `To stop these emails set ALERT_EMAILS to "off" in wrangler.jsonc.`
-  ].join('\n');
-  try {
-    await env.EMAIL.send({
-      to: env.CONTACT_TO,
-      from: { email: env.CONTACT_FROM || `contact@${new URL(site).hostname}`, name: 'Xennial Memes site' },
-      subject: `${ALERT_SUBJECT_PREFIX} ${due[0].title}${due.length > 1 ? ` (+${due.length - 1} more)` : ''}`.slice(0, 200),
-      text
-    });
-  } catch (err) {
-    console.error('alerts: email failed', err?.code || '', err?.message || err);
-    return { sent: 0 };
-  }
-  for (const a of due) await setState(db, `alert-mail:${a.id}`, now.toISOString());
-  return { sent: due.length };
-}
-
-/** After a cron run: look for problems and email new ones. Checks at most every 30 minutes. */
-export async function checkAndNotify(env, { now = new Date(), force = false } = {}) {
-  try {
-    const last = await getState(env.DB, 'alert-check-at');
-    if (!force && last && now.getTime() - new Date(last).getTime() < 30 * MIN) return null;
-    await setState(env.DB, 'alert-check-at', now.toISOString());
-    const alerts = await collectAlerts(env, { now });
-    await notifyAlerts(env, alerts, { now });
-    return summarize(alerts);
-  } catch (err) {
-    console.error('alerts: check failed', err?.message || err);
-    return null;
-  }
 }
 
 /** Puts files the ingest gave up on back in the queue. Returns how many. */

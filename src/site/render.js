@@ -700,7 +700,7 @@ export function alertsPage(env) {
   const body = `${adminTabs('alerts')}
 <h1 class="page-title">Alerts</h1>
 <div class="alerts" data-alerts>
-  <p class="lede">Problems that would otherwise go unnoticed, each with what usually causes it and what to do. This list is worked out from the site's own records every time you open it. When something critical or new breaks, the site also emails the address set as <code>CONTACT_TO</code> (at most once a day per problem).</p>
+  <p class="lede">Problems that would otherwise go unnoticed, each with what usually causes it and what to do. This list is worked out from the site's own records every time you open it. Nothing is emailed; the count on the Admin badge tells you when to look.</p>
   <p class="empty" data-alerts-msg>Log in as an admin to see alerts.</p>
   <div class="alerts-bar" data-alerts-bar hidden>
     <span data-alerts-summary></span>

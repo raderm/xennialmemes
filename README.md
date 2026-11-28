@@ -356,7 +356,7 @@ What it watches:
 - **Settings.** Missing API key, Drive settings, `SESSION_SECRET`, contact form settings, analytics tokens.
 - **Claude use.** A day above three times the recent average, and the cheaper model quietly falling back to the main one.
 
-Email: after each cron run (checked at most every 30 minutes, and always after the daily job) a new critical or warning alert is emailed to `CONTACT_TO`, once a day per critical alert and every three days per warning. Information alerts never email. Set `ALERT_EMAILS` to `"off"` in wrangler.jsonc to turn the emails off. If Cloudflare itself stops running the Worker, no email can be sent, so keep Cloudflare's own account notifications on as well.
+Nothing is emailed: alerts are only shown here and as a count on the Admin badge and the Alerts tab, so check them when the badge shows a number. If Cloudflare itself stops running the Worker, nothing on the site can report it, so keep Cloudflare's own account notifications on.
 
 Run `npm run db:migrate:remote` once to add the two tables.
 
