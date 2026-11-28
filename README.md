@@ -359,3 +359,15 @@ What it watches:
 Email: after each cron run (checked at most every 30 minutes, and always after the daily job) a new critical or warning alert is emailed to `CONTACT_TO`, once a day per critical alert and every three days per warning. Information alerts never email. Set `ALERT_EMAILS` to `"off"` in wrangler.jsonc to turn the emails off. If Cloudflare itself stops running the Worker, no email can be sent, so keep Cloudflare's own account notifications on as well.
 
 Run `npm run db:migrate:remote` once to add the two tables.
+
+## Search
+
+Every page has a search box in the header, and `/search?q=…` shows the results (kept out of search engines and `robots.txt`). All the words must appear somewhere in a meme's title, description, alt text or tags, in any order; title and tag matches rank first, then newest. Matching topics appear above the results. The first 60 matches are shown.
+
+It uses plain `LIKE` matching, not a full-text index, because D1 cannot export a database that contains full-text (virtual) tables and that would break backups. The cost is that each search reads every published meme row once (see `src/lib/search.js`). The words searched for are never stored or counted; the visit counts as a plain `/search` page view.
+
+## Link previews (social share images)
+
+Each meme page sets `og:image`, its size and type, `og:image:alt` and `twitter:card=summary_large_image`. With the Images binding on, `og:image` is `/og/<slug>.jpg`, a 1200×630 JPEG of the whole meme (scaled to fit, centered on the site's paper color, never cropped) made the first time it is requested, stored in R2 under `og/` and served from there afterwards, so each meme costs one image transformation. Without the binding, or if making a card fails, the original image is used. Hidden and removed memes have no card. Every other page uses `public/assets/og-default.png` (1200×630).
+
+After deploying, check a meme with the [Bluesky card validator](https://cards-dev.bsky.app/) or the Facebook Sharing Debugger. Networks cache previews, so a link already shared may keep its old picture for a while.

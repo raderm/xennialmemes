@@ -271,7 +271,7 @@ function auditPage() {
 /* ---- run ------------------------------------------------------------------ */
 const PAGES = [
   ['Home', '/'], ['A meme', '/p/vhs-tape-3'], ['Topics', '/tags'], ['A topic', '/tag/vhs'], ['About', '/about'],
-  ['Contact', '/contact?post=vhs-tape-3'], ['Privacy', '/privacy'], ['Favorites', '/favorites'], ['Stats', '/admin/stats'], ['Voice rewrites', '/admin/rewrites'], ['Alerts', '/admin/alerts'], ['Not found', '/no-such-page']
+  ['Contact', '/contact?post=vhs-tape-3'], ['Privacy', '/privacy'], ['Favorites', '/favorites'], ['Stats', '/admin/stats'], ['Voice rewrites', '/admin/rewrites'], ['Alerts', '/admin/alerts'], ['Search', '/search?q=vhs'], ['Search (no results)', '/search?q=zeppelin'], ['Not found', '/no-such-page']
 ];
 const browser = await chromium.launch();
 const found = new Map(); // rule|element|detail -> { ..., where: Set }
@@ -313,7 +313,7 @@ for (const scheme of ['light', 'dark']) {
 }
 
 // Keyboard: every stop must show where focus is, stay on screen, and never trap.
-for (const [name, url] of PAGES.filter(([n]) => ['Home', 'A meme', 'Topics', 'About', 'Contact', 'Privacy', 'Stats', 'Alerts'].includes(n))) {
+for (const [name, url] of PAGES.filter(([n]) => ['Home', 'A meme', 'Topics', 'About', 'Contact', 'Privacy', 'Stats', 'Alerts', 'Search'].includes(n))) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await page.goto(base + url);
   await page.waitForTimeout(700);

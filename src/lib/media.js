@@ -61,3 +61,19 @@ export async function ensureImagesSplit(env) {
   if ((await getState(env.DB, SPLIT_FLAG)) === '1') splitKnown.set(env.MEDIA, true);
   return moved;
 }
+
+/** Size of the picture social networks show beside a shared link. */
+export const SHARE_CARD = { width: 1200, height: 630, background: '#e6e5df' };
+
+/**
+ * A 1200x630 JPEG of a meme for link previews: the whole meme, scaled to fit
+ * and centered on the site's paper color, never cropped. `source` is the
+ * original's stream. Needs the Images binding.
+ */
+export async function makeShareCard(images, source) {
+  const result = await images
+    .input(source)
+    .transform({ width: SHARE_CARD.width, height: SHARE_CARD.height, fit: 'pad', background: SHARE_CARD.background })
+    .output({ format: 'image/jpeg', quality: 82 });
+  return new Uint8Array(await result.response().arrayBuffer());
+}

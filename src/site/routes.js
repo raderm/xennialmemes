@@ -4,7 +4,8 @@
  */
 import * as data from '../lib/db.js';
 import * as tagsDb from '../lib/tags.js';
-import { HIDDEN_PREFIX, imagesAreSplit } from '../lib/media.js';
+import { HIDDEN_PREFIX, imagesAreSplit, makeShareCard } from '../lib/media.js';
+import { matchingTopics, parseQuery, searchPosts } from '../lib/search.js';
 import { handleSiteApi } from './api.js';
 import { recordView } from '../lib/analytics.js';
 import { isSlug } from '../lib/contact.js';
@@ -14,6 +15,7 @@ import {
   rewritesPage,
   statsPage,
   alertsPage,
+  searchPage,
   homePage,
   notFoundPage,
   privacyPage,
@@ -57,6 +59,34 @@ async function serveImage(env, key, request) {
   return new Response(object.body, { headers });
 }
 
+const CARD_CACHE = 'public, max-age=86400';
+
+/**
+ * The 1200x630 picture shown when a meme's link is shared. Made from the original the first time it is asked for
+ * (usually by a social network's crawler), stored in R2 under og/, and served from there afterwards.
+ * Without the Images binding, or if making it fails, it sends people to the original instead.
+ */
+async function serveShareCard(env, slug) {
+  const post = await data.getPostBySlug(env.DB, slug);
+  if (!post) return null; // hidden and removed memes have no card
+  const key = `og/${slug}.jpg`;
+  const send = (body) =>
+    new Response(body, { headers: { 'content-type': 'image/jpeg', 'cache-control': CARD_CACHE, 'x-content-type-options': 'nosniff' } });
+  const stored = await env.MEDIA.get(key);
+  if (stored) return send(stored.body);
+  const original = env.IMAGES ? await env.MEDIA.get(post.image_key) : null;
+  if (original) {
+    try {
+      const card = await makeShareCard(env.IMAGES, original.body);
+      await env.MEDIA.put(key, card, { httpMetadata: { contentType: 'image/jpeg', cacheControl: CARD_CACHE } });
+      return send(card);
+    } catch (err) {
+      console.error('share card failed', slug, err?.message || err);
+    }
+  }
+  return new Response(null, { status: 302, headers: { location: `/i/${post.image_key}`, 'cache-control': 'public, max-age=300' } });
+}
+
 /**
  * @returns {Promise<Response|null>} null when the request is not a site route
  * (engine9 core's /api and static assets handle the rest).
@@ -79,6 +109,19 @@ export async function handleSite(request, env, deps) {
 
   if (path.startsWith('/i/')) {
     return (await serveImage(env, decodeURIComponent(path.slice(3)), request)) || html(notFoundPage(env), 404);
+  }
+
+  const cardMatch = path.match(/^\/og\/([a-z0-9-]+)\.jpg$/);
+  if (cardMatch) return (await serveShareCard(env, cardMatch[1])) || html(notFoundPage(env), 404);
+
+  if (path === '/search' || path === '/search/') {
+    const { words, text } = parseQuery(url.searchParams.get('q'));
+    const [posts, allTags] = await Promise.all([searchPosts(db, words), tagsDb.usedTags(db, { limit: 5000 })]);
+    // Only the page is counted, never the words searched for.
+    if (method === 'GET') await recordView(env, request, 'page', '/search');
+    const res = html(searchPage(env, { text, typed: !!url.searchParams.get('q')?.trim(), words, posts, topics: matchingTopics(allTags, words), popular: allTags.slice(0, 16) }), 200, 'no-store');
+    res.headers.set('x-robots-tag', 'noindex, nofollow');
+    return res;
   }
 
   if (path === '/') {

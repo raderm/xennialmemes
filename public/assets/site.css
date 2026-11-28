@@ -1506,3 +1506,40 @@ a.admin-badge {
     margin-top: -1.5px;
   }
 }
+
+/* ---- Search box ------------------------------------------------------------ */
+.search {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 240px;
+  max-width: 440px;
+  gap: 0;
+}
+.search input[type='search'] {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1.5px solid var(--ink);
+  border-right: 0;
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.search button {
+  min-height: 40px;
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+}
+@media (max-width: 600px) {
+  .search {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+body[data-page='search'] .page-title {
+  margin-bottom: 16px;
+}

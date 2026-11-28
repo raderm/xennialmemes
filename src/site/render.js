@@ -2,6 +2,7 @@
 import { escapeHtml as e } from '../lib/util.js';
 import { CATEGORIES, categoryLabel } from '../lib/tags.js';
 import { textOf } from '../lib/pages.js';
+import { SEARCH_LIMIT } from '../lib/search.js';
 
 export function siteConfig(env) {
   return {
@@ -33,7 +34,7 @@ export function postCard(post, { level = 2 } = {}) {
 }
 
 /** The page shell: head, masthead, footer, scripts. */
-export function layout(env, { title, description, path = '/', image, imageAlt, jsonLd, body, noindex = false, page = '' }) {
+export function layout(env, { title, description, path = '/', image, imageAlt, imageSize, jsonLd, body, noindex = false, page = '', searchValue = '' }) {
   const site = siteConfig(env);
   const canonical = `${site.url}${path}`;
   const fullTitle = title ? `${title} | ${site.name}` : `${site.name}: ${site.tagline}`;
@@ -54,6 +55,8 @@ ${noindex ? '<meta name="robots" content="noindex">' : ''}
 <meta property="og:description" content="${e(desc)}">
 <meta property="og:url" content="${e(canonical)}">
 <meta property="og:image" content="${e(ogImage)}">
+${imageSize?.width && imageSize?.height ? `<meta property="og:image:width" content="${imageSize.width}">\n<meta property="og:image:height" content="${imageSize.height}">` : ''}
+${imageSize?.type ? `<meta property="og:image:type" content="${e(imageSize.type)}">` : ''}
 ${imageAlt ? `<meta property="og:image:alt" content="${e(imageAlt)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#1D1F2B">
@@ -70,6 +73,11 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 <header class="masthead">
   <div class="masthead-row">
     <a class="wordmark" href="/" aria-label="${e(site.name)} home">${e(site.name)}</a>
+    <form class="search" role="search" action="/search" method="get">
+      <label class="visually-hidden" for="site-search">Search memes</label>
+      <input id="site-search" type="search" name="q" value="${e(searchValue)}" placeholder="Search memes" maxlength="80" autocomplete="off" enterkeyhint="search">
+      <button type="submit" class="button-quiet">Search</button>
+    </form>
     <nav class="nav" aria-label="Site">
       <a href="/tags">Topics</a>
       <a href="/about">About</a>
@@ -424,7 +432,9 @@ ${related.map((p) => postCard(p, { level: 3 })).join('\n')}
     title: post.title,
     description: post.description || post.alt_text.slice(0, 160),
     path: `/p/${post.slug}`,
-    image: imageUrl(post),
+    // Link previews get a 1200x630 card made from the meme (src/site/routes.js /og/), or the original when the Images binding is off.
+    image: env.IMAGES ? `/og/${post.slug}.jpg` : imageUrl(post),
+    imageSize: env.IMAGES ? { width: 1200, height: 630, type: 'image/jpeg' } : { width: post.width, height: post.height, type: post.mime_type },
     imageAlt: post.alt_text,
     page: 'post',
     jsonLd: postJsonLd(site, post, tags, url, crumbs),
@@ -528,13 +538,13 @@ export function aboutPage(env, { page }) {
   });
 }
 
-export const PRIVACY_UPDATED = 'November 27, 2026';
+export const PRIVACY_UPDATED = 'November 28, 2026';
 
 export function privacyPage(env) {
   const site = siteConfig(env);
   const body = `<article class="policy">
   <h1 class="page-title">Privacy policy</h1>
-  <p class="policy-date">Last updated <time datetime="2026-11-27">${PRIVACY_UPDATED}</time></p>
+  <p class="policy-date">Last updated <time datetime="2026-11-28">${PRIVACY_UPDATED}</time></p>
   <p class="policy-lead">${e(site.name)} is a meme collection. Looking at it needs no account, sets no cookies and runs no tracking scripts. This page says what is counted, what is kept and who else is involved.</p>
 
   <h2>Just looking around</h2>
@@ -548,6 +558,9 @@ export function privacyPage(env) {
   </ul>
   <p>The anonymous code is a scrambled value made from your connection and browser details, today's date and a secret held by the site. It changes every day, so it cannot follow you from one day to the next, and it cannot be turned back into your IP address. Your IP address, your full browser details and anything else about you are not stored in these counts.</p>
   <p>Known search engine and monitoring robots are not counted. Counts are kept for 90 days. Nothing is sold, shared or used for advertising.</p>
+
+  <h2>Searching</h2>
+  <p>The words you search for are used to find memes while the results page is built. They are not stored or counted, and the visit is recorded like any other page view, without the words.</p>
 
   <h2>Share and download buttons</h2>
   <p>When you press Share to Bluesky, Share to Reddit, Share, Copy link or Download image, the site records that a share happened and which button it was, nothing more. Bluesky and Reddit only get information from you if you go on to post there, under their own policies.</p>
@@ -644,6 +657,28 @@ export function statsPage(env) {
   return layout(env, { title: 'Site stats', path: '/admin/stats', noindex: true, page: 'stats', body });
 }
 
+/** Search results. `words` is empty when nothing searchable was typed. */
+export function searchPage(env, { text, typed = false, words, posts, topics, popular }) {
+  const found = posts.length;
+  const capped = found >= SEARCH_LIMIT;
+  let body;
+  if (!words.length) {
+    body = `<h1 class="page-title">Search</h1>
+<p class="lede">${typed ? 'Use words of two letters or more.' : 'Type a few words from a meme, a show, a toy or a year.'} Or start from a topic.</p>
+${tagLinks(popular, { allTopics: true })}`;
+  } else if (!found) {
+    body = `<h1 class="page-title">No memes found for “${e(text)}”</h1>
+<p class="lede">Check the spelling, try fewer or more general words, or pick a topic.</p>
+${tagLinks(topics.length ? topics : popular, { allTopics: true, label: topics.length ? 'Matching topics' : 'Browse by topic' })}`;
+  } else {
+    body = `<h1 class="page-title">${capped ? `${found} or more memes` : `${found} ${found === 1 ? 'meme' : 'memes'}`} for “${e(text)}”</h1>
+${capped ? `<p class="lede">Showing the first ${found}. Add a word to narrow it down.</p>` : ''}
+${topics.length ? tagLinks(topics, { label: 'Matching topics', lead: 'Topics' }) : ''}
+${mosaic({ posts, next: null, emptyText: '' })}`;
+  }
+  return layout(env, { title: text ? `Search: ${text}` : 'Search', path: '/search', noindex: true, page: 'search', searchValue: text, body });
+}
+
 export function alertsPage(env) {
   const body = `${adminTabs('alerts')}
 <h1 class="page-title">Alerts</h1>
@@ -719,6 +754,7 @@ export function robotsTxt(env) {
   return `User-agent: *
 Disallow: /api/
 Disallow: /favorites
+Disallow: /search
 Disallow: /admin/
 Sitemap: ${site.url}/sitemap.xml
 `;
