@@ -691,6 +691,9 @@
     const manual = $('[data-rewrites-manual]');
     manual.hidden = !c.manual;
     manual.textContent = `Re-review hand-edited (${c.manual})`;
+    const repeats = $('[data-rewrites-repeats]');
+    repeats.hidden = !c.repetitive;
+    repeats.textContent = `Freshen repetitive (${c.repetitive})`;
     $('[data-rewrites-generate]').disabled = !c.remaining;
   }
 
@@ -745,7 +748,7 @@
       const button = $('[data-rewrites-generate]');
       button.disabled = true;
       button.textContent = 'Asking Claude…';
-      const extra = mode === 'retry' ? '&retry_failed=1' : mode === 'manual' ? '&manual=1' : '';
+      const extra = { retry: '&retry_failed=1', manual: '&manual=1', repeats: '&repeats=1' }[mode] || '';
       try {
         const res = await siteFetch(`/admin/rewrites/generate?limit=5${extra}`, { method: 'POST' });
         const body = await res.json().catch(() => ({}));
@@ -762,6 +765,7 @@
     $('[data-rewrites-generate]').addEventListener('click', () => generate(''));
     $('[data-rewrites-retry]').addEventListener('click', () => generate('retry'));
     $('[data-rewrites-manual]').addEventListener('click', () => generate('manual'));
+    $('[data-rewrites-repeats]').addEventListener('click', () => generate('repeats'));
 
     const decide = async (which) => {
       const apply = [];

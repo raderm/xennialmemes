@@ -13,6 +13,7 @@
  */
 import { createDriveClient, getAccessToken, parseServiceAccount } from './drive.js';
 import { captionImage } from './caption.js';
+import { freshnessNote } from '../voice.js';
 import { modelFor } from './claude.js';
 import { usageRecorder } from '../lib/usage.js';
 import { EXTENSION_FOR_MIME, imageSize } from '../lib/util.js';
@@ -170,7 +171,9 @@ export async function runIngest(env, { limit, drive: driveOverride, caption = ca
 
 async function startTagging(db) {
   const vocab = await vocabulary(db);
-  return { vocab, base: [...vocab], aliases: await aliasMap(db) };
+  // The newest memes, so each new caption can steer clear of what they just said (src/voice.js).
+  const { results: recent } = await db.prepare("SELECT title, description FROM xm_post WHERE status = 'published' ORDER BY id DESC LIMIT 10").all();
+  return { vocab, base: [...vocab], aliases: await aliasMap(db), recent };
 }
 
 async function ingestOne(env, drive, file, caption, tagging, dupes) {
@@ -214,6 +217,7 @@ async function ingestOne(env, drive, file, caption, tagging, dupes) {
     // The run's starting tag list is identical for every meme, so Claude can cache it; tags added since are sent separately.
     vocab: tagging.base,
     added: tagging.vocab.slice(tagging.base.length),
+    fresh: freshnessNote({ recent: tagging.recent }),
     apiKey: env.ANTHROPIC_API_KEY,
     model: modelFor(env),
     onUsage: usageRecorder(env.DB, 'captions')
@@ -263,6 +267,7 @@ async function ingestOne(env, drive, file, caption, tagging, dupes) {
     await env.MEDIA.delete(thumbKey ? [imageKey, thumbKey] : [imageKey]);
     return null;
   }
+  tagging.recent.unshift({ title: meta.title, description: meta.description });
   await saveHashes(env.DB, id, hashes);
   dupes.index.add(id, hashes);
   return { slug, title: meta.title, tags };

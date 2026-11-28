@@ -404,3 +404,13 @@ Every page is sent with a Content Security Policy (`src/lib/security.js`):
 Also sent on pages: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and `Strict-Transport-Security` (one year). Uploaded images are sent with their own locked-down policy, so opening one directly can do nothing but display it.
 
 If something breaks after a deploy, set `CSP_MODE` to `"report-only"` in wrangler.jsonc (the browser then logs what it would have blocked, in its console, and blocks nothing) or `"off"`, and deploy. `npm run a11y` also fails on any CSP violation on the audited pages. If you add a new outside service (an embed, an analytics script), its address has to be added to the policy.
+
+## Voice variety
+
+The voice guide (`src/voice.js`) now rations motifs the site leaned on too often (knees and aches, mortgages and taxes, Schoolhouse Rock and civics, bedtimes), and asks for outside references only when one fits a meme precisely: nods rather than quotes, at most one, and usually none. Three things steer variety on every caption and rewrite:
+
+- `WORN_OUT`: the rationed motifs and the patterns that recognise them. Edit the list when another motif wears thin.
+- `REFERENCE_POOL`: a wide shelf of cult movies, video games, TV and pop culture, and everyday tech. Each call is shown five at random as possibilities, not requirements.
+- `freshnessNote()`: each call also sees the ten newest memes (including ones captioned earlier in the same run) and is told not to echo them, and which worn motifs they already use. It is sent after the cached part of the prompt, so caching still works; it adds a few hundred input tokens per call.
+
+On `/admin/rewrites`, **Freshen repetitive** proposes new text for memes whose title or description uses a worn motif, including ones already rewritten (never hand-edited ones). Nothing changes until you apply a proposal.

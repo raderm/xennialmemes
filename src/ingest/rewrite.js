@@ -12,7 +12,7 @@
 import { bytesToBase64 } from '../lib/util.js';
 import { clearTagCaches, getPostById, updatePostText } from '../lib/db.js';
 import { tagDetails } from '../lib/tags.js';
-import { VOICE } from '../voice.js';
+import { VOICE, freshnessNote, wornOutIn } from '../voice.js';
 import { callTool, DEFAULT_MODEL, modelFor } from './claude.js';
 import { usageRecorder } from '../lib/usage.js';
 import { resize } from './index.js';
@@ -52,7 +52,7 @@ function clip(text, max) {
 }
 
 /** One Claude call: the new title and description for one post. */
-export async function rewriteText({ bytes, mimeType, post, tags = [], apiKey, model = DEFAULT_MODEL, fetchImpl = fetch, onUsage }) {
+export async function rewriteText({ bytes, mimeType, post, tags = [], fresh = '', apiKey, model = DEFAULT_MODEL, fetchImpl = fetch, onUsage }) {
   const content = [];
   if (bytes) content.push({ type: 'image', source: { type: 'base64', media_type: mimeType, data: bytesToBase64(bytes) } });
   content.push({
@@ -61,9 +61,13 @@ export async function rewriteText({ bytes, mimeType, post, tags = [], apiKey, mo
       `Current title: ${post.title}`,
       `Current description: ${post.description || '(none)'}`,
       `Alt text: ${post.alt_text}`,
-      `Tags: ${tags.map((t) => t.label || t.tag).join(', ') || '(none)'}`
+      `Tags: ${tags.map((t) => t.label || t.tag).join(', ') || '(none)'}`,
+      ...(wornOutIn(`${post.title} ${post.description}`).length
+        ? [`The current text leans on ${wornOutIn(`${post.title} ${post.description}`).join('; ')}, which the site has overused. Find a different angle.`]
+        : [])
     ].join('\n')
   });
+  if (fresh) content.push({ type: 'text', text: fresh });
   const out = await callTool({ apiKey, model, system: SYSTEM, content, tool: TOOL, maxTokens: 1000, fetchImpl, cache: true, onUsage });
   const title = clip(out?.title, TITLE_MAX);
   if (!title) throw new Error('Claude returned an empty title');
@@ -97,8 +101,26 @@ async function imageFor(env, post) {
   return { bytes, mimeType };
 }
 
+/**
+ * Published memes whose title or description uses a worn-out motif (src/voice.js WORN_OUT) and are not
+ * hand-edited or already waiting for review. Reads every published meme's text, which is fine for an
+ * admin button.
+ */
+async function repetitive(db) {
+  const { results } = await db
+    .prepare(
+      `SELECT p.id, p.title, p.description, p.alt_text, p.tags, p.image_key, p.thumb_key FROM xm_post p
+         LEFT JOIN xm_rewrite r ON r.post_id = p.id
+        WHERE p.status = 'published' AND (r.status IS NULL OR r.status NOT IN ('manual', 'proposed'))
+        ORDER BY p.id DESC`
+    )
+    .all();
+  return results.filter((p) => wornOutIn(`${p.title} ${p.description}`).length);
+}
+
 /** Published memes with no rewrite row yet (not proposed, decided, hand-edited or failed), or with { manual } the hand-edited ones. */
-async function candidates(db, limit, { manual = false } = {}) {
+async function candidates(db, limit, { manual = false, repeats = false } = {}) {
+  if (repeats) return (await repetitive(db)).slice(0, limit);
   if (manual) {
     const { results } = await db
       .prepare(
@@ -144,6 +166,7 @@ export async function rewriteCounts(db) {
     )
     .first();
   counts.remaining = left?.n || 0;
+  counts.repetitive = (await repetitive(db)).length;
   return counts;
 }
 
@@ -151,10 +174,12 @@ export async function rewriteCounts(db) {
  * Propose rewrites for up to `limit` memes that don't have one yet.
  * @returns {Promise<{ proposed: number, failed: Array<{id, error}>, counts }>}
  */
-export async function generateRewrites(env, { limit = 5, rewrite = rewriteText, retryFailed = false, manual = false } = {}) {
+export async function generateRewrites(env, { limit = 5, rewrite = rewriteText, retryFailed = false, manual = false, repeats = false } = {}) {
   const db = env.DB;
   if (retryFailed) await db.prepare("DELETE FROM xm_rewrite WHERE status = 'failed'").run();
-  const posts = await candidates(db, Math.max(1, Math.min(Number(limit) || 5, REWRITE_BATCH_MAX)), { manual });
+  const posts = await candidates(db, Math.max(1, Math.min(Number(limit) || 5, REWRITE_BATCH_MAX)), { manual, repeats });
+  // Every call sees the newest memes, so the proposals don't echo them (or each other's starting points).
+  const { results: newest } = await db.prepare("SELECT id, title, description FROM xm_post WHERE status = 'published' ORDER BY id DESC LIMIT 11").all();
   const failed = [];
   let proposed = 0;
   await Promise.all(
@@ -166,6 +191,7 @@ export async function generateRewrites(env, { limit = 5, rewrite = rewriteText, 
           ...(image || {}),
           post,
           tags,
+          fresh: freshnessNote({ recent: newest.filter((p) => p.id !== post.id) }),
           apiKey: env.ANTHROPIC_API_KEY,
           model: modelFor(env),
           onUsage: usageRecorder(db, 'rewrites')
@@ -174,7 +200,7 @@ export async function generateRewrites(env, { limit = 5, rewrite = rewriteText, 
           .prepare(
             `INSERT INTO xm_rewrite (post_id, status, title, description) VALUES (?, 'proposed', ?, ?)
              ON CONFLICT (post_id) DO ${
-               manual ? "UPDATE SET status = 'proposed', title = excluded.title, description = excluded.description, error = NULL, decided_at = NULL" : 'NOTHING'
+               manual || repeats ? "UPDATE SET status = 'proposed', title = excluded.title, description = excluded.description, error = NULL, decided_at = NULL" : 'NOTHING'
              }`
           )
           .bind(post.id, text.title, text.description)
@@ -183,7 +209,7 @@ export async function generateRewrites(env, { limit = 5, rewrite = rewriteText, 
       } catch (err) {
         const error = String(err?.message || err).slice(0, 500);
         failed.push({ id: post.id, error });
-        if (manual) return; // a hand-edited meme stays protected; try again later
+        if (manual || repeats) return; // keep the meme's existing state; try again later
         await db
           .prepare(`INSERT INTO xm_rewrite (post_id, status, error) VALUES (?, 'failed', ?) ON CONFLICT (post_id) DO NOTHING`)
           .bind(post.id, error)

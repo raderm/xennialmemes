@@ -745,6 +745,7 @@ export function rewritesPage(env) {
     <button type="button" class="button" data-rewrites-generate>Propose 5 more</button>
     <button type="button" class="button-quiet" data-rewrites-retry hidden>Retry failed</button>
     <button type="button" class="button-quiet" data-rewrites-manual hidden>Re-review hand-edited</button>
+    <button type="button" class="button-quiet" data-rewrites-repeats hidden title="Memes whose text leans on motifs the voice now rations (src/voice.js WORN_OUT), including ones already rewritten">Freshen repetitive</button>
   </div>
   <details class="rewrite-failures" data-rewrites-failures hidden><summary>Why some failed</summary><ul></ul></details>
   <form data-rewrites-form hidden>

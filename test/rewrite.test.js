@@ -54,7 +54,7 @@ test('rewrites are proposed, reviewed, and only applied ones change the site', a
 
   const gen = await (await call(env, '/api/site/admin/rewrites/generate?limit=5', { method: 'POST', session: 'admin' })).json();
   assert.equal(gen.proposed, 3);
-  assert.deepEqual(gen.counts, { proposed: 3, applied: 0, skipped: 0, manual: 0, failed: 0, remaining: 0 });
+  assert.deepEqual(gen.counts, { proposed: 3, applied: 0, skipped: 0, manual: 0, failed: 0, remaining: 0, repetitive: 0 });
   assert.ok(seen.every((s) => s.hasImage && s.tags.includes('Pogs')), 'Claude sees the image and the tags');
 
   // Nothing has changed on the site yet.
@@ -75,7 +75,7 @@ test('rewrites are proposed, reviewed, and only applied ones change the site', a
   ).json();
   assert.equal(res.applied, 2);
   assert.equal(res.skipped, 1);
-  assert.deepEqual(res.counts, { proposed: 0, applied: 2, skipped: 1, manual: 0, failed: 0, remaining: 0 });
+  assert.deepEqual(res.counts, { proposed: 0, applied: 2, skipped: 1, manual: 0, failed: 0, remaining: 0, repetitive: 0 });
 
   const page = await (await call(env, `/p/${first.slug}`)).text();
   assert.ok(page.includes(`Voiced ${first.title}`));

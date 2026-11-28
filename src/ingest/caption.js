@@ -108,8 +108,9 @@ export function normalizeCaption(input, { fallbackName = 'meme' } = {}) {
  * @param {string} args.mimeType
  * @param {string} [args.hint]      the uploader's own note (Drive file name / description)
  * @param {Array}  [args.vocab]     existing tags, so Claude reuses them instead of inventing synonyms
+ * @param {string} [args.fresh]     the per-call variety note from src/voice.js (newest memes, references to consider)
  */
-export async function captionImage({ bytes, mimeType, hint, vocab = [], added = [], apiKey, model = DEFAULT_MODEL, fetchImpl = fetch, onUsage }) {
+export async function captionImage({ bytes, mimeType, hint, vocab = [], added = [], fresh = '', apiKey, model = DEFAULT_MODEL, fetchImpl = fetch, onUsage }) {
   // The instructions and the tag list come first and are the same for every meme in a run, so
   // Claude can cache them (cache_control marks the end of the shared part); the image and note differ.
   const content = [];
@@ -118,6 +119,7 @@ export async function captionImage({ bytes, mimeType, hint, vocab = [], added = 
   if (added.length) {
     content.push({ type: 'text', text: `Tags added earlier in this run (reuse them when they fit), slug | label | category:\n${added.map((t) => `${t.tag} | ${t.label} | ${t.category}`).join('\n')}` });
   }
+  if (fresh) content.push({ type: 'text', text: fresh });
   content.push(
     { type: 'image', source: { type: 'base64', media_type: mimeType, data: bytesToBase64(bytes) } },
     {
