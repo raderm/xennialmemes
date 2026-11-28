@@ -9,7 +9,8 @@
  */
 import { CATEGORIES, CATEGORY_IDS, vocabulary } from '../lib/tags.js';
 import { VOICE } from '../voice.js';
-import { callTool, DEFAULT_MODEL } from './claude.js';
+import { callTool, callWithFallback, modelFor } from './claude.js';
+import { usageRecorder } from '../lib/usage.js';
 
 export const EXAMPLE_BATCH = 80;
 export const EXAMPLE_MAX_LENGTH = 40;
@@ -56,7 +57,7 @@ const norm = (text) => String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '
  * `taken` are examples already chosen by earlier batches, to avoid repeats.
  * Returns { total, next, proposals: [{tag, label, category, n, example, previous}], problems }.
  */
-export async function planExamples(env, { ask = callTool, offset = 0, limit = EXAMPLE_BATCH, taken = [] } = {}) {
+export async function planExamples(env, { ask = callWithFallback, offset = 0, limit = EXAMPLE_BATCH, taken = [] } = {}) {
   const all = (await vocabulary(env.DB)).filter((t) => t.n > 0).sort((a, b) => (a.tag < b.tag ? -1 : 1));
   const start = Math.max(0, Number(offset) || 0);
   const size = Math.max(1, Math.min(Number(limit) || EXAMPLE_BATCH, EXAMPLE_BATCH));
@@ -72,11 +73,14 @@ export async function planExamples(env, { ask = callTool, offset = 0, limit = EX
   ].join('\n');
   const out = await ask({
     apiKey: env.ANTHROPIC_API_KEY,
-    model: env.CLAUDE_MODEL || DEFAULT_MODEL,
+    // Short example phrases are simple writing: the lighter model (CLAUDE_MODEL_LIGHT), if set, with the main one as fallback.
+    model: modelFor(env, 'light'),
+    fallbackModel: modelFor(env),
     system: SYSTEM,
     content: [{ type: 'text', text }],
     tool: TOOL,
-    maxTokens: 4000
+    maxTokens: 4000,
+    onUsage: usageRecorder(env.DB, 'tag-examples')
   });
 
   const bySlug = new Map(batch.map((t) => [t.tag, t]));

@@ -58,6 +58,7 @@
     "SITE_URL": "https://xennialmemes.com",
     "SITE_NAME": "Xennial Memes",
     "CLAUDE_MODEL": "claude-sonnet-5-5",
+    "CLAUDE_MODEL_LIGHT": "claude-haiku-5-5",
     "INGEST_BATCH": "5",
     "TAG_AUTOMERGE": "true",
     "TAG_DESCRIBE_MIN": "3",

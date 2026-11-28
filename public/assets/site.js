@@ -806,10 +806,48 @@
         b.addEventListener('click', () => {
           statsDays = Number(b.dataset.days);
           loadStats();
+          loadUsage();
         })
       );
     }
-    await loadStats();
+    await Promise.all([loadStats(), loadUsage()]);
+  }
+
+  /** Claude tokens by job, from the site's own records (independent of the analytics setup). */
+  async function loadUsage() {
+    const box = $('[data-usage]');
+    if (!box) return;
+    const res = await siteFetch(`/admin/usage?days=${statsDays}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.configured) {
+      box.hidden = !res.ok ? true : false;
+      if (res.ok) $('[data-usage-body]').replaceChildren(el('p', { class: 'empty-small', text: 'Usage isn\'t being recorded yet. Run npm run db:migrate:remote and deploy.' }));
+      return;
+    }
+    box.hidden = false;
+    $('[data-usage-days]').textContent = String(data.days);
+    const t = data.totals;
+    const p = data.prior;
+    const used = (x) => x.input + x.output + x.cacheRead + x.cacheWrite;
+    const cell = (text, cls) => el('td', { class: cls || 'num', text });
+    const row = (name, x, note) => el('tr', {}, el('th', { scope: 'row' }, name, note ? el('small', { text: ` ${note}` }) : ''), cell(nf.format(x.calls)), cell(compact.format(x.input + x.cacheWrite)), cell(compact.format(x.cacheRead)), cell(compact.format(x.output)));
+    $('[data-usage-body]').replaceChildren(
+      t.calls
+        ? el(
+            'div',
+            {},
+            el('p', { class: 'usage-total', text: `${compact.format(used(t))} tokens in ${nf.format(t.calls)} calls (${delta(used(t), used(p)) || 'no change'} vs the ${data.days} days before).` }),
+            el(
+              'table',
+              { class: 'usage-table' },
+              el('thead', {}, el('tr', {}, el('th', { scope: 'col', text: 'Job' }), ...['Calls', 'Input', 'Cached input', 'Output'].map((h) => el('th', { scope: 'col', class: 'num', text: h })))),
+              el('tbody', {}, ...data.jobs.map((j) => row(j.name, j, j.models.length ? `(${j.models.join(', ')})` : ''))),
+              el('tfoot', {}, row('Total', t))
+            ),
+            el('p', { class: 'stats-note', text: 'Input counts new and newly cached tokens; cached input is read back at a lower cost. Tokens only, no prices.' })
+          )
+        : el('p', { class: 'empty-small', text: 'No Claude calls in this period.' })
+    );
   }
 
   function delta(now, before, { points = false } = {}) {

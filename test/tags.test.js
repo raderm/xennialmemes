@@ -77,8 +77,9 @@ function drive(files) {
 
 /** Each file name says which tags Claude "sees": "a+b.png" -> tags a, b. */
 function scriptedCaption(seen) {
-  return async ({ hint, vocab }) => {
-    seen?.push(vocab.map((t) => t.tag));
+  return async ({ hint, vocab, added = [] }) => {
+    // What Claude is shown: the run's starting list plus tags added by earlier memes in the run.
+    seen?.push([...vocab, ...added].map((t) => t.tag));
     const names = hint.split(' — ')[0].split('+');
     return normalizeCaption({
       title: names.join(' and '),

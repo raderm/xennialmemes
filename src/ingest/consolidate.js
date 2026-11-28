@@ -15,7 +15,8 @@
 import { normalizeTag, parseTags } from '../lib/util.js';
 import { CATEGORIES, CATEGORY_IDS, addTags, invalidateTagCounts, mergeTag, normalizeCategory, updateTag, vocabulary } from '../lib/tags.js';
 import { VOICE } from '../voice.js';
-import { callTool, DEFAULT_MODEL } from './claude.js';
+import { callTool, modelFor } from './claude.js';
+import { usageRecorder } from '../lib/usage.js';
 
 /** D1 limits how many queries one request can make, so apply works in parts. */
 export const APPLY_MAX_OPERATIONS = 60;
@@ -118,11 +119,12 @@ export async function planConsolidation(env, { ask = callTool, offset = 0, limit
   ].join('\n');
   const out = await ask({
     apiKey: env.ANTHROPIC_API_KEY,
-    model: env.CLAUDE_MODEL || DEFAULT_MODEL,
+    model: modelFor(env),
     system: SYSTEM,
     content: [{ type: 'text', text }],
     tool: TOOL,
-    maxTokens: 16000
+    maxTokens: 16000,
+    onUsage: usageRecorder(db, 'tag-consolidation')
   });
 
   const batch = new Set(singles.map((t) => t.tag));

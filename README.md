@@ -223,6 +223,7 @@ built by `blueskyShareUrl` in `src/site/render.js`.
 | See what went wrong | `npm run logs`; files that fail are retried 3 times, and the reason is in the `xm_ingest_error` table |
 | Fix a tag | See [Correcting tags by hand](#tags) |
 | Change captioning model | `CLAUDE_MODEL` in `wrangler.jsonc` (`claude-haiku-5-5` is cheaper, `claude-sonnet-5-5` reads meme text better) |
+| Change the cheaper model for tag intros and tag examples | `CLAUDE_MODEL_LIGHT` in `wrangler.jsonc` (set it to the same value as `CLAUDE_MODEL` to use one model everywhere; if the API rejects it, the job retries on `CLAUDE_MODEL`) |
 | Update engine9 | `npm install @engine9/core@latest @engine9/schemas@latest`, `npm run deploy`, `npx e9core upgrade --url https://xennialmemes.com` |
 
 To fix a meme's title, description, alt text or tags, press **Edit** on its page
@@ -316,3 +317,13 @@ No real email address belongs in the repo, in `wrangler.jsonc`, or in a page the
 ## About page
 
 `/about` is written in the browser: log in as an admin, open the page and press "Write this page" (later "Edit this page"). The editor has bold, italic, heading, lists, quote and links, plus three short prompts on what to cover; there is no starter text. Until something is saved the page says it has not been written yet and is kept out of search results; once it has text it is indexed and added to the sitemap. The text is stored in the `xm_page` table (`migrations-site/0007_pages.sql`, so run `npm run db:migrate:remote` before deploying) after being cleaned to a short allowlist of tags (`src/lib/pages.js`): no scripts, no event handlers, and links only to http(s) addresses or pages on this site.
+
+## Claude usage
+
+Every Claude answer reports its token counts, and the site adds them to a per-day, per-job, per-model total in the `xm_usage` table (`migrations-site/0008_usage.sql`, so run `npm run db:migrate:remote` before deploying). The **Claude usage** table at the bottom of `/admin/stats` shows calls, input, cached input and output tokens for the last 7, 30 or 90 days, by job (new meme captions, voice rewrites, tag review, tag intros, tag consolidation, tag examples). Tokens only: no prices, and no prompts or replies are stored. Retried and cut-off answers are counted too, because they were still used.
+
+Ways the site keeps token use down:
+
+- Captions put the instructions and the tag list first, identical for every meme in a run, and mark them for prompt caching, so later memes in a batch read them back at a fraction of the cost. Tags added earlier in the same run are sent after the cached part so they do not break it. Voice rewrites cache their instructions the same way.
+- Tag intros and tag examples are simple writing and use `CLAUDE_MODEL_LIGHT`; captions, rewrites, tag review and consolidation use `CLAUDE_MODEL`.
+- When the Drive folder has not changed, the ten-minute check never calls Claude.

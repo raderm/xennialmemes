@@ -109,8 +109,16 @@ export function normalizeCaption(input, { fallbackName = 'meme' } = {}) {
  * @param {string} [args.hint]      the uploader's own note (Drive file name / description)
  * @param {Array}  [args.vocab]     existing tags, so Claude reuses them instead of inventing synonyms
  */
-export async function captionImage({ bytes, mimeType, hint, vocab = [], apiKey, model = DEFAULT_MODEL, fetchImpl = fetch }) {
-  const content = [
+export async function captionImage({ bytes, mimeType, hint, vocab = [], added = [], apiKey, model = DEFAULT_MODEL, fetchImpl = fetch, onUsage }) {
+  // The instructions and the tag list come first and are the same for every meme in a run, so
+  // Claude can cache them (cache_control marks the end of the shared part); the image and note differ.
+  const content = [];
+  const vocabText = vocabularyPrompt(vocab);
+  if (vocabText) content.push({ type: 'text', text: vocabText, cache_control: { type: 'ephemeral' } });
+  if (added.length) {
+    content.push({ type: 'text', text: `Tags added earlier in this run (reuse them when they fit), slug | label | category:\n${added.map((t) => `${t.tag} | ${t.label} | ${t.category}`).join('\n')}` });
+  }
+  content.push(
     { type: 'image', source: { type: 'base64', media_type: mimeType, data: bytesToBase64(bytes) } },
     {
       type: 'text',
@@ -118,9 +126,7 @@ export async function captionImage({ bytes, mimeType, hint, vocab = [], apiKey, 
         ? `Describe this meme. The uploader's file name or note, which may help with context: ${hint}`
         : 'Describe this meme.'
     }
-  ];
-  const vocabText = vocabularyPrompt(vocab);
-  if (vocabText) content.push({ type: 'text', text: vocabText });
-  const input = await callTool({ apiKey, model, system: SYSTEM, content, tool: TOOL, fetchImpl });
+  );
+  const input = await callTool({ apiKey, model, system: SYSTEM, content, tool: TOOL, fetchImpl, cache: true, onUsage });
   return normalizeCaption(input, { fallbackName: hint });
 }

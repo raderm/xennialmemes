@@ -12,7 +12,9 @@
  *      already SEO-friendly keeps it (see existingSeoName).
  */
 import { createDriveClient, getAccessToken, parseServiceAccount } from './drive.js';
-import { captionImage, DEFAULT_MODEL } from './caption.js';
+import { captionImage } from './caption.js';
+import { modelFor } from './claude.js';
+import { usageRecorder } from '../lib/usage.js';
 import { EXTENSION_FOR_MIME, imageSize } from '../lib/util.js';
 import {
   ingestErrors,
@@ -128,7 +130,7 @@ export async function runIngest(env, { limit, drive: driveOverride, caption = ca
   const batch = fresh.slice(0, Number(limit ?? env.INGEST_BATCH ?? 5));
 
   // The tag vocabulary is shared with Claude and grows as this run adds tags.
-  const tagging = batch.length ? { vocab: await vocabulary(db), aliases: await aliasMap(db) } : null;
+  const tagging = batch.length ? await startTagging(db) : null;
 
   const created = [];
   const failed = [];
@@ -149,6 +151,11 @@ export async function runIngest(env, { limit, drive: driveOverride, caption = ca
   // waiting or being retried keep the next runs going.
   if (!pending && !failed.length) await setState(db, 'drive_fp', fingerprint);
   return { listed: files.length, created, failed, removed, pending };
+}
+
+async function startTagging(db) {
+  const vocab = await vocabulary(db);
+  return { vocab, base: [...vocab], aliases: await aliasMap(db) };
 }
 
 async function ingestOne(env, drive, file, caption, tagging) {
@@ -178,9 +185,12 @@ async function ingestOne(env, drive, file, caption, tagging) {
     bytes: captionBytes,
     mimeType: captionMime,
     hint: usefulHint(file),
-    vocab: tagging.vocab,
+    // The run's starting tag list is identical for every meme, so Claude can cache it; tags added since are sent separately.
+    vocab: tagging.base,
+    added: tagging.vocab.slice(tagging.base.length),
     apiKey: env.ANTHROPIC_API_KEY,
-    model: env.CLAUDE_MODEL || DEFAULT_MODEL
+    model: modelFor(env),
+    onUsage: usageRecorder(env.DB, 'captions')
   });
 
   // Map Claude's tags onto the vocabulary: exact slugs, retired aliases and

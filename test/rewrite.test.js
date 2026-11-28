@@ -34,7 +34,8 @@ test('the voice guide reaches both the captioning and rewrite prompts', async ()
   const systems = [];
   const fetchImpl = async (_url, init) => {
     const body = JSON.parse(init.body);
-    systems.push(body.system);
+    // With caching on, the system prompt is a list of blocks rather than a string.
+    systems.push(typeof body.system === 'string' ? body.system : body.system.map((b) => b.text).join(''));
     const text = body.output_config.format.schema.properties.filename
       ? JSON.stringify({ title: 't', alt_text: 'a', description: 'd', filename: 'f-g', tags: [] })
       : JSON.stringify({ title: 'Dysentery: still undefeated', description: 'd' });

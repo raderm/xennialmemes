@@ -15,6 +15,14 @@
 const API_URL = 'https://api.anthropic.com/v1/messages';
 export const DEFAULT_MODEL = 'claude-sonnet-5-5';
 
+/**
+ * The model for a kind of job. Judgement and image work use CLAUDE_MODEL;
+ * simple writing (tag intros, tag examples) uses CLAUDE_MODEL_LIGHT, a
+ * smaller and cheaper model, and falls back to CLAUDE_MODEL when it is unset.
+ */
+export const modelFor = (env, weight = 'main') =>
+  (weight === 'light' && env.CLAUDE_MODEL_LIGHT) || env.CLAUDE_MODEL || DEFAULT_MODEL;
+
 /** Structured outputs need `additionalProperties: false` on every object. */
 export function strictSchema(schema) {
   if (Array.isArray(schema)) return schema.map(strictSchema);
@@ -53,13 +61,17 @@ export async function callTool({
   fetchImpl = fetch,
   attempts = 3,
   retryDelayMs = 2000,
-  timeoutMs = ATTEMPT_TIMEOUT_MS
+  timeoutMs = ATTEMPT_TIMEOUT_MS,
+  cache = false,
+  onUsage
 }) {
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set');
+  const systemText = tool.description ? `${system}\n\nYour reply: ${tool.description}` : system;
   const request = JSON.stringify({
     model,
     max_tokens: maxTokens,
-    system: tool.description ? `${system}\n\nYour reply: ${tool.description}` : system,
+    // `cache` lets later calls with the same instructions read them at a fraction of the price.
+    system: cache ? [{ type: 'text', text: systemText, cache_control: { type: 'ephemeral' } }] : systemText,
     messages: [{ role: 'user', content }],
     output_config: { format: { type: 'json_schema', schema: strictSchema(tool.input_schema) } }
   });
@@ -89,15 +101,35 @@ export async function callTool({
   if (!res.ok) {
     throw new Error(`Claude API error (${res.status}): ${body.error?.message || 'unknown error'}`);
   }
+  // Count the tokens even when the answer is unusable: they were still used.
+  try {
+    await onUsage?.({ model, usage: body.usage });
+  } catch {
+    // Counting must never break a call.
+  }
   if (body.stop_reason === 'refusal') throw new Error('Claude declined to describe this image');
   if (body.stop_reason === 'max_tokens') {
     // The answer (and any thinking before it) did not fit: try once more with four times the room.
     if (maxTokens < 8000) {
-      return callTool({ apiKey, model, system, content, tool, maxTokens: Math.min(maxTokens * 4, 8000), fetchImpl, attempts, retryDelayMs, timeoutMs });
+      return callTool({ apiKey, model, system, content, tool, maxTokens: Math.min(maxTokens * 4, 8000), fetchImpl, attempts, retryDelayMs, timeoutMs, cache, onUsage });
     }
     throw new Error('Claude ran out of room before finishing its answer');
   }
   const text = (body.content || []).filter((block) => block.type === 'text').map((block) => block.text).join('');
   if (!text) throw new Error(`Claude returned no ${tool.name} output`);
   return parseJson(text);
+}
+
+/**
+ * callTool with a safety net for the cheaper model: if the API rejects it
+ * (unknown model, or no support for something the job needs), run the same
+ * request once on the main model instead of failing the job.
+ */
+export async function callWithFallback({ model, fallbackModel, ...rest }) {
+  try {
+    return await callTool({ model, ...rest });
+  } catch (err) {
+    if (!fallbackModel || fallbackModel === model || !/Claude API error \((400|403|404)\)/.test(err?.message || '')) throw err;
+    return callTool({ model: fallbackModel, ...rest });
+  }
 }

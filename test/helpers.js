@@ -26,7 +26,7 @@ class Statement {
 export function createD1() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
-  for (const file of ['0001_site.sql', '0002_tags.sql', '0003_image_lookup.sql', '0004_state.sql', '0005_rewrite.sql', '0006_tag_example.sql', '0007_pages.sql']) {
+  for (const file of ['0001_site.sql', '0002_tags.sql', '0003_image_lookup.sql', '0004_state.sql', '0005_rewrite.sql', '0006_tag_example.sql', '0007_pages.sql', '0008_usage.sql']) {
     db.exec(readFileSync(new URL(`../migrations-site/${file}`, import.meta.url), 'utf8'));
   }
   return {

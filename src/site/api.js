@@ -16,6 +16,7 @@ import * as consolidate from '../ingest/consolidate.js';
 import * as examples from '../ingest/examples.js';
 import * as analytics from '../lib/analytics.js';
 import { handleContact } from '../lib/contact.js';
+import { usageReport } from '../lib/usage.js';
 import { MAX_CLEAN, MAX_RAW, sanitizeHtml, savePage } from '../lib/pages.js';
 import { json, safeEqual } from '../lib/util.js';
 import { postCard } from './render.js';
@@ -332,6 +333,12 @@ export async function handleSiteApi(request, env, deps) {
       await analytics.recordShare(env, request, input.channel, target);
     }
     return new Response(null, { status: 204 });
+  }
+
+  // GET /api/site/admin/usage?days=30 — Claude tokens by job, for the stats page.
+  if (method === 'GET' && path === '/admin/usage') {
+    if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
+    return json(200, await usageReport(db, { days: Number(url.searchParams.get('days')) || 30 }), { 'cache-control': 'no-store' });
   }
 
   // GET /api/site/admin/stats?days=30 — numbers for /admin/stats.

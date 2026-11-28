@@ -13,7 +13,8 @@ import { bytesToBase64 } from '../lib/util.js';
 import { clearTagCaches, getPostById, updatePostText } from '../lib/db.js';
 import { tagDetails } from '../lib/tags.js';
 import { VOICE } from '../voice.js';
-import { callTool, DEFAULT_MODEL } from './claude.js';
+import { callTool, DEFAULT_MODEL, modelFor } from './claude.js';
+import { usageRecorder } from '../lib/usage.js';
 import { resize } from './index.js';
 
 export const REWRITE_BATCH_MAX = 10;
@@ -51,7 +52,7 @@ function clip(text, max) {
 }
 
 /** One Claude call: the new title and description for one post. */
-export async function rewriteText({ bytes, mimeType, post, tags = [], apiKey, model = DEFAULT_MODEL, fetchImpl = fetch }) {
+export async function rewriteText({ bytes, mimeType, post, tags = [], apiKey, model = DEFAULT_MODEL, fetchImpl = fetch, onUsage }) {
   const content = [];
   if (bytes) content.push({ type: 'image', source: { type: 'base64', media_type: mimeType, data: bytesToBase64(bytes) } });
   content.push({
@@ -63,7 +64,7 @@ export async function rewriteText({ bytes, mimeType, post, tags = [], apiKey, mo
       `Tags: ${tags.map((t) => t.label || t.tag).join(', ') || '(none)'}`
     ].join('\n')
   });
-  const out = await callTool({ apiKey, model, system: SYSTEM, content, tool: TOOL, maxTokens: 1000, fetchImpl });
+  const out = await callTool({ apiKey, model, system: SYSTEM, content, tool: TOOL, maxTokens: 1000, fetchImpl, cache: true, onUsage });
   const title = clip(out?.title, TITLE_MAX);
   if (!title) throw new Error('Claude returned an empty title');
   return { title, description: clip(out?.description, DESCRIPTION_MAX) };
@@ -166,7 +167,8 @@ export async function generateRewrites(env, { limit = 5, rewrite = rewriteText, 
           post,
           tags,
           apiKey: env.ANTHROPIC_API_KEY,
-          model: env.CLAUDE_MODEL || DEFAULT_MODEL
+          model: modelFor(env),
+          onUsage: usageRecorder(db, 'rewrites')
         });
         await db
           .prepare(

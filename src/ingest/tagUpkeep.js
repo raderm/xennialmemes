@@ -11,7 +11,8 @@
  *   3. Describe: write a one- or two-sentence intro for each tag page that
  *      has at least TAG_DESCRIBE_MIN posts and no description yet.
  */
-import { callTool, DEFAULT_MODEL } from './claude.js';
+import { callTool, callWithFallback, modelFor } from './claude.js';
+import { usageRecorder } from '../lib/usage.js';
 import { CATEGORIES, CATEGORY_IDS, invalidateTagCounts, mergeTag, updateTag, vocabulary } from '../lib/tags.js';
 
 const MAX_MERGES = 25;
@@ -81,7 +82,9 @@ const SYSTEM = `You maintain the tag vocabulary of xennialmemes.com, a meme site
 
 export async function runTagUpkeep(env, { call = callTool, log = console } = {}) {
   const db = env.DB;
-  const model = env.CLAUDE_MODEL || DEFAULT_MODEL;
+  const model = modelFor(env);
+  // Writing short tag intros is simple work: it uses the lighter model (CLAUDE_MODEL_LIGHT) when one is set.
+  const callIntros = call === callTool ? callWithFallback : call;
   const summary = { pruned: 0, merged: [], updated: 0, described: 0 };
 
   // 1. Prune tags with no posts at all (hidden posts still count, so unhiding works).
@@ -106,6 +109,7 @@ export async function runTagUpkeep(env, { call = callTool, log = console } = {})
       system: SYSTEM,
       tool: ORGANIZE_TOOL,
       maxTokens: 4096,
+      onUsage: usageRecorder(db, 'tag-review'),
       content: [
         {
           type: 'text',
@@ -160,12 +164,14 @@ export async function runTagUpkeep(env, { call = callTool, log = console } = {})
         .all();
       blocks.push(`${t.tag} (${t.label}, ${t.category}): ${results.map((r) => r.title).join('; ')}`);
     }
-    const result = await call({
+    const result = await callIntros({
       apiKey: env.ANTHROPIC_API_KEY,
-      model,
+      model: modelFor(env, 'light'),
+      fallbackModel: model,
       system: SYSTEM,
       tool: DESCRIBE_TOOL,
       maxTokens: 4096,
+      onUsage: usageRecorder(db, 'tag-intros'),
       content: [
         {
           type: 'text',

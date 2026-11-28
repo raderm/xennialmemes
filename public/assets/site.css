@@ -1340,3 +1340,47 @@ a.admin-badge {
 .about-source a:hover {
   color: var(--accent);
 }
+
+/* ---- Claude usage (stats page) ------------------------------------------- */
+.usage {
+  margin-top: 32px;
+}
+.usage h2 small {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.usage-total {
+  margin: 0 0 12px;
+}
+.usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+.usage-table th,
+.usage-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-weight: 400;
+}
+.usage-table thead th,
+.usage-table tfoot th,
+.usage-table tfoot td {
+  font-weight: 700;
+}
+.usage-table th.num,
+.usage-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.usage-table tbody th small {
+  color: var(--muted);
+}
+.usage-table tfoot {
+  border-top: 2px solid var(--ink);
+}
+.usage [data-usage-body] {
+  overflow-x: auto;
+}
