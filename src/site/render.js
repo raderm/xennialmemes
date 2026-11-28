@@ -22,12 +22,13 @@ function thumbSize(post) {
 }
 
 /** One tile in the mosaic. Also returned by /api/site/posts for infinite scroll. */
-export function postCard(post) {
+/** `level` is the heading level of the title: 2 on pages of memes, 3 under another h2 ("More like this"). */
+export function postCard(post, { level = 2 } = {}) {
   const { w, h } = thumbSize(post);
   const href = `/p/${e(post.slug)}`;
   return `<article class="tile" data-id="${post.id}" style="--ar:${w}/${h}">
   <a class="tile-img" href="${href}" tabindex="-1"><img src="${e(thumbUrl(post))}" alt="${e(post.alt_text)}" width="${w}" height="${h}" loading="lazy" decoding="async"></a>
-  <h3 class="tile-title"><a href="${href}">${e(post.title)}</a></h3>
+  <h${level} class="tile-title"><a href="${href}">${e(post.title)}</a></h${level}>
 </article>`;
 }
 
@@ -119,7 +120,7 @@ function mosaic({ posts, next, tag, emptyText }) {
   }
   const feed = `/api/site/posts${tag ? `?tag=${encodeURIComponent(tag)}` : ''}`;
   return `<div class="mosaic" data-feed="${e(feed)}" data-next="${next ?? ''}">
-${posts.map(postCard).join('\n')}
+${posts.map((p) => postCard(p)).join('\n')}
 </div>
 ${next ? `<p class="more"><a class="button" href="?before=${next}" data-load-more>Show more memes</a></p>` : ''}`;
 }
@@ -389,14 +390,14 @@ ${
     ? `<section class="related" aria-labelledby="related-h">
   <h2 id="related-h">More like this</h2>
   <div class="mosaic">
-${related.map(postCard).join('\n')}
+${related.map((p) => postCard(p, { level: 3 })).join('\n')}
   </div>
 </section>`
     : ''
 }
-<dialog class="handle-dialog" data-handle-dialog>
+<dialog class="handle-dialog" data-handle-dialog aria-labelledby="handle-dialog-title">
   <form method="dialog" data-handle-form>
-    <h2>Pick a handle</h2>
+    <h2 id="handle-dialog-title">Pick a handle</h2>
     <p>This is the name shown next to your comments. Your email stays private.</p>
     <label for="handle-input">Handle</label>
     <input id="handle-input" name="handle" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}" required autocomplete="nickname">
@@ -404,9 +405,9 @@ ${related.map(postCard).join('\n')}
     <div class="form-row"><button type="submit" class="button" value="save">Save handle</button><button type="button" class="button-quiet" data-handle-cancel>Cancel</button></div>
   </form>
 </dialog>
-<dialog class="handle-dialog edit-dialog" data-edit-dialog>
+<dialog class="handle-dialog edit-dialog" data-edit-dialog aria-labelledby="edit-dialog-title">
   <form method="dialog" data-edit-form>
-    <h2>Edit this meme</h2>
+    <h2 id="edit-dialog-title">Edit this meme</h2>
     <label for="edit-title">Title</label>
     <input id="edit-title" name="title" maxlength="120" required>
     <label for="edit-description">Description <span class="hint">(search snippet, up to 300 characters)</span></label>

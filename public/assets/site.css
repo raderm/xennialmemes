@@ -13,6 +13,7 @@
   --highlight: #f2e14c;
   --surface: #f2f1ec;
   --line: #bdbcb4;
+  --field-line: #807f78; /* 3:1 or better against the page and the field fill (WCAG 1.4.11) */
   --focus: #0b2fd0;
   --display: 'Space Grotesk', system-ui, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
@@ -31,6 +32,7 @@
     --accent-2: #8aa0ff;
     --surface: #202226;
     --line: #3a3c42;
+    --field-line: #767981;
     --focus: #f2e14c;
     color-scheme: dark;
   }
@@ -392,6 +394,8 @@ main > .tags {
   font: 700 1rem/1.2 var(--display);
 }
 .tile-title a {
+  display: inline-block;
+  min-height: 24px; /* WCAG 2.5.8 target size */
   color: inherit;
   text-decoration: none;
 }
@@ -620,7 +624,7 @@ input[type='text'],
   font: inherit;
   color: var(--ink);
   background: var(--surface);
-  border: 2px solid var(--line);
+  border: 2px solid var(--field-line);
   border-radius: 0;
   padding: 10px 12px;
 }
@@ -1168,7 +1172,7 @@ a.admin-badge {
   font: inherit;
   color: var(--ink);
   background: var(--surface);
-  border: 2px solid var(--line);
+  border: 2px solid var(--field-line);
   border-radius: 0;
   padding: 10px 12px;
 }
@@ -1302,7 +1306,7 @@ a.admin-badge {
   padding: 8px 10px;
   color: var(--ink);
   background: var(--paper);
-  border: 2px solid var(--line);
+  border: 2px solid var(--field-line);
   border-radius: 0;
 }
 .editor-area {
@@ -1310,7 +1314,7 @@ a.admin-badge {
   margin: 0;
   padding: 14px 16px;
   background: var(--surface);
-  border: 2px solid var(--line);
+  border: 2px solid var(--field-line);
 }
 .editor-area:focus {
   border-color: var(--accent);
@@ -1383,4 +1387,10 @@ a.admin-badge {
 }
 .usage [data-usage-body] {
   overflow-x: auto;
+}
+
+.crumbs a {
+  display: inline-block;
+  min-height: 24px;
+  line-height: 24px;
 }

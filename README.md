@@ -327,3 +327,7 @@ Ways the site keeps token use down:
 - Captions put the instructions and the tag list first, identical for every meme in a run, and mark them for prompt caching, so later memes in a batch read them back at a fraction of the cost. Tags added earlier in the same run are sent after the cached part so they do not break it. Voice rewrites cache their instructions the same way.
 - Tag intros and tag examples are simple writing and use `CLAUDE_MODEL_LIGHT`; captions, rewrites, tag review and consolidation use `CLAUDE_MODEL`.
 - When the Drive folder has not changed, the ten-minute check never calls Claude.
+
+## Accessibility audit
+
+`npm run a11y` builds a throwaway copy of the site with test data, opens every page in a real browser (light and dark mode, desktop and 320px phone width, text spacing loosened, and tabbing through by keyboard) and checks what a machine can check against WCAG 2.2 AA: language and title, landmarks, heading order, ids, alt text, accessible names, form labels, text contrast, control borders, link underlines, target size, reflow, skip link, visible focus, dialog naming and focus return. It exits 1 on any problem, so it can run in CI. It needs Playwright (`npm i -D playwright && npx playwright install chromium`; not a dependency of the site). It cannot judge whether alt text or link wording makes sense or how a screen reader sounds, so it complements trying the keyboard and a screen reader yourself. Run it after changing templates or styles. Text fields use `--field-line` for their borders so they keep 3:1 contrast against the page.

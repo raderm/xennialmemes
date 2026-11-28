@@ -242,6 +242,8 @@ test('home page renders the mosaic with alt text, SEO tags and pagination', asyn
   assert.doesNotMatch(html, /unpkg\.com/);
   assert.match(html, /data-load-more/);
   assert.match(html, /href="\/tag\/dial-up-internet">Dial-up internet<\/a>/);
+  assert.match(html, /<h2 class="tile-title"><a href=/, 'tile titles follow the page h1 directly');
+  assert.doesNotMatch(html, /<h3/);
   assert.match(html, /href="\/tags">All topics/);
 
   const feed = await (await call(e, '/api/site/posts?before=6')).json();
@@ -257,6 +259,9 @@ test('post page has meta tags, JSON-LD, and escapes user text', async () => {
   assert.match(html, /property="og:image" content="https:\/\/xennialmemes.com\/i\//);
   assert.match(html, /"@type":"ImageObject"/);
   assert.match(html, /rel="next"/);
+  assert.match(html, /<h2 id="related-h">More like this<\/h2>[\s\S]*<h3 class="tile-title">/, 'related tiles sit one level under their heading');
+  assert.match(html, /<dialog[^>]*data-edit-dialog aria-labelledby="edit-dialog-title">[\s\S]*<h2 id="edit-dialog-title">/);
+  assert.match(html, /<dialog[^>]*data-handle-dialog aria-labelledby="handle-dialog-title">/);
   assert.match(html, /<button[^>]*data-download data-src="\/i\/[^"]+" data-name="[a-z0-9-]+" hidden>Download image<\/button>/);
   const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
   const types = ld['@graph'].map((n) => n['@type']);

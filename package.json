@@ -18,7 +18,8 @@
     "tags:examples": "node scripts/tags-examples.js plan https://xennialmemes.com",
     "tags:examples:apply": "node scripts/tags-examples.js apply https://xennialmemes.com",
     "tags:plan": "node scripts/tags-consolidate.js plan https://xennialmemes.com",
-    "tags:apply": "node scripts/tags-consolidate.js apply https://xennialmemes.com"
+    "tags:apply": "node scripts/tags-consolidate.js apply https://xennialmemes.com",
+    "a11y": "node scripts/a11y-audit.mjs"
   },
   "engines": {
     "node": ">=22"
