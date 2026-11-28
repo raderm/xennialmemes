@@ -341,3 +341,21 @@ npm run usage:estimate -- --hours 12 --until 2026-11-27T23:30:00Z
 ```
 
 Set `--until` to the moment tracking was deployed so the estimate and the real counts do not overlap. Nothing is changed unless you add `--save`, which writes rows labelled "(estimated)" to the stats page; running it again replaces them. It counts calls from real records and multiplies by typical prompt sizes, so treat it as ballpark. It cannot see cache hits or retries, and tag intros and tag examples leave no timestamp, so they are left out.
+
+## Alerts
+
+`/admin/alerts` (the third admin tab) lists problems that would otherwise be silent, each with what usually causes it and numbered steps to fix it. The Admin badge and the tab show how many critical and warning alerts there are.
+
+What it watches:
+
+- **Scheduled jobs.** Each run of the Drive ingest and the daily tag upkeep records its outcome in `xm_job_run`. You get an alert when a job has stopped running (ingest: no run for 35 minutes; upkeep: over 27 hours) or keeps failing. The error text is matched to a cause and a fix (bad Claude key, no credit, wrong model name, Drive folder not shared, damaged service account key and so on).
+- **Stuck files.** Memes that failed three times are listed with the reason, and "Retry stuck files" puts them back in the queue.
+- **Claude account problems** (key rejected, out of credit, model not allowed, rate limiting) are rolled into one alert whichever job hit them.
+- **Drive looks empty** while memes are published, usually a sharing mistake.
+- **Contact form.** A message that could not be sent, or a wrong `TURNSTILE_SECRET`, is recorded in `xm_issue` and cleared when it works again.
+- **Settings.** Missing API key, Drive settings, `SESSION_SECRET`, contact form settings, analytics tokens.
+- **Claude use.** A day above three times the recent average, and the cheaper model quietly falling back to the main one.
+
+Email: after each cron run (checked at most every 30 minutes, and always after the daily job) a new critical or warning alert is emailed to `CONTACT_TO`, once a day per critical alert and every three days per warning. Information alerts never email. Set `ALERT_EMAILS` to `"off"` in wrangler.jsonc to turn the emails off. If Cloudflare itself stops running the Worker, no email can be sent, so keep Cloudflare's own account notifications on as well.
+
+Run `npm run db:migrate:remote` once to add the two tables.

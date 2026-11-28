@@ -1394,3 +1394,115 @@ a.admin-badge {
   min-height: 24px;
   line-height: 24px;
 }
+
+/* ---- Admin alerts ---------------------------------------------------------- */
+.tab-count,
+.badge-count {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-left: 6px;
+  padding: 0 5px;
+  background: var(--accent);
+  color: var(--paper);
+  text-align: center;
+  font-weight: 800;
+  border-radius: 999px;
+}
+.tab-count[hidden],
+.badge-count[hidden] {
+  display: none;
+}
+.admin-tabs a[aria-current='page'] .tab-count {
+  background: var(--paper);
+  color: var(--ink);
+}
+.alerts {
+  max-width: 78ch;
+}
+.alerts-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+}
+.alert-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+.alert {
+  border: 2px solid var(--ink);
+  border-left-width: 10px;
+  padding: 14px 16px;
+  background: var(--paper);
+}
+.alert-critical {
+  border-left-color: var(--accent);
+}
+.alert-warning {
+  border-left-color: var(--ink);
+}
+.alert-info {
+  border-left-color: var(--line);
+}
+.alert h2 {
+  margin: 0 0 6px;
+  font-size: 1.1rem;
+}
+.alert-level {
+  font-size: 0.8125rem;
+  font-weight: 800;
+  border: 1.5px solid currentColor;
+  padding: 0 6px;
+  margin-right: 4px;
+}
+.alert p {
+  margin: 6px 0;
+}
+.alert-items {
+  margin: 6px 0;
+  padding-left: 1.2em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.alert-error {
+  margin: 8px 0;
+  padding: 8px 10px;
+  background: var(--paper-2);
+  font: 0.8125rem/1.45 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.alert-steps h3 {
+  margin: 10px 0 4px;
+  font-size: 0.95rem;
+}
+.alert-steps ol {
+  margin: 0;
+  padding-left: 1.3em;
+}
+.alert-steps li {
+  margin: 4px 0;
+}
+.alert-status {
+  margin: 0;
+  color: var(--muted);
+}
+.alert,
+.alert code {
+  overflow-wrap: anywhere;
+}
+.alert .form-row {
+  flex-wrap: wrap;
+}
+@media (max-width: 420px) {
+  .admin-tabs {
+    flex-wrap: wrap;
+  }
+  .admin-tabs a {
+    margin-top: -1.5px;
+  }
+}

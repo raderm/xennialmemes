@@ -1,3 +1,5 @@
+import { clearIssue, recordIssue } from './alerts.js';
+
 /**
  * Contact form: checks a message and emails it to the site owner.
  *
@@ -37,7 +39,12 @@ export async function verifyTurnstile(env, token, ip, fetchImpl = fetch) {
   if (ip) body.set('remoteip', ip);
   try {
     const res = await fetchImpl(TURNSTILE_URL, { method: 'POST', body });
-    return !!(await res.json()).success;
+    const result = await res.json();
+    // A wrong secret rejects every visitor: say so on /admin/alerts. A bad token alone is just a bot.
+    const codes = result['error-codes'] || [];
+    if (codes.some((c) => /input-secret/.test(c))) await recordIssue(env.DB, 'turnstile-secret', codes.join(', '));
+    else if (result.success) await clearIssue(env.DB, 'turnstile-secret');
+    return !!result.success;
   } catch {
     return false;
   }
@@ -123,7 +130,9 @@ export async function handleContact(env, request, input, deps = {}) {
     });
   } catch (err) {
     console.error('contact: send failed', err?.code || '', err?.message || err);
+    await recordIssue(env.DB, 'contact-send', `${err?.code ? `${err.code}: ` : ''}${String(err?.message || err).slice(0, 300)}`);
     return { status: 502, body: { error: 'The message could not be sent. Please try again later.' } };
   }
+  await clearIssue(env.DB, 'contact-send');
   return { status: 200, body: { ok: true } };
 }

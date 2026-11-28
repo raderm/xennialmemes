@@ -28,6 +28,7 @@ import { handleSite, notFound } from './site/routes.js';
 import { runIngest } from './ingest/index.js';
 import { runTagUpkeep } from './ingest/tagUpkeep.js';
 import { meter, routeName } from './lib/metered.js';
+import { checkAndNotify, recordJobRun } from './lib/alerts.js';
 
 export { PersonIdentifierDO };
 
@@ -100,13 +101,32 @@ export default {
 
   async scheduled(controller, env, ctx) {
     // Two crons (wrangler.jsonc): Drive ingest every 10 minutes, tag upkeep once a day.
-    const job = controller.cron === TAG_UPKEEP_CRON ? ['tag upkeep', runTagUpkeep] : ['ingest', runIngest];
+    const upkeep = controller.cron === TAG_UPKEEP_CRON;
+    const [name, key, run] = upkeep ? ['tag upkeep', 'tag-upkeep', runTagUpkeep] : ['ingest', 'ingest', runIngest];
     const { db, stats } = meter(env.DB);
     ctx.waitUntil(
-      job[1]({ ...env, DB: db }).then(
-        (summary) => console.log(job[0], JSON.stringify({ ...summary, d1: stats })),
-        (err) => console.error(`${job[0]} failed`, err?.message || err)
-      )
+      (async () => {
+        try {
+          const summary = await run({ ...env, DB: db });
+          console.log(name, JSON.stringify({ ...summary, d1: stats }));
+          await recordJobRun(env.DB, key, { ok: true, summary: counts(summary) });
+        } catch (err) {
+          console.error(`${name} failed`, err?.message || err);
+          await recordJobRun(env.DB, key, { ok: false, error: err?.message || String(err) });
+        }
+        // Look for problems and email a new one (at most every 30 minutes; always after the daily job).
+        await checkAndNotify(env, { force: upkeep });
+      })()
     );
   }
 };
+
+/** A job's result reduced to numbers: list lengths and counts, nothing else. */
+function counts(summary) {
+  if (!summary || typeof summary !== 'object') return undefined;
+  return Object.fromEntries(
+    Object.entries(summary)
+      .map(([k, v]) => [k, Array.isArray(v) ? v.length : v])
+      .filter(([, v]) => typeof v === 'number' || typeof v === 'boolean')
+  );
+}

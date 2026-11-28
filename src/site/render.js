@@ -74,7 +74,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
       <a href="/tags">Topics</a>
       <a href="/about">About</a>
       <a href="/favorites" class="nav-favs" hidden>Your favorites</a>
-      <a href="/admin/stats" class="admin-badge" data-admin-badge hidden title="Admin: stats and voice rewrites">Admin</a>
+      <a href="/admin/stats" class="admin-badge" data-admin-badge hidden title="Admin: stats, voice rewrites and alerts">Admin<span class="badge-count" data-alert-badge hidden></span></a>
       <span data-e9-login-widget></span>
     </nav>
   </div>
@@ -609,7 +609,7 @@ export function favoritesPage(env) {
 /** Links between the admin pages, shown at the top of each. */
 function adminTabs(current) {
   const item = (href, label, id) => `<a href="${href}"${current === id ? ' aria-current="page"' : ''}>${label}</a>`;
-  return `<nav class="admin-tabs" aria-label="Admin pages">${item('/admin/stats', 'Stats', 'stats')}${item('/admin/rewrites', 'Voice rewrites', 'rewrites')}</nav>`;
+  return `<nav class="admin-tabs" aria-label="Admin pages">${item('/admin/stats', 'Stats', 'stats')}${item('/admin/rewrites', 'Voice rewrites', 'rewrites')}${item('/admin/alerts', 'Alerts <span class="tab-count" data-alert-count hidden></span>', 'alerts')}</nav>`;
 }
 
 export function statsPage(env) {
@@ -642,6 +642,21 @@ export function statsPage(env) {
   </section>
 </div>`;
   return layout(env, { title: 'Site stats', path: '/admin/stats', noindex: true, page: 'stats', body });
+}
+
+export function alertsPage(env) {
+  const body = `${adminTabs('alerts')}
+<h1 class="page-title">Alerts</h1>
+<div class="alerts" data-alerts>
+  <p class="lede">Problems that would otherwise go unnoticed, each with what usually causes it and what to do. This list is worked out from the site's own records every time you open it. When something critical or new breaks, the site also emails the address set as <code>CONTACT_TO</code> (at most once a day per problem).</p>
+  <p class="empty" data-alerts-msg>Log in as an admin to see alerts.</p>
+  <div class="alerts-bar" data-alerts-bar hidden>
+    <span data-alerts-summary></span>
+    <button type="button" class="button-quiet" data-alerts-refresh>Check again</button>
+  </div>
+  <ol class="alert-list" data-alerts-list></ol>
+</div>`;
+  return layout(env, { title: 'Alerts', path: '/admin/alerts', noindex: true, page: 'alerts', body });
 }
 
 export function rewritesPage(env) {

@@ -17,6 +17,7 @@ import * as examples from '../ingest/examples.js';
 import * as analytics from '../lib/analytics.js';
 import { handleContact } from '../lib/contact.js';
 import { usageReport } from '../lib/usage.js';
+import { collectAlerts, recordJobRun, retryStuckFiles, summarize } from '../lib/alerts.js';
 import { MAX_CLEAN, MAX_RAW, sanitizeHtml, savePage } from '../lib/pages.js';
 import { json, safeEqual } from '../lib/util.js';
 import { postCard } from './render.js';
@@ -341,6 +342,19 @@ export async function handleSiteApi(request, env, deps) {
     return json(200, await usageReport(db, { days: Number(url.searchParams.get('days')) || 30 }), { 'cache-control': 'no-store' });
   }
 
+  // GET /api/site/admin/alerts — what needs attention, with troubleshooting steps.
+  if (method === 'GET' && path === '/admin/alerts') {
+    if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
+    const alerts = await collectAlerts(env);
+    return json(200, { alerts, counts: summarize(alerts), checkedAt: new Date().toISOString() }, { 'cache-control': 'no-store' });
+  }
+
+  // POST /api/site/admin/alerts/retry-stuck — put files the ingest gave up on back in the queue.
+  if (method === 'POST' && path === '/admin/alerts/retry-stuck') {
+    if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
+    return json(200, { requeued: await retryStuckFiles(db) });
+  }
+
   // GET /api/site/admin/stats?days=30 — numbers for /admin/stats.
   if (method === 'GET' && path === '/admin/stats') {
     if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
@@ -363,8 +377,11 @@ export async function handleSiteApi(request, env, deps) {
     if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
     const limit = url.searchParams.get('limit');
     try {
-      return json(200, await deps.runIngest(env, { limit: limit ? Number(limit) : undefined }));
+      const result = await deps.runIngest(env, { limit: limit ? Number(limit) : undefined });
+      await recordJobRun(db, 'ingest', { ok: true, summary: { listed: result.listed ?? 0, created: result.created?.length || 0, failed: result.failed?.length || 0, pending: result.pending || 0, removed: result.removed || 0 } });
+      return json(200, result);
     } catch (err) {
+      await recordJobRun(db, 'ingest', { ok: false, error: err?.message || String(err) });
       return json(500, { error: err?.message || String(err) });
     }
   }
@@ -378,8 +395,11 @@ export async function handleSiteApi(request, env, deps) {
   // POST /api/site/admin/tags/upkeep — run the daily merge/categorize/describe job now.
   if (method === 'POST' && path === '/admin/tags/upkeep') {
     try {
-      return json(200, await deps.runTagUpkeep(env));
+      const result = await deps.runTagUpkeep(env);
+      await recordJobRun(db, 'tag-upkeep', { ok: true });
+      return json(200, result);
     } catch (err) {
+      await recordJobRun(db, 'tag-upkeep', { ok: false, error: err?.message || String(err) });
       return json(500, { error: err?.message || String(err) });
     }
   }

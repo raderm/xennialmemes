@@ -218,6 +218,8 @@
     if (page === 'favorites') renderFavorites(me);
     if (page === 'rewrites') renderRewrites(me);
     if (page === 'stats') renderStats(me);
+    if (page === 'alerts') renderAlerts(me);
+    else if (me?.isAdmin) loadAlertCount();
     if (page === 'about') renderAbout(me);
   }
 
@@ -785,6 +787,98 @@
       decide('apply');
     });
     $('[data-rewrites-skip]').addEventListener('click', () => decide('skip'));
+  }
+
+  /* ---- Admin alerts ------------------------------------------------------- */
+
+  /** Shows how many critical and warning alerts there are, on the nav badge and the Alerts tab. */
+  function showAlertCount(counts) {
+    const n = counts ? counts.critical + counts.warning : 0;
+    $$('[data-alert-badge], [data-alert-count]').forEach((b) => {
+      b.textContent = n ? String(n) : '';
+      b.hidden = !n;
+      b.setAttribute('aria-label', `${n} alert${n === 1 ? '' : 's'} need attention`);
+    });
+  }
+
+  let alertCountLoaded = false;
+  async function loadAlertCount() {
+    if (alertCountLoaded) return;
+    alertCountLoaded = true;
+    try {
+      const res = await siteFetch('/admin/alerts');
+      if (res.ok) showAlertCount((await res.json()).counts);
+    } catch {
+      // The badge is a convenience.
+    }
+  }
+
+  /** Text with `code` spans from plain strings, without ever treating the text as HTML. */
+  function withCode(text) {
+    return String(text)
+      .split('`')
+      .map((part, i) => (i % 2 ? el('code', { text: part }) : part));
+  }
+
+  let alertsWired = false;
+  async function renderAlerts(me) {
+    const msg = $('[data-alerts-msg]');
+    if (!me?.isAdmin) {
+      msg.textContent = me ? 'This page is for admins.' : 'Log in as an admin to see alerts.';
+      return;
+    }
+    if (!alertsWired) {
+      alertsWired = true;
+      $('[data-alerts-refresh]').addEventListener('click', () => renderAlerts(state.me));
+    }
+    msg.textContent = 'Checking…';
+    const res = await siteFetch('/admin/alerts');
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      msg.textContent = data.error || `Couldn't load alerts (error ${res.status}).`;
+      return;
+    }
+    showAlertCount(data.counts);
+    const c = data.counts;
+    msg.hidden = true;
+    $('[data-alerts-bar]').hidden = false;
+    $('[data-alerts-summary]').textContent = data.alerts.length
+      ? `${c.critical} critical, ${c.warning} warning, ${c.info} for information. Checked ${new Date(data.checkedAt).toLocaleTimeString()}.`
+      : `All clear. Checked ${new Date(data.checkedAt).toLocaleTimeString()}.`;
+    const labels = { critical: 'Critical', warning: 'Warning', info: 'For information' };
+    $('[data-alerts-list]').replaceChildren(
+      ...data.alerts.map((a) => {
+        const status = el('p', { class: 'alert-status' });
+        const act = a.action
+          ? el('button', { type: 'button', class: 'button' }, a.action.label)
+          : null;
+        act?.addEventListener('click', async () => {
+          act.disabled = true;
+          status.textContent = 'Working…';
+          const r = await siteFetch(a.action.type === 'retry-stuck' ? '/admin/alerts/retry-stuck' : '/admin/ingest', { method: 'POST' });
+          const body = await r.json().catch(() => ({}));
+          status.textContent = r.ok
+            ? a.action.type === 'retry-stuck'
+              ? `${body.requeued} file${body.requeued === 1 ? '' : 's'} put back in the queue. They are tried on the next run, within 10 minutes.`
+              : `Done: ${body.created?.length || 0} added, ${body.failed?.length || 0} failed, ${body.pending || 0} waiting.`
+            : body.error || `That didn't work (error ${r.status}).`;
+          act.disabled = false;
+          if (r.ok) setTimeout(() => renderAlerts(state.me), 1200);
+        });
+        return el(
+          'li',
+          { class: `alert alert-${a.severity}` },
+          el('h2', {}, el('span', { class: 'alert-level', text: labels[a.severity] }), ` ${a.title}`),
+          el('p', {}, ...withCode(a.detail)),
+          a.items?.length ? el('ul', { class: 'alert-items' }, ...a.items.map((t) => el('li', { text: t }))) : '',
+          a.error ? el('pre', { class: 'alert-error', text: a.error }) : '',
+          a.steps.length
+            ? el('div', { class: 'alert-steps' }, el('h3', { text: 'What to do' }), el('ol', {}, ...a.steps.map((t) => el('li', {}, ...withCode(t)))))
+            : '',
+          el('div', { class: 'form-row' }, act || '', a.link ? el('a', { class: 'button-quiet', href: a.link.href }, a.link.label) : '', status)
+        );
+      })
+    );
   }
 
   /* ---- Admin stats -------------------------------------------------------- */
