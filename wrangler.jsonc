@@ -66,7 +66,8 @@
     "DELEGATE_URL": "https://delegate.engine9.ai",
     "DRIVE_FOLDER_ID": "1I4fxWJ9zSvoX4I7EOIs_YEbCFXJVG3NT",
     "E9_ACCOUNT_ID": "my-site",
-    "E9_PLUGIN_ID": "6e1f8877-5327-5003-b805-c4b5265cedac"
+    "E9_PLUGIN_ID": "6e1f8877-5327-5003-b805-c4b5265cedac",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGWXPZpiYozl55WF"
   },
   "routes": [
     {
