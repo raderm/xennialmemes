@@ -1,0 +1,51 @@
+{
+  "slug": "2026-11-13",
+  "title": "The week in saved tabs: Nov 6–13, 2026",
+  "description": "Five saves from Nov 6–13: Turning Point's midterm losses, Pentagon promotions, compromised federal networks, and the Smashing Pumpkins.",
+  "week_start": "2026-11-06T11:00:00Z",
+  "week_end": "2026-11-13T11:00:00Z",
+  "summary": [
+    "A quieter week, if you squint. The midterm post-mortems began: The New York Times reported that Turning Point USA bet heavily on hard-right candidates and lost most of those races, and some Republicans would like a word. At the Pentagon, MS NOW reported that Pete Hegseth's office blocked promotions for many women and officers of color using new criteria that critics say bypassed merit reviews. And Karl Bode argued that federal computer networks are so compromised they will need to be torn down and rebuilt, a project that will surely come in on time and under budget.",
+    "For anyone needing an escape, it came in a 1990s box. EA restored seven classic games from its vault, Wing Commander and Road Rash among them, and an essay argued that the Smashing Pumpkins still sell out arenas because the culture has gotten stuck. Xennials could have told them that."
+  ],
+  "items": [
+    {
+      "title": "From the Vault to Your Library—How Seven of EA's Classic Games were Restored",
+      "url": "https://www.ea.com/news/from-the-vault-to-your-library",
+      "source": "Electronic Arts Inc.",
+      "author": "Electronic Arts",
+      "published": "2026-11-05",
+      "summary": "EA recovered original master tapes and source code to restore seven classic games, including Wing Commander and Road Rash titles, with help from fans and modders. People who already own the Wing Commander games on GOG or the EA App get the upgrades free."
+    },
+    {
+      "title": "Turning Point Bet on the Midterms and Lost. Some Republicans Are Furious.",
+      "url": "https://www.nytimes.com/2026/11/07/us/turning-point-arizona-midterms.html?smid=nytcore-ios-share",
+      "source": "New York Times",
+      "author": "Reis Thebault, Sejal Govindarao",
+      "published": "2026-11-07",
+      "summary": "Turning Point USA spent heavily on hard-right midterm candidates, and most of them lost. Some Republicans blame the group's combative choices, while its leaders blame a national wave and promise a strategy review before 2028."
+    },
+    {
+      "title": "Our Stuck Culture and the Smashing Pumpkins",
+      "url": "https://cckilp.substack.com/p/our-stuck-culture-and-the-smashing?r=wq75&utm_medium=ios",
+      "source": "C.C. Kilpatrick",
+      "published": "2026-10-19",
+      "summary": "Kilpatrick argues that the Smashing Pumpkins filling arenas decades later reflects a shortage of new shared culture, not just nostalgia. Their songs about alienation, the essay says, still land with young fans."
+    },
+    {
+      "title": "Total System Failure: U.S. Government Networks Will Need To Be Torched And Rebuilt",
+      "url": "https://karlbode.com/u-s-government-it-systems-are-completely-compromised-and-will-require-a-total-rebuild/",
+      "source": "The Fine Print*",
+      "published": "2026-11-09",
+      "summary": "Bode argues that unsafe software, weakened security protections and poor oversight have left federal networks open to foreign spying. He expects the rebuild to take years and cost taxpayers dearly."
+    },
+    {
+      "title": "‘Gotta be kidding me’: Pentagon official reveals Hegseth’s criteria for senior promotions",
+      "url": "https://www.ms.now/news/pete-hegseth-pentagon-purge-officers-promotions",
+      "source": "MS NOW",
+      "author": "Priya Sridhar",
+      "published": "2026-11-09",
+      "summary": "According to a Pentagon official, Hegseth's office used new criteria, including past diversity or vaccine-related work, to block promotions for many women and officers of color. Critics say the process bypassed merit reviews and may have broken the law."
+    }
+  ]
+}

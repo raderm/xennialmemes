@@ -1,0 +1,70 @@
+{
+  "slug": "2026-11-20",
+  "title": "The week in saved tabs: Nov 13–20, 2026",
+  "description": "Seven saves from Nov 13–20: calls for Democrats to investigate, rookie prosecutors at DOJ, AI accusations in court, and GTA VI's chores.",
+  "week_start": "2026-11-13T11:00:00Z",
+  "week_end": "2026-11-20T11:00:00Z",
+  "summary": [
+    "With the midterms settled, the saves turned to what Democrats should do next, and the answer was: investigate. Brian Beutler argued in The New Republic for using every tool Congress has, and The Atlantic's Randall Eliason suggested treating the administration like an organized-crime case, starting with the people around the boss. New York magazine, meanwhile, examined the party's other enduring institution, the panicked fundraising email.",
+    "The Justice Department had a week. ProPublica reported that it is replacing departing veterans with lawyers just admitted to the bar, and 404 Media found it using an AI detector to accuse defense lawyers of letting ChatGPT write their filings. Nothing says confidence in your own bench like an algorithm checking the other side's homework.",
+    "In culture, WIRED reported that some gamers are upset that GTA VI expects them to do chores and be nice to their partner, and a 2014 piece recalled the White House website that made climate science easy to explore."
+  ],
+  "items": [
+    {
+      "title": "The Democratic Spam Trap",
+      "url": "https://nymag.com/intelligencer/article/democratic-party-spam-text-emails-mothership-dnc-midterms.html",
+      "source": "Intelligencer",
+      "author": "Alex Bronzini-Vender",
+      "published": "2026-11-03",
+      "summary": "Bronzini-Vender examines the flood of breathless Democratic fundraising emails that repeat the same urgent pleas until they're easy to ignore. The piece suggests the messages aren't really written for the people tuning them out."
+    },
+    {
+      "title": "Trump Has a Secret Plan to Evade Accountability. Will Dems Defeat It?",
+      "url": "https://newrepublic.com/article/217755/trump-plan-evade-accountability-democrats-oversight",
+      "source": "The New Republic",
+      "author": "Brian Beutler",
+      "published": "2026-11-10",
+      "summary": "Beutler argues that Democrats must use the full power of Congress, from subpoenas to impeachment to budget cuts, to check Trump. Making corruption the focus, he says, could unite the party."
+    },
+    {
+      "title": "How the White House Built the Best Climate Change Website Yet",
+      "url": "https://www.vice.com/en/article/how-the-white-house-built-the-best-climate-change-website-yet/",
+      "source": "Vice",
+      "author": "Brian Merchant",
+      "published": "2014-05-09",
+      "summary": "A 2014 look at the interactive White House website that made climate science easy to explore for the public, scientists and policymakers. It drew strong interest, though it couldn't win over people who reject the science."
+    },
+    {
+      "title": "Investigate Trump Like a Mob Boss",
+      "url": "https://www.theatlantic.com/ideas/2026/11/trump-investigation-strategy/689427/?link_source=ta_bluesky_link&taid=6afaf3c7abc0340001e3d40f&utm_campaign=the-atlantic&utm_content=edit-promo&utm_medium=social&utm_source=bluesky",
+      "source": "The Atlantic",
+      "author": "Randall D. Eliason",
+      "published": "2026-11-15",
+      "summary": "Eliason argues that Democrats should investigate the administration the way prosecutors take on organized crime, starting with the people around Trump rather than Trump himself."
+    },
+    {
+      "title": "They Were Just Admitted to the Bar. Now They’re Federal Prosecutors. Meet Trump’s New DOJ.",
+      "url": "https://www.propublica.org/article/federal-prosecutors-hiring-trump-doj",
+      "source": "ProPublica",
+      "author": "J. David McSwane",
+      "published": "2026-11-18",
+      "summary": "With experienced prosecutors leaving, the Justice Department is hiring lawyers fresh out of law school, and experts doubt they're ready for complex cases. Meanwhile the department is shifting toward immigration cases as some fraud and drug prosecutions decline."
+    },
+    {
+      "title": "'Defense by ChatGPT'",
+      "url": "https://www.404media.co/defense-by-chatgpt/",
+      "source": "404 Media",
+      "author": "Samantha Cole",
+      "published": "2026-11-17",
+      "summary": "The Justice Department is using an AI detector to accuse defense lawyers in a voter fraud case of writing filings with ChatGPT. It's the latest round in a growing fight over AI in court, where judges have already sanctioned lawyers for fake citations."
+    },
+    {
+      "title": "Dudes Online Are So Mad That  ‘GTA VI’ Makes Them Respect Women",
+      "url": "https://www.wired.com/story/dudes-online-are-so-mad-that-gta-vi-makes-them-respect-women/",
+      "source": "WIRED",
+      "author": "Miles Klee",
+      "published": "2026-11-19",
+      "summary": "GTA VI asks players to keep up a caring relationship through chores and affection, and some right-wing gamers are furious about it. Klee reads the feature as the game poking fun at toxic masculinity."
+    }
+  ]
+}
