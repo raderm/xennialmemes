@@ -1681,3 +1681,25 @@ body[data-page='search'] .page-title {
   text-align: right;
   margin-left: auto;
 }
+
+/* News on the stats page */
+.news-stats .kpis {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.news-stats h3 {
+  font: 700 1rem/1.2 var(--display);
+  margin: 0 0 10px;
+}
+.news-stats h3:not(:first-child) {
+  margin-top: 22px;
+}
+@media (max-width: 900px) {
+  .news-stats .kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .news-stats .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

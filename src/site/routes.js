@@ -223,7 +223,7 @@ async function routeSite(request, env, deps) {
     return html(aboutPage(env, { page }), 200, 'no-store');
   }
   if (path === '/news' || path === '/news/') {
-    if (method === 'GET') await recordView(env, request, 'page', '/news');
+    if (method === 'GET') await recordView(env, request, 'news', '/news');
     return html(newsIndexPage(env, { posts: await listNews(db) }));
   }
   if (path === '/news/feed.xml') {
@@ -235,7 +235,7 @@ async function routeSite(request, env, deps) {
   if (newsMatch) {
     const found = isNewsSlug(newsMatch[1]) ? await getNews(db, newsMatch[1]) : null;
     if (!found) return html(notFoundPage(env), 404);
-    if (method === 'GET') await recordView(env, request, 'page', `/news/${newsMatch[1]}`);
+    if (method === 'GET') await recordView(env, request, 'news', `/news/${newsMatch[1]}`);
     return html(newsPostPage(env, found));
   }
 

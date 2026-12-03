@@ -364,6 +364,15 @@ export async function handleSiteApi(request, env, deps) {
     return json(result.status, result.body, { 'cache-control': 'no-store' });
   }
 
+  // POST /api/site/track/news { path, link } — a press on an article link in a News post. No cookie, no login.
+  if (method === 'POST' && path === '/track/news') {
+    const input = await readJson(request);
+    const target = String(input.path || '');
+    const link = analytics.cleanLink(input.link);
+    if (/^\/news\/\d{4}-\d{2}-\d{2}$/.test(target) && link) await analytics.recordNewsClick(env, request, target, link);
+    return new Response(null, { status: 204 });
+  }
+
   // POST /api/site/track/share { channel, path } — the share buttons ping this when pressed. No cookie, no login.
   if (method === 'POST' && path === '/track/share') {
     const input = await readJson(request);

@@ -14,10 +14,14 @@
  * and comments. Analytics Engine keeps 90 days.
  *
  * Data point layout (blobs are text):
- *   index1 visitor hash   blob1 'view' | 'share'   blob2 kind (home|post|tag|topics)
+ *   index1 visitor hash   blob1 'view' | 'share' | 'click'
+ *   blob2 kind (home|post|tag|topics|news|page)
  *   blob3 path            blob4 referrer host ('' direct, 'internal')
  *   blob5 country         blob6 device            blob7 visitor hash
- *   blob8 share channel
+ *   blob8 share channel, or for a 'click' the article link (no query string)
+ *
+ * 'click' is a press on an article link in a News post (/news/<date>): the
+ * page sends a one-line ping, like the share buttons do.
  */
 export const DATASET = 'xennialmemes_views';
 export const SHARE_CHANNELS = ['bluesky', 'reddit', 'native', 'copy', 'download'];
@@ -80,6 +84,22 @@ async function write(env, request, event, kind, path, channel = '') {
 
 export const recordView = (env, request, kind, path) => write(env, request, 'view', kind, path);
 export const recordShare = (env, request, channel, path) => write(env, request, 'share', 'post', path, channel);
+export const recordNewsClick = (env, request, path, link) => write(env, request, 'click', 'news', path, link);
+
+/**
+ * An article link as the stats keep it: scheme, host and path only. The query
+ * string and fragment are dropped, so gift-link codes and tracking tags are
+ * never stored. '' for anything that isn't an http(s) link.
+ */
+export function cleanLink(href) {
+  try {
+    const u = new URL(String(href));
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return '';
+    return `${u.protocol}//${u.hostname.replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '')}`.slice(0, 200);
+  } catch {
+    return '';
+  }
+}
 
 /* ---- leaving out the admin's own visits ---------------------------------- */
 
@@ -184,7 +204,9 @@ export async function buildStats(env, { days = 30, run = (sql) => queryAnalytics
   const views = `blob1 = 'view' AND ${since(N)}${notMine}`;
   const shareRows = `blob1 = 'share' AND ${since(N)}${notMine}`;
 
-  const [daily, totals, pages, topics, referrers, countries, devices, shares, sharesByPost] = await Promise.all([
+  const news = `blob2 = 'news' AND ${since(N)}${notMine}`;
+  const newsPrev = `blob2 = 'news' AND ${since(N * 2)} AND timestamp <= NOW() - INTERVAL '${N}' DAY${notMine}`;
+  const [daily, totals, pages, topics, referrers, countries, devices, shares, sharesByPost, newsCur, newsPrior, newsPages, newsClicks, newsRefs] = await Promise.all([
     run(`SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, SUM(_sample_interval) AS views, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE ${views} GROUP BY day ORDER BY day`),
     run(`SELECT IF(${since(N)}, 'cur', 'prev') AS period, blob1 AS event, SUM(_sample_interval) AS n, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE ${since(N * 2)}${notMine} GROUP BY period, event`),
     run(`SELECT blob3 AS path, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} AND blob2 = 'post' GROUP BY path ORDER BY n DESC LIMIT 10`),
@@ -193,7 +215,12 @@ export async function buildStats(env, { days = 30, run = (sql) => queryAnalytics
     run(`SELECT blob5 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} GROUP BY name ORDER BY n DESC LIMIT 12`),
     run(`SELECT blob6 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} GROUP BY name ORDER BY n DESC`),
     run(`SELECT blob8 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE ${shareRows} GROUP BY name ORDER BY n DESC`),
-    run(`SELECT blob3 AS path, SUM(_sample_interval) AS n FROM ${T} WHERE ${shareRows} GROUP BY path ORDER BY n DESC LIMIT 200`)
+    run(`SELECT blob3 AS path, SUM(_sample_interval) AS n FROM ${T} WHERE ${shareRows} GROUP BY path ORDER BY n DESC LIMIT 200`),
+    run(`SELECT blob1 AS event, SUM(_sample_interval) AS n, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE ${news} GROUP BY event`),
+    run(`SELECT blob1 AS event, SUM(_sample_interval) AS n, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE ${newsPrev} GROUP BY event`),
+    run(`SELECT blob3 AS path, SUM(_sample_interval) AS n, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE blob1 = 'view' AND ${news} GROUP BY path ORDER BY n DESC LIMIT 60`),
+    run(`SELECT blob3 AS path, blob8 AS link, SUM(_sample_interval) AS n FROM ${T} WHERE blob1 = 'click' AND ${news} GROUP BY path, link ORDER BY n DESC LIMIT 300`),
+    run(`SELECT blob4 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE blob1 = 'view' AND ${news} AND blob4 != 'internal' GROUP BY name ORDER BY n DESC LIMIT 40`)
   ]);
 
   const pick = (period, event, field = 'n') => num(totals.find((r) => r.period === period && r.event === event)?.[field]);
@@ -242,6 +269,8 @@ export async function buildStats(env, { days = 30, run = (sql) => queryAnalytics
     : [];
   const topicList = topics.map((r) => ({ slug: slugOf(r.path), label: tagRows.find((t) => t.tag === slugOf(r.path))?.label || slugOf(r.path).replace(/-/g, ' '), views: num(r.n) }));
 
+  const newsSection = await buildNewsStats(db, { cur: newsCur, prev: newsPrior, pages: newsPages, clicks: newsClicks, refs: newsRefs });
+
   const cur = { ...period('cur'), favorites: favCur, comments: comCur };
   const prev = { ...period('prev'), favorites: favPrev, comments: comPrev };
   return {
@@ -255,6 +284,65 @@ export async function buildStats(env, { days = 30, run = (sql) => queryAnalytics
     sources: group(referrers, (r) => sourceName(r.name)).slice(0, 6),
     shares: group(shares, (r) => CHANNEL_NAMES[r.name] || r.name).filter((r) => r.name),
     devices: percentages(group(devices, (r) => (r.name || 'desktop')[0].toUpperCase() + (r.name || 'desktop').slice(1)), 3),
-    countries: percentages(group(countries, (r) => (r.name ? regionName(r.name) : 'Unknown')), 4)
+    countries: percentages(group(countries, (r) => (r.name ? regionName(r.name) : 'Unknown')), 4),
+    news: newsSection
+  };
+}
+
+/**
+ * The News part of the stats: views of /news and the weekly posts, clicks
+ * through to the articles, and where News readers came from. Week titles and
+ * article titles come from xm_news; a click whose link no longer matches an
+ * article in its week is left out of the article list.
+ */
+async function buildNewsStats(db, { cur, prev, pages, clicks, refs }) {
+  const sum = (rows, event, field = 'n') => num(rows.find((r) => r.event === event)?.[field]);
+  const summary = (rows) => {
+    const views = sum(rows, 'view');
+    const clicked = sum(rows, 'click');
+    return { views, visitors: sum(rows, 'view', 'visitors'), clicks: clicked, clicksPerView: views ? Math.round((clicked / views) * 100) / 100 : 0 };
+  };
+  const slugOf = (path) => (String(path).match(/^\/news\/(\d{4}-\d{2}-\d{2})$/) || [])[1];
+  const slugs = [...new Set([...pages.map((r) => slugOf(r.path)), ...clicks.map((r) => slugOf(r.path))].filter(Boolean))];
+  let posts = [];
+  if (slugs.length) {
+    try {
+      posts = (await db.prepare(`SELECT slug, title, items FROM xm_news WHERE slug IN (${slugs.map(() => '?').join(',')})`).bind(...slugs).all()).results;
+    } catch {
+      posts = []; // News table not migrated yet.
+    }
+  }
+  const bySlug = new Map(posts.map((p) => [p.slug, { title: p.title, items: JSON.parse(p.items || '[]') }]));
+
+  const clicksBySlug = new Map();
+  const articles = [];
+  for (const r of clicks) {
+    const slug = slugOf(r.path);
+    if (!slug) continue;
+    clicksBySlug.set(slug, (clicksBySlug.get(slug) || 0) + num(r.n));
+    const item = bySlug.get(slug)?.items.find((i) => cleanLink(i.url) === r.link);
+    if (!item) continue;
+    const found = articles.find((a) => a.week === slug && a.title === item.title);
+    if (found) found.clicks += num(r.n);
+    else articles.push({ title: item.title, source: item.source || '', week: slug, clicks: num(r.n) });
+  }
+  articles.sort((a, b) => b.clicks - a.clicks);
+
+  const weeks = slugs
+    .filter((slug) => bySlug.has(slug))
+    .map((slug) => {
+      const row = pages.find((r) => slugOf(r.path) === slug);
+      return { slug, title: bySlug.get(slug).title, views: num(row?.n), visitors: num(row?.visitors), clicks: clicksBySlug.get(slug) || 0 };
+    })
+    .sort((a, b) => b.views - a.views || b.clicks - a.clicks || (a.slug < b.slug ? 1 : -1));
+
+  const listing = pages.find((r) => r.path === '/news');
+  return {
+    totals: summary(cur),
+    prior: summary(prev),
+    listing: { views: num(listing?.n), visitors: num(listing?.visitors) },
+    weeks: weeks.slice(0, 12),
+    articles: articles.slice(0, 10),
+    sources: group(refs, (r) => sourceName(r.name)).slice(0, 6)
   };
 }

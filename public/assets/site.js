@@ -1084,6 +1084,72 @@
     return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily page views and visitors">${grid}${bars}${line}${labels}</svg>`;
   }
 
+  /** The News section: weekly posts' views, clicks through to articles, and where readers came from. */
+  function newsStats(news, empty) {
+    if (!news) return '';
+    const t = news.totals;
+    const p = news.prior;
+    const small = (value, label, change) => el('div', { class: 'kpi' }, el('b', { text: value }), el('span', { text: label }), el('em', { text: change }));
+    const weekDate = (slug) => new Date(`${slug}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    return el(
+      'section',
+      { class: 'news-stats' },
+      el('h2', {}, 'News ', el('small', { text: 'the weekly roundups' })),
+      el(
+        'div',
+        { class: 'kpis' },
+        small(nf.format(t.views), 'News page views', delta(t.views, p.views)),
+        small(nf.format(t.visitors), 'News visitors', delta(t.visitors, p.visitors)),
+        small(nf.format(news.listing.views), 'Views of /news', ''),
+        small(nf.format(t.clicks), 'Article clicks', delta(t.clicks, p.clicks)),
+        small(String(t.clicksPerView), 'Clicks per view', delta(t.clicksPerView, p.clicksPerView, { points: true }))
+      ),
+      el(
+        'div',
+        { class: 'stat-cols two' },
+        el(
+          'div',
+          {},
+          el('h3', { text: 'Weeks' }),
+          news.weeks.length
+            ? el(
+                'div',
+                { class: 'scroll' },
+                el(
+                  'table',
+                  {},
+                  el('thead', {}, el('tr', {}, ...['Week ending', 'Post', 'Views', 'Visitors', 'Clicks'].map((h) => el('th', { text: h })))),
+                  el(
+                    'tbody',
+                    {},
+                    ...news.weeks.map((w) =>
+                      el(
+                        'tr',
+                        {},
+                        el('td', { text: weekDate(w.slug) }),
+                        el('td', {}, el('a', { href: `/news/${w.slug}`, text: w.title })),
+                        el('td', { text: nf.format(w.views) }),
+                        el('td', { text: nf.format(w.visitors) }),
+                        el('td', { text: nf.format(w.clicks) })
+                      )
+                    )
+                  )
+                )
+              )
+            : empty('No News views yet.')
+        ),
+        el(
+          'div',
+          {},
+          el('h3', {}, 'Most-clicked articles'),
+          news.articles.length ? barList(news.articles.map((a) => ({ name: a.source ? `${a.title} (${a.source})` : a.title, n: a.clicks }))) : empty('No article clicks yet.'),
+          el('h3', { text: 'Where News readers come from' }),
+          news.sources.length ? barList(news.sources) : empty('Nothing yet.')
+        )
+      )
+    );
+  }
+
   async function loadStats() {
     const note = $('[data-stats-note]');
     const body = $('[data-stats-body]');
@@ -1156,6 +1222,7 @@
         ),
         el('div', {}, el('h2', {}, 'Top topics ', el('small', { text: 'tag page views' })), data.topics.length ? barList(data.topics.map((r) => ({ name: r.label, n: r.views }))) : empty('No topic views yet.'))
       ),
+      newsStats(data.news, empty),
       el(
         'section',
         { class: 'stat-cols' },
@@ -1171,6 +1238,26 @@
       )
     );
     body.hidden = false;
+  }
+
+  /* ---- News: count presses on article links (see /admin/stats) ------------ */
+
+  if (page === 'news-post') {
+    const ping = (ev) => {
+      if (ev.type === 'auxclick' && ev.button !== 1) return; // middle-click opens a tab too
+      const a = ev.target.closest?.('.news-item h3 a');
+      if (!a) return;
+      try {
+        // Address only: the query string (gift-link codes) never leaves the page.
+        const u = new URL(a.href);
+        const body = JSON.stringify({ path: location.pathname.replace(/\/$/, ''), link: `${u.origin}${u.pathname}` });
+        navigator.sendBeacon('/api/site/track/news', new Blob([body], { type: 'application/json' }));
+      } catch {
+        // Stats are optional.
+      }
+    };
+    document.addEventListener('click', ping);
+    document.addEventListener('auxclick', ping);
   }
 
   /* ---- Start login ------------------------------------------------------- */

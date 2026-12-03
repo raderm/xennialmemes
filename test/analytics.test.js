@@ -165,3 +165,61 @@ test('stale admin codes are cleaned up and junk codes never reach the SQL', asyn
   assert.equal(hashes.length, 1, 'the old code is deleted and the malformed one is ignored');
   assert.match(hashes[0], /^[0-9a-f]{16}$/);
 });
+
+/* ---- News ------------------------------------------------------------- */
+
+import { readFileSync } from 'node:fs';
+import { cleanLink } from '../src/lib/analytics.js';
+
+const newsWeek = () => JSON.parse(readFileSync(new URL('../content/news/2026-11-27.json', import.meta.url), 'utf8'));
+async function newsSite() {
+  const s = await site();
+  s.env.NEWS_PUBLISH_KEY = 'nk';
+  await handleSite(request('/api/site/admin/news', { method: 'POST', body: newsWeek(), headers: { authorization: 'Bearer nk' } }), s.env, deps);
+  return s;
+}
+
+test('News pages count as their own kind; the News feed is not counted', async () => {
+  const { env, points } = await newsSite();
+  await get(env, '/news');
+  await get(env, '/news/2026-11-27');
+  await get(env, '/news/feed.xml');
+  assert.deepEqual(points.map((p) => [p.blobs[0], p.blobs[1], p.blobs[2]]), [['view', 'news', '/news'], ['view', 'news', '/news/2026-11-27']]);
+});
+
+test('article clicks keep the address but never the gift-link code', async () => {
+  const { env, points } = await newsSite();
+  const ping = (body) => handleSite(request('/api/site/track/news', { method: 'POST', body, headers: { 'user-agent': CHROME } }), env, deps);
+  const gift = newsWeek().items[2].url;
+  assert.equal((await ping({ path: '/news/2026-11-27', link: gift })).status, 204);
+  assert.deepEqual(points[0].blobs.slice(0, 3), ['click', 'news', '/news/2026-11-27']);
+  assert.equal(points[0].blobs[7], 'https://foreignpolicy.com/2026/11/23/jensen-huang-nvidia-return-ceo-national-security-scandal');
+  assert.ok(!JSON.stringify(points).includes('gifting'));
+  await ping({ path: '/p/dysentery', link: gift });
+  await ping({ path: '/news/2026-11-27', link: 'javascript:alert(1)' });
+  assert.equal(points.length, 1);
+  assert.equal(cleanLink('https://www.Example.com/a/?x=1#y'), 'https://example.com/a');
+});
+
+test('the stats include News: weeks, article clicks and where readers came from', async () => {
+  const { env } = await newsSite();
+  const fp = cleanLink(newsWeek().items[2].url);
+  const runAnalytics = async (sql) => {
+    if (!sql.includes("blob2 = 'news'")) return [];
+    if (sql.includes('blob4')) return [{ name: 'bsky.app', n: '30' }, { name: '', n: '10' }];
+    if (sql.includes('blob8')) return [{ path: '/news/2026-11-27', link: fp, n: '6' }, { path: '/news/2026-11-27', link: 'https://gone.example/x', n: '2' }];
+    if (sql.includes('blob3 AS path')) return [{ path: '/news/2026-11-27', n: '40', visitors: '25' }, { path: '/news', n: '12', visitors: '9' }];
+    if (sql.includes('<= NOW()')) return [{ event: 'view', n: '20', visitors: '15' }];
+    return [{ event: 'view', n: '52', visitors: '30' }, { event: 'click', n: '8', visitors: '5' }];
+  };
+  env.CF_ACCOUNT_ID = 'a';
+  env.CF_ANALYTICS_TOKEN = 't';
+  const stats = await (await handleSite(request('/api/site/admin/stats?days=30', { session: 'admin' }), env, { ...deps, runAnalytics })).json();
+  const { news } = stats;
+  assert.deepEqual(news.totals, { views: 52, visitors: 30, clicks: 8, clicksPerView: 0.15 });
+  assert.equal(news.prior.views, 20);
+  assert.deepEqual(news.listing, { views: 12, visitors: 9 });
+  assert.deepEqual(news.weeks, [{ slug: '2026-11-27', title: newsWeek().title, views: 40, visitors: 25, clicks: 8 }]);
+  assert.deepEqual(news.articles, [{ title: newsWeek().items[2].title, source: 'Foreign Policy', week: '2026-11-27', clicks: 6 }]);
+  assert.deepEqual(news.sources, [{ name: 'Bluesky', n: 30 }, { name: 'Direct', n: 10 }]);
+});

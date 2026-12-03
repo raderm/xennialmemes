@@ -674,6 +674,7 @@ export function statsPage(env) {
       <li>Not kept: IP addresses, full browser details, or anything that follows a person across days or other sites.</li>
       <li>Visitors are estimated from a fingerprint that changes every day and is never stored, so the same person counts once per day at most.</li>
       <li>Share counts come from a one-line ping the share buttons send to this site when pressed; favorites and comments come from the site's own records.</li>
+      <li>News article clicks come from the same kind of ping when a link in a weekly News post is pressed. Only the article's address is kept, without its query string, so gift-link codes are never stored.</li>
       <li>Your own visits are left out while you are logged in as an admin: the site remembers your anonymous daily code, nothing more, and drops matching visits from these numbers (including ones counted before you logged in that day).</li>
       <li>The Claude usage table counts tokens only (how much work Claude did for captions, rewrites and tags), never the memes' text or anything about visitors.</li>
       <li>Memes and pages seen from a cached copy in the visitor's browser are not counted again, and known bots are skipped.</li>

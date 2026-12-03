@@ -277,7 +277,7 @@ npm run tags:examples:apply
 
 `/admin/stats` (the Stats link shows when you're logged in as an admin) shows page views, estimated visitors, top memes and topics, referrers, shares, devices and countries for the last 7, 30 or 90 days. It uses no cookies and no tracking script; see "How this is counted" on the page. Your own visits are left out: when you are logged in as an admin, the page's script asks `/api/site/me`, which saves that day's anonymous visitor code, and the stats queries drop every data point with a saved code (even ones counted before you logged in that day). Visits while logged out, or from a device you haven't logged in on, still count.
 
-How it works: the Worker writes one Analytics Engine data point per page it serves (page, referring domain, country, phone/tablet/desktop, and a hash that changes daily and can't be reversed to an IP). The share buttons send one tiny ping when pressed. Favorites and comments are counted from D1 when you open the page. Analytics Engine keeps 90 days.
+How it works: the Worker writes one Analytics Engine data point per page it serves (page, referring domain, country, phone/tablet/desktop, and a hash that changes daily and can't be reversed to an IP). The share buttons send one tiny ping when pressed, and so does a press on an article link in a News post (the stats keep the article's address without its query string, so gift-link codes are never stored). The News section shows views of `/news` and each week, article clicks, clicks per view, the most-clicked articles and where News readers came from. Favorites and comments are counted from D1 when you open the page. Analytics Engine keeps 90 days.
 
 One-time setup, so the stats page can read the data back:
 
