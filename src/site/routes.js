@@ -11,6 +11,7 @@ import { handleSiteApi } from './api.js';
 import { recordView } from '../lib/analytics.js';
 import { isSlug } from '../lib/contact.js';
 import { getPage } from '../lib/pages.js';
+import { getNews, isNewsSlug, listNews, recentNews } from '../lib/news.js';
 import {
   favoritesPage,
   rewritesPage,
@@ -23,6 +24,9 @@ import {
   privacyPage,
   contactPage,
   aboutPage,
+  newsIndexPage,
+  newsPostPage,
+  newsRssXml,
   postPage,
   robotsTxt,
   rssXml,
@@ -218,6 +222,23 @@ async function routeSite(request, env, deps) {
     // Admins edit and save this page, so it must never be served from a stale cache.
     return html(aboutPage(env, { page }), 200, 'no-store');
   }
+  if (path === '/news' || path === '/news/') {
+    if (method === 'GET') await recordView(env, request, 'page', '/news');
+    return html(newsIndexPage(env, { posts: await listNews(db) }));
+  }
+  if (path === '/news/feed.xml') {
+    return new Response(newsRssXml(env, await recentNews(db)), {
+      headers: { 'content-type': 'application/rss+xml; charset=utf-8', 'cache-control': 'public, max-age=300' }
+    });
+  }
+  const newsMatch = path.match(/^\/news\/(\d{4}-\d{2}-\d{2})\/?$/);
+  if (newsMatch) {
+    const found = isNewsSlug(newsMatch[1]) ? await getNews(db, newsMatch[1]) : null;
+    if (!found) return html(notFoundPage(env), 404);
+    if (method === 'GET') await recordView(env, request, 'page', `/news/${newsMatch[1]}`);
+    return html(newsPostPage(env, found));
+  }
+
   if (path === '/contact' || path === '/contact/') {
     const about = url.searchParams.get('post') || '';
     const page = html(contactPage(env, { about: isSlug(about) ? about : '' }), 200, 'no-store');
@@ -231,8 +252,8 @@ async function routeSite(request, env, deps) {
   if (path === '/admin/duplicates') return html(duplicatesPage(env), 200, 'no-store');
 
   if (path === '/sitemap.xml') {
-    const [rows, tags, about] = await Promise.all([data.allSlugs(db), tagsDb.usedTags(db, { limit: 5000 }), getPage(db, 'about')]);
-    return new Response(sitemapXml(env, rows, tags, { about: about?.html ? about : null }), {
+    const [rows, tags, about, news] = await Promise.all([data.allSlugs(db), tagsDb.usedTags(db, { limit: 5000 }), getPage(db, 'about'), listNews(db, { limit: 5000 })]);
+    return new Response(sitemapXml(env, rows, tags, { about: about?.html ? about : null, news }), {
       headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=600' }
     });
   }

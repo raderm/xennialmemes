@@ -57,7 +57,7 @@ export function postCard(post, { level = 2, eager = false, priority = false } = 
 }
 
 /** The page shell: head, masthead, footer, scripts. */
-export function layout(env, { title, description, path = '/', image, imageAlt, imageSize, jsonLd, body, noindex = false, page = '', searchValue = '' }) {
+export function layout(env, { title, description, path = '/', image, imageAlt, imageSize, jsonLd, body, noindex = false, page = '', searchValue = '', ogType, published, feed }) {
   const site = siteConfig(env);
   const canonical = `${site.url}${path}`;
   const fullTitle = title ? `${title} | ${site.name}` : `${site.name}: ${site.tagline}`;
@@ -73,7 +73,8 @@ export function layout(env, { title, description, path = '/', image, imageAlt, i
 <link rel="canonical" href="${e(canonical)}">
 ${noindex ? '<meta name="robots" content="noindex">' : ''}
 <meta property="og:site_name" content="${e(site.name)}">
-<meta property="og:type" content="${image ? 'article' : 'website'}">
+<meta property="og:type" content="${ogType || (image ? 'article' : 'website')}">
+${published ? `<meta property="article:published_time" content="${e(published)}">` : ''}
 <meta property="og:title" content="${e(title || site.name)}">
 <meta property="og:description" content="${e(desc)}">
 <meta property="og:url" content="${e(canonical)}">
@@ -85,6 +86,7 @@ ${imageAlt ? `<meta property="og:image:alt" content="${e(imageAlt)}">` : ''}
 <meta name="theme-color" content="#1D1F2B">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="${e(site.name)}" href="/feed.xml">
+${feed ? `<link rel="alternate" type="application/rss+xml" title="${e(feed.title)}" href="${e(feed.href)}">` : ''}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@500;600&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap">
@@ -103,6 +105,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
     </form>
     <nav class="nav" aria-label="Site">
       <a href="/tags">Topics</a>
+      <a href="/news"${page.startsWith('news') ? ' aria-current="page"' : ''}>News</a>
       <a href="/about">About</a>
       <a href="/favorites" class="nav-favs" hidden>Your favorites</a>
       <a href="/admin/stats" class="admin-badge" data-admin-badge hidden title="Admin: stats, voice rewrites and alerts">Admin<span class="badge-count" data-alert-badge hidden></span></a>
@@ -115,7 +118,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 ${body}
 </main>
 <footer class="footer">
-  <p>${e(site.name)}. New memes land here as soon as they're added. <a href="/feed.xml">RSS feed</a> <span aria-hidden="true">/</span> <a href="/about">About</a> <span aria-hidden="true">/</span> <a href="/privacy">Privacy</a> <span aria-hidden="true">/</span> <a href="/contact" rel="nofollow">Contact</a></p>
+  <p>${e(site.name)}. New memes land here as soon as they're added. <a href="/feed.xml">RSS feed</a> <span aria-hidden="true">/</span> <a href="/news">News</a> <span aria-hidden="true">/</span> <a href="/about">About</a> <span aria-hidden="true">/</span> <a href="/privacy">Privacy</a> <span aria-hidden="true">/</span> <a href="/contact" rel="nofollow">Contact</a></p>
 </footer>
 <script type="application/json" id="xm-config">${JSON.stringify({ publicKey: site.publicKey, siteName: site.name }).replace(/</g, '\\u003c')}</script>
 <script type="module" src="/assets/vendor/engine9-id/iife.js"></script>
@@ -768,15 +771,176 @@ export function notFoundPage(env) {
   return layout(env, { title: 'Page not found', path: '/404', noindex: true, page: 'notfound', body });
 }
 
+/* ---- News: weekly roundups of saved articles (src/lib/news.js) ------------ */
+
+const NEWS_TZ = 'America/New_York';
+const newsDay = (iso, opts) => new Date(iso).toLocaleDateString('en-US', { timeZone: NEWS_TZ, ...opts });
+
+/** "Nov 20–27, 2026" or "Nov 27 – Dec 4, 2026": the days a week covers, in Eastern time. */
+export function newsRange(post) {
+  const start = new Date(post.week_start);
+  // week_end is exclusive (Friday morning); the post covers through that Friday.
+  const end = new Date(post.week_end);
+  const sameMonth = newsDay(start, { month: 'short', year: 'numeric' }) === newsDay(end, { month: 'short', year: 'numeric' });
+  const first = newsDay(start, { month: 'short', day: 'numeric' });
+  const last = sameMonth ? newsDay(end, { day: 'numeric' }) : newsDay(end, { month: 'short', day: 'numeric' });
+  return `${first}${sameMonth ? '–' : ' – '}${last}, ${newsDay(end, { year: 'numeric' })}`;
+}
+
+const NEWS_FEED = { title: 'Xennial Memes News', href: '/news/feed.xml' };
+
+function shortDate(ymd) {
+  const d = new Date(`${ymd}T12:00:00Z`);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+function newsItem(item) {
+  const meta = [item.source, item.author, item.published ? shortDate(item.published) : ''].filter(Boolean).map(e).join(' <span aria-hidden="true">·</span> ');
+  return `<li class="news-item">
+  <h3><a href="${e(item.url)}" rel="noopener">${e(item.title)}</a></h3>
+  ${meta ? `<p class="news-source">${meta}</p>` : ''}
+  <p>${e(item.summary)}</p>
+</li>`;
+}
+
+export function newsIndexPage(env, { posts }) {
+  const site = siteConfig(env);
+  const list = posts.length
+    ? `<ol class="news-list">${posts
+        .map(
+          (p) => `<li>
+  <h2><a href="/news/${e(p.slug)}">${e(p.title)}</a></h2>
+  <p class="news-meta">${e(newsRange(p))} <span aria-hidden="true">·</span> ${p.item_count} ${p.item_count === 1 ? 'save' : 'saves'}</p>
+  <p>${e(p.description)}</p>
+</li>`
+        )
+        .join('')}</ol>`
+    : '<p class="empty">The first weekly roundup lands on a Friday morning. Check back then.</p>';
+  const body = `<section class="news">
+  <header class="news-head">
+    <h1 class="page-title">News</h1>
+    <p class="news-lede">Every Friday, a roundup of the articles and threads we saved that week: a link and a short summary of each, and a summary of the week on top. <a href="/news/feed.xml">RSS feed</a></p>
+  </header>
+  ${list}
+</section>`;
+  return layout(env, {
+    title: 'News',
+    description: 'A weekly roundup of the articles and threads saved that week, each with a link and a short summary, plus a summary of the week.',
+    path: '/news',
+    page: 'news',
+    feed: NEWS_FEED,
+    noindex: !posts.length,
+    jsonLd: posts.length
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'Blog',
+          name: `${site.name} News`,
+          url: `${site.url}/news`,
+          blogPost: posts.slice(0, 20).map((p) => ({ '@type': 'BlogPosting', headline: p.title, url: `${site.url}/news/${p.slug}`, datePublished: p.published_at }))
+        }
+      : undefined,
+    body
+  });
+}
+
+export function newsPostPage(env, { post, older, newer }) {
+  const site = siteConfig(env);
+  const url = `${site.url}/news/${post.slug}`;
+  const count = post.items.length;
+  const body = `<article class="news news-post">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/news">News</a> <span aria-hidden="true">/</span> ${e(newsRange(post))}</nav>
+  <h1 class="page-title">${e(post.title)}</h1>
+  <p class="news-meta">Published <time datetime="${e(post.published_at)}">${e(newsDay(post.published_at, { month: 'long', day: 'numeric', year: 'numeric' }))}</time> <span aria-hidden="true">·</span> ${count} ${count === 1 ? 'save' : 'saves'}</p>
+  <section class="news-summary" aria-labelledby="week-summary">
+    <h2 id="week-summary">The week in brief</h2>
+    ${post.summary.map((p) => `<p>${e(p)}</p>`).join('\n    ')}
+  </section>
+  <section aria-labelledby="week-saves">
+    <h2 id="week-saves">What got saved</h2>
+    <ol class="news-items">${post.items.map(newsItem).join('')}</ol>
+  </section>
+  <p class="news-note">Summaries are ours; follow the links for the full stories. Gift links may expire.</p>
+  <nav class="post-nav news-nav" aria-label="More weeks">
+    ${newer ? `<a href="/news/${e(newer.slug)}" class="news-newer">← Newer: ${e(newer.title)}</a>` : '<span></span>'}
+    ${older ? `<a href="/news/${e(older.slug)}" class="news-older">Older: ${e(older.title)} →</a>` : '<a href="/news">All weeks</a>'}
+  </nav>
+</article>`;
+  return layout(env, {
+    title: post.title,
+    description: post.description,
+    path: `/news/${post.slug}`,
+    page: 'news-post',
+    ogType: 'article',
+    published: post.published_at,
+    feed: NEWS_FEED,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'BlogPosting',
+          headline: post.title,
+          description: post.description,
+          url,
+          mainEntityOfPage: url,
+          datePublished: post.published_at,
+          dateModified: post.updated_at || post.published_at,
+          author: { '@type': 'Organization', name: site.name, url: `${site.url}/` },
+          publisher: { '@type': 'Organization', name: site.name, url: `${site.url}/` },
+          isPartOf: { '@type': 'Blog', name: `${site.name} News`, url: `${site.url}/news` },
+          citation: post.items.map((i) => ({ '@type': 'CreativeWork', name: i.title, url: i.url, ...(i.source ? { publisher: { '@type': 'Organization', name: i.source } } : {}) }))
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'News', item: `${site.url}/news` },
+            { '@type': 'ListItem', position: 2, name: post.title, item: url }
+          ]
+        }
+      ]
+    },
+    body
+  });
+}
+
+export function newsRssXml(env, posts) {
+  const site = siteConfig(env);
+  const items = posts
+    .map((p) => {
+      const html = `${p.summary.map((x) => `<p>${e(x)}</p>`).join('')}<ul>${p.items
+        .map((i) => `<li><a href="${e(i.url)}">${e(i.title)}</a>${i.source ? ` (${e(i.source)})` : ''}: ${e(i.summary)}</li>`)
+        .join('')}</ul>`;
+      return `<item>
+  <title>${xml(p.title)}</title>
+  <link>${site.url}/news/${xml(p.slug)}</link>
+  <guid isPermaLink="true">${site.url}/news/${xml(p.slug)}</guid>
+  <pubDate>${new Date(p.published_at).toUTCString()}</pubDate>
+  <description>${xml(html)}</description>
+</item>`;
+    })
+    .join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+<title>${xml(`${site.name} News`)}</title>
+<link>${site.url}/news</link>
+<atom:link href="${site.url}/news/feed.xml" rel="self" type="application/rss+xml"/>
+<description>A weekly roundup of saved articles and threads, summarized.</description>
+${items}
+</channel>
+</rss>`;
+}
+
 /* ---- feeds --------------------------------------------------------------- */
 
 const xml = (s) => e(s);
 
-export function sitemapXml(env, rows, tags, { about = null } = {}) {
+export function sitemapXml(env, rows, tags, { about = null, news = [] } = {}) {
   const site = siteConfig(env);
   const urls = [
     `<url><loc>${site.url}/</loc><changefreq>hourly</changefreq></url>`,
     `<url><loc>${site.url}/tags</loc><changefreq>daily</changefreq></url>`,
+    ...(news.length ? [`<url><loc>${site.url}/news</loc><lastmod>${xml(String(news[0].updated_at || news[0].published_at).slice(0, 10))}</lastmod></url>`] : []),
+    ...news.map((n) => `<url><loc>${site.url}/news/${xml(n.slug)}</loc><lastmod>${xml(String(n.updated_at || n.published_at).slice(0, 10))}</lastmod></url>`),
     ...(about ? [`<url><loc>${site.url}/about</loc><lastmod>${xml(String(about.updated_at).slice(0, 10))}</lastmod></url>`] : []),
     ...tags.map((t) => `<url><loc>${site.url}/tag/${xml(encodeURIComponent(t.tag))}</loc></url>`),
     ...rows.map(

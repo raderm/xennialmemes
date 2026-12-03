@@ -20,6 +20,7 @@ import { usageReport } from '../lib/usage.js';
 import { decideDuplicate, listDuplicates, unhashedCount } from '../lib/dupes.js';
 import { collectAlerts, recordJobRun, retryStuckFiles, summarize } from '../lib/alerts.js';
 import { MAX_CLEAN, MAX_RAW, sanitizeHtml, savePage } from '../lib/pages.js';
+import { deleteNews, isNewsSlug, normalizeNews, saveNews } from '../lib/news.js';
 import { json, safeEqual } from '../lib/util.js';
 import { postCard } from './render.js';
 
@@ -70,6 +71,17 @@ function hasAdminKey(request, env) {
   const header = request.headers.get('authorization') || '';
   const key = header.startsWith('Bearer ') ? header.slice(7).trim() : request.headers.get('x-admin-key');
   return !!env.E9_ADMIN_API_KEY && !!key && safeEqual(key, env.E9_ADMIN_API_KEY);
+}
+
+/**
+ * The weekly News job's key (NEWS_PUBLISH_KEY, a Worker secret). It can only
+ * publish or remove News posts, so the GitHub Action that posts them never
+ * holds the full admin key.
+ */
+function hasNewsKey(request, env) {
+  const header = request.headers.get('authorization') || '';
+  const key = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  return !!env.NEWS_PUBLISH_KEY && !!key && safeEqual(key, env.NEWS_PUBLISH_KEY);
 }
 
 async function readJson(request) {
@@ -321,6 +333,29 @@ export async function handleSiteApi(request, env, deps) {
       return json(500, { error: /no such table/i.test(err?.message || '') ? 'The pages table is missing. Run npm run db:migrate:remote, then try again.' : 'Could not save the page.' });
     }
     return json(200, { html: clean });
+  }
+
+  /* ---- News (src/lib/news.js; written weekly from content/news/) ---- */
+  // POST /api/site/admin/news { slug, title, description, summary[], items[], week_start, week_end } — create or replace a week.
+  // DELETE /api/site/admin/news/:slug — take a week down.
+  const newsMatch = path.match(/^\/admin\/news(?:\/([^/]+))?$/);
+  if (newsMatch) {
+    if (!isAdmin && !hasAdminKey(request, env) && !hasNewsKey(request, env)) return json(403, { error: 'Admins only.' });
+    try {
+      if (method === 'POST' && !newsMatch[1]) {
+        const result = normalizeNews(await readJson(request));
+        if (result.error) return json(400, { error: result.error });
+        await saveNews(db, result.news);
+        return json(200, { slug: result.news.slug, items: result.news.items.length, url: `/news/${result.news.slug}` });
+      }
+      if (method === 'DELETE' && newsMatch[1]) {
+        if (!isNewsSlug(newsMatch[1])) return json(400, { error: 'Not a News post address.' });
+        return (await deleteNews(db, newsMatch[1])) ? json(200, { deleted: newsMatch[1] }) : json(404, { error: 'No such post.' });
+      }
+    } catch (err) {
+      return json(500, { error: /no such table/i.test(err?.message || '') ? 'The News table is missing. Run npm run db:migrate:remote, then try again.' : 'Could not save the post.' });
+    }
+    return json(405, { error: 'Use POST to publish or DELETE to remove.' });
   }
 
   // POST /api/site/contact { name, email, message, about?, token, website } — the contact form. No login.

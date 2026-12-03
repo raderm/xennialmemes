@@ -1,0 +1,53 @@
+{
+  "slug": "2026-11-27",
+  "title": "The week in saved tabs: Nov 20–27, 2026",
+  "description": "Five saves from Nov 20–27: a 15-year GAO nomination, an Nvidia CEO uproar, and the internet asking whether GTA is art.",
+  "week_start": "2026-11-20T11:00:00Z",
+  "week_end": "2026-11-27T11:00:00Z",
+  "summary": [
+    "It was a holiday week, and nothing went on hold except the reading queue. In Washington the theme was oversight, and more precisely how to have less of it. A Russell Vought ally, Eric Ueland, was nominated to run the Government Accountability Office for a 15-year term, which is a long time to audit things, or not. Separately, Foreign Policy argued that putting Jensen Huang back in charge at Nvidia, despite warnings about China and chip-export evasion, ranks among the worst national security calls in memory.",
+    "Meanwhile, the culture pages argued over whether Grand Theft Auto belongs in a museum. The Nation said yes and compared it to the Mona Lisa. The Atlantic admired the reviews of GTA VI and passed anyway, citing the violence and the hundreds of hours it asks for. And for anyone who would rather write the story than steal the car, a vendor roundup of 20 AI story games showed up, which is a reminder that the machines would also like a turn at being art."
+  ],
+  "items": [
+    {
+      "title": "Russell Vought’s Plan to Wreck the GAO for the Next 15 Years",
+      "url": "https://newrepublic.com/article/218225/russell-vought-eric-ueland-gao",
+      "source": "The New Republic",
+      "author": "Timothy Noah",
+      "published": "2026-11-20",
+      "summary": "Eric Ueland, a Russell Vought ally, has been nominated to lead the Government Accountability Office for a 15-year term. Noah argues that the pick, made without Democrats in the process, could weaken the watchdog's scrutiny of the administration."
+    },
+    {
+      "title": "Best AI Story Games 2026: 20 Tools to Play, Write, Build",
+      "url": "https://www.taskade.com/blog/ai-story-games",
+      "source": "Taskade Blog",
+      "author": "Taskade Team",
+      "published": "2026-11-12",
+      "summary": "A vendor's guide to 20 AI tools for interactive fiction, organized by whether you want a game master, a co-writer, or a way to publish. It concedes the tools still have trouble keeping stories consistent."
+    },
+    {
+      "title": "Huang’s Return Is the Biggest National Security Scandal in U.S. History",
+      "url": "https://foreignpolicy.com/2026/11/23/jensen-huang-nvidia-return-ceo-national-security-scandal/?utm_content=gifting&tpcc=gifting_article&gifting_article=amVuc2VuLWh1YW5nLW52aWRpYS1yZXR1cm4tY2VvLW5hdGlvbmFsLXNlY3VyaXR5LXNjYW5kYWw=&pid=PNI6oXabXq1ydw6",
+      "source": "Foreign Policy",
+      "author": "James Palmer",
+      "published": "2026-11-23",
+      "summary": "“Trump has put his pocketbook first and U.S. interests last.” Palmer argues that reinstating Jensen Huang as Nvidia CEO, despite warnings about ties to Chinese chip-evasion efforts, hands Beijing a win."
+    },
+    {
+      "title": "I’m Not Going to Play ‘Grand Theft Auto VI’",
+      "url": "https://www.theatlantic.com/family/2026/11/gta-vi-grand-theft-auto-art/689572/",
+      "source": "The Atlantic",
+      "author": "Tyler Austin Harper",
+      "published": "2026-11-25",
+      "summary": "Harper is curious about the praise for GTA VI but plans to skip it, citing the violence and the enormous time it demands. He points out the irony of a game that critiques modern life while asking players to tune out of it."
+    },
+    {
+      "title": "“Grand Theft Auto” Is the “Mona Lisa” of Video Games",
+      "url": "https://www.thenation.com/article/society/grand-theft-auto-explainer-art-video-games/",
+      "source": "The Nation",
+      "author": "Elie Mystal",
+      "published": "2026-11-24",
+      "summary": "Mystal argues that GTA counts as art because of the meaningful choices it gives players and its detailed satire of American life. He worries that AI-made games could lose that human touch."
+    }
+  ]
+}
