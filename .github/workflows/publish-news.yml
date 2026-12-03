@@ -1,0 +1,47 @@
+# Publishes weekly News posts: when a content/news/<date>.json file is added or
+# changed on main, post it to the site (POST /api/site/admin/news).
+# Needs the repository secret NEWS_PUBLISH_KEY, the same value as the Worker
+# secret of that name. This job can only publish News; it cannot deploy code.
+name: Publish news
+
+on:
+  push:
+    branches: [main]
+    paths: ['content/news/*.json']
+  workflow_dispatch:
+    inputs:
+      file:
+        description: 'One file to publish, e.g. content/news/2026-11-27.json (leave blank for all)'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-news
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the files
+        run: node scripts/news.js check
+      - name: Publish
+        env:
+          NEWS_PUBLISH_KEY: ${{ secrets.NEWS_PUBLISH_KEY }}
+          SITE_URL: https://xennialmemes.com
+          BEFORE: ${{ github.event.before }}
+          ONE_FILE: ${{ github.event.inputs.file }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ -n "$ONE_FILE" ]; then node scripts/news.js publish "$ONE_FILE"; else node scripts/news.js publish --all; fi
+          else
+            node scripts/news.js publish --changed "$BEFORE"
+          fi

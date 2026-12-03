@@ -20,7 +20,9 @@
     "tags:plan": "node scripts/tags-consolidate.js plan https://xennialmemes.com",
     "tags:apply": "node scripts/tags-consolidate.js apply https://xennialmemes.com",
     "a11y": "node scripts/a11y-audit.mjs",
-    "usage:estimate": "node scripts/usage-estimate.mjs"
+    "usage:estimate": "node scripts/usage-estimate.mjs",
+    "news:check": "node scripts/news.js check",
+    "news:publish": "node scripts/news.js publish"
   },
   "engines": {
     "node": ">=22"

@@ -414,3 +414,36 @@ The voice guide (`src/voice.js`) now rations motifs the site leaned on too often
 - `freshnessNote()`: each call also sees the ten newest memes (including ones captioned earlier in the same run) and is told not to echo them, and which worn motifs they already use. It is sent after the cached part of the prompt, so caching still works; it adds a few hundred input tokens per call.
 
 On `/admin/rewrites`, **Freshen repetitive** proposes new text for memes whose title or description uses a worn motif, including ones already rewritten (never hand-edited ones). Nothing changes until you apply a proposal.
+
+## News
+
+`/news` lists weekly roundups of what the owner saved to [Readwise Reader](https://readwise.io/read); each week has its own page at `/news/<YYYY-MM-DD>` (the Friday it ends on) and the feed is `/news/feed.xml`. A post is an executive summary of the week plus a link and a short summary for each saved article or thread. Anything tagged `private` in Reader is left out.
+
+How a week gets published:
+
+```
+Friday morning ──► scheduled Claude task ──► Readwise MCP: the week's saves
+                         │
+                         └─► writes content/news/<date>.json, pushes to main
+                                         │
+                   GitHub Action "Publish news" ──► POST /api/site/admin/news ──► D1 (xm_news)
+```
+
+- **How posts are written** lives in [`content/news/WEEKLY.md`](content/news/WEEKLY.md): which saves count, the summary rules (article preview text only when it is a complete summary of 15 words or fewer, otherwise two sentences of our own), the executive summary's tone and 300-word cap, and the copyright limits. Edit that file to change what next week's task does.
+- **The site checks every post** (`src/lib/news.js`): http(s) links only, lengths, the 300-word cap. All text is escaped when shown, so a post can't carry markup.
+- **Gift links are kept** as saved, so readers get past paywalls while the gift lasts.
+- **Fix a week** by editing its JSON file and pushing; the post is replaced. `npm run news:check` validates the files without publishing; `npm run news:publish -- content/news/<date>.json` publishes by hand.
+- **Take one down** with `DELETE /api/site/admin/news/<date>` (admin key or News key), then delete the file.
+
+One-time setup:
+
+```bash
+npm run db:migrate:remote                       # adds xm_news
+openssl rand -hex 32                            # make a key, then use it in both places below
+npx wrangler secret put NEWS_PUBLISH_KEY        # the Worker accepts it for News only
+gh secret set NEWS_PUBLISH_KEY                  # the GitHub Action sends it
+npm run deploy
+gh workflow run "Publish news"                  # publishes the files already in content/news/
+```
+
+The News key can only publish or remove News posts; the Action never holds the full admin key and cannot deploy.

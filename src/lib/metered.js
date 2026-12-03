@@ -58,6 +58,7 @@ export function routeName(pathname) {
   if (pathname.startsWith('/p/')) return 'post';
   if (pathname.startsWith('/tag/')) return 'tag';
   if (pathname === '/tags' || pathname === '/tags/') return 'topics';
+  if (pathname === '/news' || pathname.startsWith('/news/')) return 'news';
   if (pathname.startsWith('/api/site/')) return `api:${pathname.slice(10).split('/')[0] || '-'}`;
   return pathname.replace(/^\//, '') || 'other';
 }
