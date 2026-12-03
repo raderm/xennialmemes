@@ -81,8 +81,13 @@ The result is one file, `content/news/<YYYY-MM-DD>.json`, named for that Friday
 
 ## 5. Title and description
 
-- `title`: `The week in saved tabs: <range>`, where the range is
-  `Nov 20–27, 2026` (same month) or `Nov 27 – Dec 4, 2026` (two months).
+- `title`: a descriptive headline for the week in a wry, sardonic Xennial
+  voice: name two or three of the week's actual stories, joined like a
+  list, with one dry twist. Sentence case, no date (the page shows the
+  dates), 100 characters or fewer, no taking sides beyond the dry tone.
+  Examples: "Fifteen years at the GAO, Huang back at Nvidia, and GTA goes to
+  the Louvre"; "Turning Point loses big, the Pentagon rethinks promotions, and
+  1995 refuses to end".
 - `description`: written fresh for search results and link previews, 160
   characters or fewer. Start with the number of saves and name two or three
   of the week's stories.
@@ -92,7 +97,7 @@ The result is one file, `content/news/<YYYY-MM-DD>.json`, named for that Friday
 ```json
 {
   "slug": "2026-12-04",
-  "title": "The week in saved tabs: Nov 27 – Dec 4, 2026",
+  "title": "Headline naming the week's stories",
   "description": "...",
   "week_start": "2026-11-27T11:00:00Z",
   "week_end": "2026-12-04T11:00:00Z",
