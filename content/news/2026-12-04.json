@@ -1,0 +1,104 @@
+{
+  "slug": "2026-12-04",
+  "title": "USAID's long afterlife, Rockstar votes down a union, and one writer logs off the internet",
+  "description": "Ten saves from Nov 27–Dec 4: the fight over USAID's cuts and files, Rockstar UK's union vote, and the Census Bureau's plans for 2030.",
+  "week_start": "2026-11-27T11:00:00Z",
+  "week_end": "2026-12-04T11:00:00Z",
+  "summary": [
+    "The week's reading had one dominant subject: USAID, which is having a busier afterlife than most agencies manage while alive. In The New York Times, Nicholas Kristof reported from South Sudan on clinics closed and children and mothers dead after the aid cuts, and The New Republic covered Elon Musk spending a weekend denying that his cuts killed anyone. Then came the files. WIRED reported that a far-right influencer helped shape a release casting USAID as part of a global censorship network, while Techdirt's Mike Masnick read all 248 documents and found staff mostly going out of their way not to lean on platforms.",
+    "Accountability was the other recurring theme, offered mostly as a to-do list for whoever comes next. In The Atlantic, Rebecca Kelly Slaughter argued that corruption stops when it stops paying, so future leaders should claw back the profits and cancel the deals. At Public Notice, Paul Waldman argued that ordinary people already live with consequences and the powerful should try it too. Talking Points Memo examined the Census Bureau's case for dropping race and ethnicity data in 2030 and leaning on tax records, which critics say would cost both accuracy and civil rights protections.",
+    "Elsewhere, Bloomberg reported that Rockstar UK employees voted down a union, with GTA VI bonuses weighing on many minds. A Bluesky thread argued that an Alaska pilot lost his plane over repeated alcohol smuggling into dry villages, not one six-pack. And the newsletter Letters from Meg wrote an ode to the internet that once brought her community, love and work, then announced a year away from it, which may be the week's most relatable plan."
+  ],
+  "items": [
+    {
+      "title": "What the World’s Richest Man Did to the World’s Poorest Children",
+      "url": "https://www.nytimes.com/2026/11/28/opinion/elon-musk-usaid-south-sudan.html?unlocked_article_code=1.T1E.mY2g.O1EHIOidNytq&smid=nytcore-ios-share",
+      "source": "New York Times",
+      "author": "Nicholas Kristof",
+      "published": "2026-11-28",
+      "image": "https://static01.nyt.com/images/2026/11/29/multimedia/00kristof-aid-13-kqpg/00kristof-aid-13-kqpg-articleLarge-v2.jpg",
+      "summary": "Reporting from South Sudan, Kristof describes clinics shut and food and medicine cut off after U.S. aid reductions, with children and mothers among the dead. He calls for the aid to be restored."
+    },
+    {
+      "title": "Elon Musk Spirals All Weekend Over His Deadly USAID Cuts",
+      "url": "https://newrepublic.com/post/218411/elon-musk-spirals-deadly-usaid-cuts",
+      "source": "The New Republic",
+      "author": "Malcolm Ferguson",
+      "published": "2026-11-30",
+      "image": "https://images.newrepublic.com/27a4cae94488fe6040e114ad32dd66f51b9d2bf7.jpeg?w=1200&h=630&crop=faces&fit=crop&fm=jpg",
+      "summary": "Ferguson covers Elon Musk's weekend of denying that his USAID cuts led to deaths. He argues that reports and studies on shuttered clinics and disrupted aid show the cuts cost many lives that could have been saved."
+    },
+    {
+      "title": "I Read All 248 USAID Files. They Show An Agency Bending Over Backwards To Avoid Censorship.",
+      "url": "https://www.techdirt.com/2026/11/30/i-read-all-248-usaid-files-they-show-an-agency-bending-over-backwards-to-avoid-censorship/",
+      "source": "Techdirt",
+      "author": "Mike Masnick",
+      "published": "2026-11-30",
+      "image": "https://www.techdirt.com/wp-content/themes/techdirt/assets/images/td-rect-logo-white.png",
+      "summary": "Masnick reviewed the 248 released USAID files and argues they undercut claims of a censorship scheme. In his reading, staff repeatedly took legal precautions against pressuring platforms and favored fact-checking and more speech instead of takedowns."
+    },
+    {
+      "title": "Rockstar Employees Rejected Union Over 'GTA VI' Bonuses, Tensions With Organizers, Bad Timing",
+      "url": "https://www.bloomberg.com/news/articles/2026-12-02/rockstar-employees-rejected-union-over-gta-vi-bonuses-tensions-bad-timing?accessToken=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzb3VyY2UiOiJTdWJzY3JpYmVyR2lmdGVkQXJ0aWNsZSIsImlhdCI6MTc5NjI0Mjg2NiwiZXhwIjoxNzk2ODQ3NjY2LCJhcnRpY2xlSWQiOiJUUEZQVVRWVFRDWlAwMCIsImJjb25uZWN0SWQiOiJCMUVBQkI5NjQ2QUM0REZFQTJBRkI4MjI1MzgyQTJFQSJ9.xFKOAUp0zKEf4CijMDIJ1v3bVqu2d_qEdhOdMxrre6Q&leadSource=article-gifting",
+      "source": "Bloomberg.com",
+      "author": "Jason Schreier",
+      "published": "2026-12-02",
+      "image": "https://assets.bwbx.io/images/users/iqjWHBFdfxIU/iKeHdWMlBHLo/v1/1200x800.jpg",
+      "summary": "Rockstar UK employees voted heavily against union recognition. Many feared an effect on individual GTA VI bonuses, while others distrusted the organizers or felt conditions had already improved; the union says it will keep organizing."
+    },
+    {
+      "title": "There are problems with criminal forfeiture, but in my view...",
+      "url": "https://bsky.app/profile/jaywillis.net/post/3n3mr2kgdls26",
+      "source": "Bluesky Social",
+      "author": "jaywillis.net",
+      "published": "2026-12-01",
+      "image": "https://cdn.bsky.app/img/avatar/plain/did:plc:bpna2qi2e44fafbhhtqjak3x/bafkreihrm2weuxo5syvg4jhihmygqccb2lyigyfeb6iabryrugauyx5cgy",
+      "summary": "The thread argues that an Alaska pilot's plane was seized over repeated alcohol smuggling rather than a single six-pack, and that alcohol bans shield remote villages from serious harm. It urges skepticism toward advocacy groups that frame such cases as obvious injustices."
+    },
+    {
+      "title": "How the Trump Administration Turned USAID Over to a Far-Right Crank",
+      "url": "https://www.wired.com/story/how-the-trump-administration-turned-usaid-over-to-a-far-right-crank/",
+      "source": "WIRED",
+      "author": "Vittoria Elliott, Molly Knight Raskin",
+      "published": "2026-12-03",
+      "image": "https://media.wired.com/photos/6b0de95e6288ff43dc95ad82/191:100/w_1280,c_limit/113026-usaid-files.jpg",
+      "summary": "WIRED reports that a far-right influencer helped produce and promote files portraying USAID as part of a global censorship network. Experts and former staff say the documents show democracy support instead and could endanger local partners; some lawmakers want investigations."
+    },
+    {
+      "title": "The Best Way to Stop Corruption",
+      "url": "https://www.theatlantic.com/ideas/2026/11/corruption-solution-civil-recovery/689581/?gift=hVZeG3M9DnxL4CekrWGK39XCQ0_5yTJ89jU8C9x-dLs&utm_source=copy-link&utm_medium=social&utm_campaign=share",
+      "source": "The Atlantic",
+      "author": "Rebecca Kelly Slaughter",
+      "published": "2026-11-30",
+      "image": "https://cdn.theatlantic.com/thumbor/44lt4H7I9R7paPFBcQQMF5lDXZ8=/1x55:3689x1976/1200x625/media/img/mt/2026/11/2026_11_23_make_corruption_expensive/original.jpg",
+      "summary": "Slaughter argues that corruption persists because companies expect favors to pay off. She proposes that future leaders recover those profits, void corrupt deals and penalize participants, returning the money to the public."
+    },
+    {
+      "title": "Regular folks know accountability. It’s time elites learn.",
+      "url": "https://www.publicnotice.co/p/democratic-investigations-trump-administration",
+      "source": "publicnotice.co",
+      "author": "Paul Waldman",
+      "published": "2026-12-01",
+      "image": "https://substackcdn.com/image/fetch/$s_!fpeN!,w_1200,h_675,c_fill,f_jpg,q_auto:good,fl_progressive:steep,g_auto/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2F73a90b2e-7a22-4ef0-b7d6-ecf77bedf078_7129x4755.jpeg",
+      "summary": "Waldman argues that ordinary people pay real penalties for mistakes while the wealthy and powerful tend to escape them, a gap he says is especially visible under Trump. He urges Democrats to hold powerful wrongdoers to account."
+    },
+    {
+      "title": "Odes: the Internet",
+      "url": "https://buttondown.com/megelison/archive/odes-the-internet/",
+      "source": "buttondown.com",
+      "author": "Letters from Meg",
+      "published": "2026-12-01",
+      "image": "https://assets.buttondown.email/images/01bcf74b-fe82-42e3-a213-b42216af853d.jpeg",
+      "summary": "A personal essay on how the internet once gave the writer community, love and work, and now feels overrun by scams, falsehoods and ads. She plans a year offline before returning to a simpler version of it."
+    },
+    {
+      "title": "Exclusive: The Census Bureau’s Eyebrow-Raising Justification for Sweeping 2030 Changes",
+      "url": "https://talkingpointsmemo.com/news/census-2030-changes-justification",
+      "source": "TPM – Talking Points Memo",
+      "author": "Layla A. Jones",
+      "published": "2026-12-03",
+      "image": "https://talkingpointsmemo.com/wp-content/uploads/2026/11/GettyImages-1197610340.jpg?w=1200",
+      "summary": "The Census Bureau plans to drop race and ethnicity data in 2030 and use tax records to determine where people live, citing privacy. Critics and most public comments oppose the changes, warning of weaker civil rights protections and less accurate counts."
+    }
+  ]
+}
