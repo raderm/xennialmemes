@@ -1703,3 +1703,76 @@ body[data-page='search'] .page-title {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* News thumbnails: a horizontal gallery of the week's articles */
+.news-gallery {
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0 0 10px;
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 2px;
+  overscroll-behavior-x: contain;
+}
+.news-gallery > li {
+  flex: 0 0 clamp(170px, 32%, 230px);
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.news-gallery img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--paper-2, var(--surface));
+  border: 2px solid var(--line);
+}
+.news-gallery a {
+  display: block;
+  color: var(--ink);
+  text-decoration: none;
+}
+.news-gallery a:hover img,
+.news-gallery a:focus-visible img {
+  border-color: var(--accent);
+}
+.news-tile-source {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.news-tile-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  margin-top: 2px;
+}
+.news-gallery a:hover .news-tile-title {
+  color: var(--accent);
+}
+/* On the listing: a compact strip of up to five, linking to the week */
+.news-strip-link {
+  display: block;
+  margin: -2px 0 12px;
+}
+.news-gallery-strip {
+  margin-top: 0;
+  gap: 8px;
+}
+.news-gallery-strip > li {
+  flex: 0 0 clamp(110px, 19%, 140px);
+}
+.news-strip-link:hover img {
+  border-color: var(--accent);
+}
+.news-item {
+  scroll-margin-top: 80px;
+}

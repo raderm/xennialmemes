@@ -25,7 +25,7 @@ The result is one file, `content/news/<YYYY-MM-DD>.json`, named for that Friday
   `limit` 100, and follow `nextPageCursor` until it runs out. Never list the
   `feed` location: those are RSS items that came in on their own, not saves.
 - Request the fields `title`, `author`, `site_name`, `category`, `tags`,
-  `saved_at`, `published_date`, `summary`, `source_url`.
+  `saved_at`, `published_date`, `summary`, `source_url`, `image_url`.
 - Keep a document only if its `saved_at` is on or after `week_start` and
   before `week_end`. (`updated_after` also returns older saves that changed
   this week, so this filter matters.)
@@ -40,7 +40,7 @@ The result is one file, `content/news/<YYYY-MM-DD>.json`, named for that Friday
 ## 3. One entry per save
 
 ```json
-{ "title": "...", "url": "...", "source": "...", "author": "...", "published": "YYYY-MM-DD", "summary": "..." }
+{ "title": "...", "url": "...", "source": "...", "author": "...", "published": "YYYY-MM-DD", "image": "...", "summary": "..." }
 ```
 
 - `url`: the document's `source_url` exactly as saved. **Keep gift-link
@@ -52,6 +52,10 @@ The result is one file, `content/news/<YYYY-MM-DD>.json`, named for that Friday
 - `published`: the publish date. Reader sometimes gets this wrong: if the URL
   contains a date (`/2026/11/23/`) and it disagrees, use the URL's. If there
   is no date at all, use the `saved_at` date.
+- `image`: the document's `image_url`, exactly as Reader gives it, if it is
+  an `https` link; otherwise leave it out. The site turns it into the
+  thumbnail for the week's gallery (copied and resized on its own servers),
+  so there's nothing else to do.
 - `summary`:
   1. Fetch the page (WebFetch) and read its meta description
      (`og:description` or `description`). Use it as written, in quotation

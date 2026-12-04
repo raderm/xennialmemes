@@ -795,9 +795,24 @@ function shortDate(ymd) {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
-function newsItem(item) {
+const thumbSrc = (slug, id) => `/news/thumb/${e(slug)}/${e(id)}.webp`;
+
+/** A horizontal strip of article thumbnails. On a post each one jumps to its article; on the listing the strip links to the week. */
+function newsGallery(slug, items, { listing = false } = {}) {
+  const shown = items.filter((i) => i.thumb);
+  if (!shown.length) return '';
+  const tile = (i) => {
+    const img = `<img src="${thumbSrc(slug, i.thumb)}" alt="" width="480" height="270" loading="lazy" decoding="async">`;
+    if (listing) return `<li>${img}</li>`;
+    return `<li><a href="#save-${i.index + 1}">${img}<span class="news-tile-source">${e(i.source || 'Article')}</span><span class="news-tile-title">${e(i.title)}</span></a></li>`;
+  };
+  const list = `<ul class="news-gallery${listing ? ' news-gallery-strip' : ''}"${listing ? '' : ' aria-label="This week’s articles"'}>${shown.map(tile).join('')}</ul>`;
+  return listing ? `<a class="news-strip-link" href="/news/${e(slug)}" tabindex="-1" aria-hidden="true">${list}</a>` : list;
+}
+
+function newsItem(item, index) {
   const meta = [item.source, item.author, item.published ? shortDate(item.published) : ''].filter(Boolean).map(e).join(' <span aria-hidden="true">·</span> ');
-  return `<li class="news-item">
+  return `<li class="news-item" id="save-${index + 1}">
   <h3><a href="${e(item.url)}" rel="noopener">${e(item.title)}</a></h3>
   ${meta ? `<p class="news-source">${meta}</p>` : ''}
   <p>${e(item.summary)}</p>
@@ -810,6 +825,7 @@ export function newsIndexPage(env, { posts }) {
     ? `<ol class="news-list">${posts
         .map(
           (p) => `<li>
+  ${newsGallery(p.slug, p.thumbs || [], { listing: true })}
   <h2><a href="/news/${e(p.slug)}">${e(p.title)}</a></h2>
   <p class="news-meta">${e(newsRange(p))} <span aria-hidden="true">·</span> ${p.item_count} ${p.item_count === 1 ? 'save' : 'saves'}</p>
   <p>${e(p.description)}</p>
@@ -852,13 +868,14 @@ export function newsPostPage(env, { post, older, newer }) {
   <nav class="crumbs" aria-label="Breadcrumb"><a href="/news">News</a> <span aria-hidden="true">/</span> ${e(newsRange(post))}</nav>
   <h1 class="page-title">${e(post.title)}</h1>
   <p class="news-meta">Published <time datetime="${e(post.published_at)}">${e(newsDay(post.published_at, { month: 'long', day: 'numeric', year: 'numeric' }))}</time> <span aria-hidden="true">·</span> ${count} ${count === 1 ? 'save' : 'saves'}</p>
+  ${newsGallery(post.slug, post.items.map((item, index) => ({ ...item, index })))}
   <section class="news-summary" aria-labelledby="week-summary">
     <h2 id="week-summary">The week in brief</h2>
     ${post.summary.map((p) => `<p>${e(p)}</p>`).join('\n    ')}
   </section>
   <section aria-labelledby="week-saves">
     <h2 id="week-saves">What got saved</h2>
-    <ol class="news-items">${post.items.map(newsItem).join('')}</ol>
+    <ol class="news-items">${post.items.map((item, i) => newsItem(item, i)).join('')}</ol>
   </section>
   <p class="news-note">Summaries are ours; follow the links for the full stories. Gift links may expire.</p>
   <nav class="post-nav news-nav" aria-label="More weeks">

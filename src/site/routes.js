@@ -12,6 +12,7 @@ import { recordView } from '../lib/analytics.js';
 import { isSlug } from '../lib/contact.js';
 import { getPage } from '../lib/pages.js';
 import { getNews, isNewsSlug, listNews, recentNews } from '../lib/news.js';
+import { serveNewsThumb } from '../lib/newsThumbs.js';
 import {
   favoritesPage,
   rewritesPage,
@@ -230,6 +231,10 @@ async function routeSite(request, env, deps) {
     return new Response(newsRssXml(env, await recentNews(db)), {
       headers: { 'content-type': 'application/rss+xml; charset=utf-8', 'cache-control': 'public, max-age=300' }
     });
+  }
+  const thumbMatch = path.match(/^\/news\/thumb\/(\d{4}-\d{2}-\d{2})\/([0-9a-f]{16})\.webp$/);
+  if (thumbMatch && (method === 'GET' || method === 'HEAD')) {
+    return serveNewsThumb(env, request, thumbMatch[1], thumbMatch[2], deps.fetchImage ? { fetchImpl: deps.fetchImage } : {});
   }
   const newsMatch = path.match(/^\/news\/(\d{4}-\d{2}-\d{2})\/?$/);
   if (newsMatch) {

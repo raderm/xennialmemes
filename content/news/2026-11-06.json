@@ -16,6 +16,7 @@
       "source": "Rolling Stone",
       "author": "John Avlon",
       "published": "2026-10-30",
+      "image": "https://www.rollingstone.com/wp-content/uploads/2026/10/trump-bbb-stuff-you-forgot.jpg?w=1600&h=900&crop=1",
       "summary": "Avlon catalogs 100 actions from Trump's second term that he argues hurt Americans' finances, health, safety and democracy. Published days before the midterms, it ends by urging readers to vote."
     },
     {
@@ -24,6 +25,7 @@
       "source": "Rolling Stone",
       "author": "Bill McKibben",
       "published": "2026-10-31",
+      "image": "https://www.rollingstone.com/wp-content/uploads/2026/10/mckibben-election-signs.jpg?w=1600&h=900&crop=1",
       "summary": "After knocking on hundreds of doors, McKibben found voters squeezed by costs and angry at Trump and tech billionaires, with data centers becoming a symbol of corporate power. He argues Democrats should lead with practical help."
     },
     {
@@ -32,6 +34,7 @@
       "source": "String in a Maze",
       "author": "Peter Shamshiri",
       "published": "2026-11-01",
+      "image": "https://media.beehiiv.com/cdn-cgi/image/fit=scale-down,quality=80,width=1200,onerror=redirect/uploads/asset/file/b2fbb597-1504-4a75-a54c-3d9675cb4085/mattmehdi.jpg?t=1793574575",
       "summary": "Shamshiri argues that Matt Yglesias's popularism is too simple, pointing to the civil rights era as proof that confronting divisive issues can win support. He warns the strategy narrows the party's vision without guaranteeing wins."
     },
     {
@@ -40,6 +43,7 @@
       "source": "WIRED",
       "author": "Dhruv Mehrotra",
       "published": "2026-11-02",
+      "image": "https://media.wired.com/photos/6ae766c74ce5952ae071899b/191:100/w_1280,c_limit/Final_SamIsland.jpg",
       "summary": "Mehrotra received nearly 2,000 political fundraising texts meant for a relative and went looking for why they wouldn't stop. The trail runs through data brokers and donor lists that mix people up, and campaigns have little reason to quit."
     },
     {
@@ -48,6 +52,7 @@
       "source": "The Fine Print*",
       "author": "Karl Bode",
       "published": "2026-11-03",
+      "image": "https://storage.ghost.io/c/1e/2a/1e2a2e91-8628-484d-9ef2-79e3faad6ecf/content/images/2026/11/watermarked_img_14936480903928004138.jpg",
       "summary": "Bode argues that corporate-owned outlets, The New York Times above all, soften their coverage of authoritarianism and corporate power. He points to the paper's handling of a rape allegation against Trump and of a columnist's contract."
     },
     {
@@ -56,6 +61,7 @@
       "source": "Rolling Stone",
       "author": "Ryan Bort",
       "published": "2026-11-04",
+      "image": "https://www.rollingstone.com/wp-content/uploads/2026/11/trump-election-grief.jpg?w=1600&h=900&crop=1",
       "summary": "After Democrats swept the midterms, Trump went from denying the polls and blaming Fox News to making excuses. By the end, Bort writes, he accepted the results and said he would work with congressional Democrats."
     },
     {
@@ -64,6 +70,7 @@
       "source": "WIRED",
       "author": "Molly Taft",
       "published": "2026-11-04",
+      "image": "https://media.wired.com/photos/6aeb837339a5aa15fca882ba/191:100/w_1280,c_limit/WWF-CJ-Kat-5.jpg",
       "summary": "At a WIRED event, influencers CJ Pearson and Kat Abughazaleh disagreed about how the government uses online creators. Both warned that algorithms are sorting people into separate realities."
     }
   ]

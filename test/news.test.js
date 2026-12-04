@@ -106,3 +106,53 @@ test('text from a post is escaped, never markup', async () => {
   assert.doesNotMatch(html, /<img src=x/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; friends/);
 });
+
+test('thumbnails: ids, the listing sample, the post gallery, and the image route', async () => {
+  const e = env();
+  const week = sample();
+  week.items = week.items.map((item, i) => ({ ...item, image: `https://img.example/${i}.jpg` }));
+  week.items[1].image = undefined;
+  assert.match(normalizeNews({ ...week, items: [{ ...week.items[0], image: 'http://img.example/x.jpg' }] }).error, /https/);
+  await publish(e, week);
+
+  const { news } = normalizeNews(week);
+  const ids = news.items.map((i) => i.thumb);
+  assert.equal(ids[1], undefined, 'no image, no thumbnail');
+  assert.match(ids[0], /^[0-9a-f]{16}$/);
+  assert.equal(new Set(ids.filter(Boolean)).size, 4);
+
+  const index = await (await call(e, '/news')).text();
+  assert.equal((index.match(/<img src="\/news\/thumb\/2026-11-27\//g) || []).length, 4);
+
+  const page = await (await call(e, '/news/2026-11-27')).text();
+  assert.match(page, /class="news-gallery"/);
+  assert.match(page, new RegExp(`href="#save-1"><img src="/news/thumb/2026-11-27/${ids[0]}.webp"`));
+  assert.match(page, /<li class="news-item" id="save-3">/);
+  assert.doesNotMatch(page, /img\.example/, 'publisher image URLs never reach the page');
+
+  // No Images binding (as in tests): a placeholder, cached for a day.
+  const ph = await call(e, `/news/thumb/2026-11-27/${ids[0]}.webp`);
+  assert.equal(ph.headers.get('content-type'), 'image/svg+xml');
+  assert.equal(ph.headers.get('cache-control'), 'public, max-age=86400');
+
+  // With Images and R2: fetched once, resized, stored, then served from R2.
+  const stored = new Map();
+  e.MEDIA = { get: async (k) => (stored.has(k) ? { body: stored.get(k) } : null), put: async (k, v) => stored.set(k, v) };
+  let fetched = [];
+  e.IMAGES = { input: () => ({ transform: () => ({ output: async () => ({ response: () => new Response(new Uint8Array([1, 2, 3])) }) }) }) };
+  const fetchImage = async (url) => {
+    fetched.push(url);
+    return new Response(new Uint8Array([9]), { headers: { 'content-type': 'image/jpeg' } });
+  };
+  const thumb = (id) => handleSite(request(`/news/thumb/2026-11-27/${id}.webp`), e, { ...deps, fetchImage });
+  const first = await thumb(ids[0]);
+  assert.equal(first.headers.get('content-type'), 'image/webp');
+  assert.match(first.headers.get('cache-control'), /immutable/);
+  await thumb(ids[0]);
+  assert.deepEqual(fetched, ['https://img.example/0.jpg'], 'fetched once');
+  assert.equal((await thumb('0123456789abcdef')).status, 404);
+
+  // A publisher that refuses gets the placeholder, not an error.
+  const refusing = await handleSite(request(`/news/thumb/2026-11-27/${ids[2]}.webp`), e, { ...deps, fetchImage: async () => new Response('no', { status: 403 }) });
+  assert.equal(refusing.headers.get('content-type'), 'image/svg+xml');
+});

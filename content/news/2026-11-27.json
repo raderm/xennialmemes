@@ -15,6 +15,7 @@
       "source": "The New Republic",
       "author": "Timothy Noah",
       "published": "2026-11-20",
+      "image": "https://images.newrepublic.com/b75f24d6c79a3aec594786cb799cfc172f13f620.jpeg?w=1200&h=630&crop=faces&fit=crop&fm=jpg",
       "summary": "Eric Ueland, a Russell Vought ally, has been nominated to lead the Government Accountability Office for a 15-year term. Noah argues that the pick, made without Democrats in the process, could weaken the watchdog's scrutiny of the administration."
     },
     {
@@ -23,6 +24,7 @@
       "source": "Taskade Blog",
       "author": "Taskade Team",
       "published": "2026-11-12",
+      "image": "https://www.taskade.com/static_images/blog/ai-story-games/colossal-cave-adventure-1977.png",
       "summary": "A vendor's guide to 20 AI tools for interactive fiction, organized by whether you want a game master, a co-writer, or a way to publish. It concedes the tools still have trouble keeping stories consistent."
     },
     {
@@ -31,6 +33,7 @@
       "source": "Foreign Policy",
       "author": "James Palmer",
       "published": "2026-11-23",
+      "image": "https://foreignpolicy.com/wp-content/uploads/2026/11/jensen-huang-GettyImages-2205754284.jpg",
       "summary": "“Trump has put his pocketbook first and U.S. interests last.” Palmer argues that reinstating Jensen Huang as Nvidia CEO, despite warnings about ties to Chinese chip-evasion efforts, hands Beijing a win."
     },
     {
@@ -39,6 +42,7 @@
       "source": "The Atlantic",
       "author": "Tyler Austin Harper",
       "published": "2026-11-25",
+      "image": "https://cdn.theatlantic.com/thumbor/ajeMLwzIRSEWHHTltI75rcjXoW0=/0x0:3840x2160/960x540/media/img/mt/2026/11/The_False_Radicalism_of_Grand_Theft_Auto_VI-1/original.jpg",
       "summary": "Harper is curious about the praise for GTA VI but plans to skip it, citing the violence and the enormous time it demands. He points out the irony of a game that critiques modern life while asking players to tune out of it."
     },
     {
@@ -47,6 +51,7 @@
       "source": "The Nation",
       "author": "Elie Mystal",
       "published": "2026-11-24",
+      "image": "https://www.thenation.com/wp-content/uploads/2026/11/GettyImages-2305371791.jpg?format=jpg",
       "summary": "Mystal argues that GTA counts as art because of the meaningful choices it gives players and its detailed satire of American life. He worries that AI-made games could lose that human touch."
     }
   ]

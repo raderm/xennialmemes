@@ -24,6 +24,22 @@ export const LIMITS = {
 };
 
 const SLUG = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * A short, stable id for an article's image URL (two 32-bit FNV-1a hashes):
+ * names the thumbnail in R2 and in its address, so a new image gets a new
+ * address and old ones can be cached forever.
+ */
+export function thumbId(url) {
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let i = 0; i < url.length; i++) {
+    const c = url.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ c, 0x811c9dc5) >>> 0;
+  }
+  return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
+}
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const isNewsSlug = (slug) => SLUG.test(String(slug || '')) && !Number.isNaN(Date.parse(`${slug}T00:00:00Z`));
@@ -87,6 +103,11 @@ export function normalizeNews(input) {
       published: clean(raw.published),
       summary: clean(raw.summary)
     };
+    // Optional lead image (Reader's image_url). Shown as a thumbnail the site copies and resizes.
+    const image = raw.image ? safeHref(raw.image) : '';
+    if (raw.image && !/^https:\/\//i.test(image)) return { error: `${at}.image must be an https link.` };
+    if (image.length > 2000) return { error: `${at}.image is too long.` };
+    if (image) Object.assign(item, { image, thumb: thumbId(image) });
     if (!item.title) return { error: `${at}.title is required.` };
     if (item.title.length > LIMITS.itemTitle) return { error: `${at}.title is too long.` };
     if (item.source.length > LIMITS.itemSource) return { error: `${at}.source is too long.` };
@@ -157,14 +178,24 @@ export async function getNews(db, slug) {
   }
 }
 
-/** The listing: newest first, without the items themselves. */
+/** How many thumbnails a week shows on the /news listing. */
+export const LISTING_THUMBS = 5;
+
+/** The listing: newest first, each with a sample of its thumbnails (not the full items). */
 export async function listNews(db, { limit = 200 } = {}) {
   try {
     const { results } = await db
-      .prepare('SELECT slug, title, description, item_count, week_start, week_end, published_at, updated_at FROM xm_news ORDER BY published_at DESC LIMIT ?')
+      .prepare('SELECT slug, title, description, item_count, week_start, week_end, published_at, updated_at, items FROM xm_news ORDER BY published_at DESC LIMIT ?')
       .bind(limit)
       .all();
-    return results;
+    return results.map(({ items, ...row }) => ({
+      ...row,
+      thumbs: JSON.parse(items || '[]')
+        .map((item, index) => ({ ...item, index }))
+        .filter((i) => i.thumb)
+        .slice(0, LISTING_THUMBS)
+        .map((i) => ({ thumb: i.thumb, title: i.title, source: i.source, index: i.index }))
+    }));
   } catch {
     return [];
   }
