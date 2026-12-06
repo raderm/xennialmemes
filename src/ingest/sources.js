@@ -155,11 +155,11 @@ const RESOLVE_SYSTEM = `You find the official home on the web of the maker of a 
 Find the maker's OWN site, in this order of preference:
 1. A webcomic, publication or show: its official home page.
 2. An artist, cartoonist or author: their personal website.
-3. If they have no personal website: a profile they run themselves and point people to (for example Bluesky, Instagram, Threads, Mastodon, Substack, Patreon, Webtoon). Prefer one linked from their own pages or clearly theirs.
+3. If they have no personal website: a profile they run themselves and point people to (for example Bluesky, Instagram, Threads, Mastodon, Substack, Patreon, Webtoon; never X). Prefer one linked from their own pages or clearly theirs.
 4. A historical figure a quote is credited to: their article on English Wikipedia (https://en.wikipedia.org/wiki/...).
 If none of these exists, give url null: the site will credit them by name with no link.
 
-Never give a fan wiki, an aggregator or reposting site, a store or merchandise listing, a quote collection, a news article about them, or a search page. Prefer the shortest URL that is clearly theirs (the home page, not one comic). If the name is too common or vague to tell who is meant, or the evidence doesn't really name a maker, answer found false. Use web search to confirm; don't rely on memory alone.
+Never give an X (Twitter) link: the site does not link to X, so if X is their only home, give url null. Never give a fan wiki, an aggregator or reposting site, a store or merchandise listing, a quote collection, a news article about them, or a search page. Prefer the shortest URL that is clearly theirs (the home page, not one comic). If the name is too common or vague to tell who is meant, or the evidence doesn't really name a maker, answer found false. Use web search to confirm; don't rely on memory alone.
 
 kind is one of: webcomic, artist, author, historical, publication, other. name is how the credit names the source (the comic's title for a webcomic). person_name is the person behind a webcomic or publication when known, else null.
 
@@ -440,7 +440,7 @@ export async function decideSources(db, { apply = [], skip = [] } = {}) {
       continue;
     }
     if (typed && !url) {
-      errors.push({ post_id: row.post_id, error: `${typed} isn't a link that can be shown: use https, and not a reposting or shopping site.` });
+      errors.push({ post_id: row.post_id, error: `${typed} isn't a link that can be shown: use https, and not a site the credits never link to (reposting sites, stores, X).` });
       continue;
     }
     if (kind === 'historical' && url && !isWikipediaArticle(url)) {

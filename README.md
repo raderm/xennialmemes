@@ -210,7 +210,8 @@ credits them under the description and links to their own site:
 > COMIC BY Randall Munroe · xkcd ↗ &nbsp;·&nbsp; ART BY Sarah Andersen · instagram.com/sarahandersen ↗ &nbsp;·&nbsp; QUOTE ATTRIBUTED TO Mark Twain ↗ on Wikipedia &nbsp;·&nbsp; WORDS BY Jane Doe
 
 The link goes to the webcomic's or publication's home page, the person's own
-site, or, when they have none, a profile they run and point to themselves. A
+site, or, when they have none, a profile they run and point to themselves
+(never X: the site doesn't link there, so an X-only maker is credited by name). A
 quote credited to a historical figure links to English Wikipedia. When there is
 none of these, the credit is the name alone. The page's structured data names
 the maker as the image's `creator` (not for quoted historical figures). Claude

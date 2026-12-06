@@ -28,9 +28,10 @@ export const CREDIT_VERB = {
 export const normalizeKind = (kind) => (KINDS.includes(kind) ? kind : 'other');
 
 /**
- * Hosts that are never a creator's own site: reposting sites, meme aggregators,
- * stores and shorteners. Links there are refused, and the resolve step tells
- * Claude's web search to skip them.
+ * Hosts the site never links to: reposting sites, meme aggregators, stores and
+ * shorteners (never a creator's own site), plus X, which the site chooses not
+ * to link to. Links there are refused, a credit with one shows the name only,
+ * and the resolve step tells Claude's web search to skip them.
  */
 export const BLOCKED_HOSTS = [
   'pinterest.com',
@@ -56,7 +57,10 @@ export const BLOCKED_HOSTS = [
   't.co',
   'linktr.ee',
   'fandom.com',
-  'tumblr.com'
+  'tumblr.com',
+  // X (formerly Twitter): by choice, never linked, including its old address.
+  'x.com',
+  'twitter.com'
 ];
 
 /**
@@ -68,8 +72,6 @@ const SHARED_HOSTS = [
   'wikipedia.org',
   'bsky.app',
   'instagram.com',
-  'twitter.com',
-  'x.com',
   'facebook.com',
   'threads.net',
   'tiktok.com',
@@ -308,7 +310,7 @@ export async function updateSource(db, id, { name, person_name: personName, kind
   let link = existing.url;
   if (url !== undefined) {
     link = String(url ?? '').trim() ? cleanUrl(url) : null;
-    if (String(url ?? '').trim() && !link) return { error: 'Use an https link, and not a reposting or shopping site.', status: 400 };
+    if (String(url ?? '').trim() && !link) return { error: 'Use an https link, and not a site the credits never link to (reposting sites, stores, X).', status: 400 };
   }
   const k = kind === undefined ? existing.kind : normalizeKind(kind);
   if (k === 'historical' && link && !isWikipediaArticle(link)) return { error: 'Historical figures link to their English Wikipedia article.', status: 400 };
