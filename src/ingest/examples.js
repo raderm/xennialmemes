@@ -2,14 +2,14 @@
  * Short examples for tags. A chip reads "Time out!" instead of "Saved by the
  * Bell"; the tag page keeps the plain name for search (see render.js).
  *
- *   planExamples(env)   one Claude call per batch of tags; writes nothing
+ *   planExamples(env)   one model call per batch of tags (Workers AI or Claude); writes nothing
  *   (apply goes through setTagExamples in src/lib/tags.js)
  *
  * Driven by scripts/tags-examples.js: plan -> read/edit tag-examples.json -> apply.
  */
 import { CATEGORIES, CATEGORY_IDS, vocabulary } from '../lib/tags.js';
 import { VOICE } from '../voice.js';
-import { callTool, callWithFallback, modelFor } from './claude.js';
+import { lightCaller, modelFor } from './claude.js';
 import { usageRecorder } from '../lib/usage.js';
 
 export const EXAMPLE_BATCH = 80;
@@ -57,7 +57,7 @@ const norm = (text) => String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '
  * `taken` are examples already chosen by earlier batches, to avoid repeats.
  * Returns { total, next, proposals: [{tag, label, category, n, example, previous}], problems }.
  */
-export async function planExamples(env, { ask = callWithFallback, offset = 0, limit = EXAMPLE_BATCH, taken = [] } = {}) {
+export async function planExamples(env, { ask = lightCaller(env), offset = 0, limit = EXAMPLE_BATCH, taken = [] } = {}) {
   const all = (await vocabulary(env.DB)).filter((t) => t.n > 0).sort((a, b) => (a.tag < b.tag ? -1 : 1));
   const start = Math.max(0, Number(offset) || 0);
   const size = Math.max(1, Math.min(Number(limit) || EXAMPLE_BATCH, EXAMPLE_BATCH));
@@ -73,7 +73,8 @@ export async function planExamples(env, { ask = callWithFallback, offset = 0, li
   ].join('\n');
   const out = await ask({
     apiKey: env.ANTHROPIC_API_KEY,
-    // Short example phrases are simple writing: the lighter model (CLAUDE_MODEL_LIGHT), if set, with the main one as fallback.
+    // Short example phrases are simple writing: Workers AI (WORKERS_AI_MODEL) when bound, else the lighter
+    // Claude model (CLAUDE_MODEL_LIGHT), with the main one as the last fallback.
     model: modelFor(env, 'light'),
     fallbackModel: modelFor(env),
     system: SYSTEM,
@@ -101,6 +102,6 @@ export async function planExamples(env, { ask = callWithFallback, offset = 0, li
     } else avoid.add(norm(example));
     proposals.push({ tag: tag.tag, label: tag.label, category: tag.category, n: tag.n, example, previous: tag.example || '' });
   }
-  for (const t of batch) if (!seen.has(t.tag)) problems.push(`${t.tag}: Claude gave no example.`);
+  for (const t of batch) if (!seen.has(t.tag)) problems.push(`${t.tag}: the model gave no example.`);
   return { total: all.length, next, proposals, problems };
 }

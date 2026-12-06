@@ -10,6 +10,7 @@
 import { analyticsConfigured } from './analytics.js';
 import { missingSettings } from './contact.js';
 import { countReviews } from './dupes.js';
+import { isWorkersModel } from './workersAi.js';
 
 export const SEVERITY_ORDER = { critical: 0, warning: 1, info: 2 };
 const MIN = 60_000;
@@ -239,9 +240,14 @@ export async function collectAlerts(env, { now = new Date() } = {}) {
   /* Token use: a fallback that costs more, and sudden spikes. */
   const usage = await safe(async () => (await db.prepare('SELECT * FROM xm_usage WHERE day >= ?').bind(new Date(nowMs - 8 * 24 * HOUR).toISOString().slice(0, 10)).all()).results, []);
   const light = env.CLAUDE_MODEL_LIGHT;
-  if (light && light !== env.CLAUDE_MODEL) {
-    const threeDays = new Date(nowMs - 3 * 24 * HOUR).toISOString().slice(0, 10);
-    const fell = usage.filter((r) => r.day >= threeDays && ['tag-intros', 'tag-examples'].includes(r.job) && r.model !== light && r.model !== 'estimate');
+  const threeDays = new Date(nowMs - 3 * 24 * HOUR).toISOString().slice(0, 10);
+  const lightJobs = usage.filter((r) => r.day >= threeDays && ['tag-intros', 'tag-examples'].includes(r.job) && r.model !== 'estimate');
+  if (env.AI && env.WORKERS_AI_MODEL) {
+    // Tag intros and examples should run on Workers AI; Claude rows mean it failed and the job fell back.
+    const fell = lightJobs.filter((r) => !isWorkersModel(r.model));
+    if (fell.length) add({ id: 'workers-ai-fallback', severity: 'info', title: 'Workers AI is not being used for tag writing', detail: `Tag intros or examples ran on ${[...new Set(fell.map((r) => r.model))].join(', ')} instead of ${env.WORKERS_AI_MODEL} in the last 3 days, so Claude did work Cloudflare was meant to do.`, steps: ['Run `npx wrangler tail` during tag upkeep and look for the "Workers AI (...) failed" line, which gives the reason.', 'Check WORKERS_AI_MODEL in wrangler.jsonc names a Workers AI text model that supports JSON mode.', 'To go back to Claude on purpose, set WORKERS_AI_MODEL to "".'] });
+  } else if (light && light !== env.CLAUDE_MODEL) {
+    const fell = lightJobs.filter((r) => r.model !== light);
     if (fell.length) add({ id: 'light-fallback', severity: 'info', title: 'The cheaper model is not being used', detail: `Tag intros or examples ran on ${[...new Set(fell.map((r) => r.model))].join(', ')} instead of ${light}, so the site is paying for the larger model and a wasted first try.`, steps: ['Check CLAUDE_MODEL_LIGHT in wrangler.jsonc is a valid model name for your account; it may not support structured outputs.', 'Or set CLAUDE_MODEL_LIGHT to the same value as CLAUDE_MODEL to stop the wasted retry.'] });
   }
   const today = now.toISOString().slice(0, 10);
@@ -252,7 +258,7 @@ export async function collectAlerts(env, { now = new Date() } = {}) {
   if (history.length >= 3) {
     const avg = history.reduce((a, b) => a + b, 0) / history.length;
     if (todayTotal > 200_000 && todayTotal > avg * 3) {
-      add({ id: 'usage-spike', severity: 'warning', title: 'Claude use is far above normal today', detail: `${Math.round(todayTotal / 1000).toLocaleString('en-US')}k tokens so far today against a ${Math.round(avg / 1000).toLocaleString('en-US')}k daily average over the last ${history.length} days.`, steps: ['Open Stats, then "Claude usage", to see which job is responsible.', 'Captions: a large upload is the usual reason, and is fine. Rewrites and tag jobs: check nobody left "Propose 5 more" or a consolidation running.', 'If it looks like a loop, remove the Drive folder\'s sharing or unset ANTHROPIC_API_KEY (`npx wrangler secret delete ANTHROPIC_API_KEY`) until you find it.'], link: { href: '/admin/stats', label: 'Open Stats' } });
+      add({ id: 'usage-spike', severity: 'warning', title: 'Claude use is far above normal today', detail: `${Math.round(todayTotal / 1000).toLocaleString('en-US')}k tokens so far today against a ${Math.round(avg / 1000).toLocaleString('en-US')}k daily average over the last ${history.length} days.`, steps: ['Open Stats, then "AI usage", to see which job is responsible.', 'Captions: a large upload is the usual reason, and is fine. Rewrites and tag jobs: check nobody left "Propose 5 more" or a consolidation running.', 'If it looks like a loop, remove the Drive folder\'s sharing or unset ANTHROPIC_API_KEY (`npx wrangler secret delete ANTHROPIC_API_KEY`) until you find it.'], link: { href: '/admin/stats', label: 'Open Stats' } });
     }
   }
 

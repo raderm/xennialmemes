@@ -4,15 +4,19 @@
  *
  *   1. Prune: drop tags no post uses any more.
  *   2. Organize: when tags were added since the last review, show Claude the
- *      whole vocabulary and apply what it finds: duplicates and synonyms are
+ *      new tags and their closest relatives (found with Workers AI embeddings,
+ *      src/lib/tagEmbeddings.js; the whole vocabulary when those aren't
+ *      available) and apply what it finds: duplicates and synonyms are
  *      merged (the old slug becomes an alias, so /tag/<old> redirects), and
  *      labels and categories are fixed. Set TAG_AUTOMERGE=false to keep
  *      merges out of it.
  *   3. Describe: write a one- or two-sentence intro for each tag page that
- *      has at least TAG_DESCRIBE_MIN posts and no description yet.
+ *      has at least TAG_DESCRIBE_MIN posts and no description yet (Workers AI
+ *      when WORKERS_AI_MODEL is set, else the lighter Claude model).
  */
-import { callTool, callWithFallback, modelFor } from './claude.js';
+import { callTool, lightCaller, modelFor } from './claude.js';
 import { usageRecorder } from '../lib/usage.js';
+import { reviewShortlist, tagVectors } from '../lib/tagEmbeddings.js';
 import { CATEGORIES, CATEGORY_IDS, invalidateTagCounts, mergeTag, updateTag, vocabulary } from '../lib/tags.js';
 
 const MAX_MERGES = 25;
@@ -80,12 +84,12 @@ const DESCRIBE_TOOL = {
 
 const SYSTEM = `You maintain the tag vocabulary of xennialmemes.com, a meme site for Xennials (born roughly 1977-1983: analog childhood, digital adulthood). Tags are how visitors browse, so the vocabulary should be small, consistent and specific. Categories: ${CATEGORIES.map((c) => `${c.id} = ${c.label}`).join('; ')}.`;
 
-export async function runTagUpkeep(env, { call = callTool, log = console } = {}) {
+export async function runTagUpkeep(env, { call = callTool, log = console, vectors: getVectors = tagVectors } = {}) {
   const db = env.DB;
   const model = modelFor(env);
-  // Writing short tag intros is simple work: it uses the lighter model (CLAUDE_MODEL_LIGHT) when one is set.
-  const callIntros = call === callTool ? callWithFallback : call;
-  const summary = { pruned: 0, merged: [], updated: 0, described: 0 };
+  // Writing short tag intros is simple work: Workers AI (WORKERS_AI_MODEL) when bound, else the lighter Claude model.
+  const callIntros = call === callTool ? lightCaller(env, { log }) : call;
+  const summary = { pruned: 0, merged: [], updated: 0, described: 0, reviewed: 0, shortlisted: false };
 
   // 1. Prune tags with no posts at all (hidden posts still count, so unhiding works).
   const prune = await db
@@ -102,7 +106,15 @@ export async function runTagUpkeep(env, { call = callTool, log = console } = {})
   // 2. Organize, but only when something is new since the last review.
   const fresh = vocab.filter((t) => !t.reviewed_at);
   if (fresh.length && vocab.length >= 2) {
-    const list = vocab.map((t) => `${t.tag} | ${t.label} | ${t.category} | ${t.n}${t.reviewed_at ? '' : ' | NEW'}`).join('\n');
+    // Show Claude the new tags and their nearest relatives rather than every tag, when embeddings are available.
+    const shortlist = reviewShortlist(vocab, await getVectors(env, vocab, { log }), fresh);
+    const shown = shortlist || vocab;
+    summary.reviewed = shown.length;
+    summary.shortlisted = Boolean(shortlist);
+    const list = shown.map((t) => `${t.tag} | ${t.label} | ${t.category} | ${t.n}${t.reviewed_at ? '' : ' | NEW'}`).join('\n');
+    const intro = shortlist
+      ? `Here are the tags added since the last review (marked NEW), each listed with the existing tags closest to it in meaning; the rest of the vocabulary is not shown. Each line is slug | label | category | posts | NEW. Does each NEW tag duplicate one of the tags listed, and are its label and category right?`
+      : `Here is the full tag list (slug | label | category | posts | NEW if added since the last review). Look hardest at the NEW tags: does each duplicate an existing tag, and are its label and category right?`;
     const result = await call({
       apiKey: env.ANTHROPIC_API_KEY,
       model,
@@ -113,7 +125,7 @@ export async function runTagUpkeep(env, { call = callTool, log = console } = {})
       content: [
         {
           type: 'text',
-          text: `Here is the full tag list (slug | label | category | posts | NEW if added since the last review). Look hardest at the NEW tags: does each duplicate an existing tag, and are its label and category right?\n\n${list}`
+          text: `${intro}\n\n${list}`
         }
       ]
     });

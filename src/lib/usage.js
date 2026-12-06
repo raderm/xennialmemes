@@ -1,7 +1,7 @@
 /**
- * Claude token accounting. Every Claude answer says how many tokens it used;
- * this keeps a running total per day, job and model so the stats page can show
- * where the tokens go. Tokens only, no prices, and never the prompts or replies.
+ * AI token accounting. Every Claude and Workers AI answer says how many tokens
+ * it used; this keeps a running total per day, job and model so the stats page
+ * can show where the tokens go (Workers AI models are the ones named "@cf/..."). Tokens only, no prices, and never the prompts or replies.
  */
 export const JOBS = {
   captions: 'New meme captions',
@@ -11,6 +11,7 @@ export const JOBS = {
   'tag-intros': 'Tag intros',
   'tag-consolidation': 'Tag consolidation',
   'tag-examples': 'Tag examples',
+  'tag-embeddings': 'Tag embeddings',
   'captions-est': 'New meme captions (estimated)',
   'rewrites-est': 'Voice rewrites (estimated)',
   'tag-review-est': 'Tag review (estimated)',
