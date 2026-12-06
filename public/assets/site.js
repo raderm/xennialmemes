@@ -971,7 +971,7 @@
         if (!res.ok) note = body.error || `Something went wrong (error ${res.status}).`;
         else if (body.failed?.length) note = `${body.failed.length} failed: ${body.failed[0].error}`;
         else if ('scanned' in body) note = `Checked ${body.scanned} memes: ${body.found} name a maker${body.credited ? `, ${body.credited} credited to known sources` : ''}.`;
-        else if ('looked_up' in body) note = `Looked up ${body.looked_up} name${body.looked_up === 1 ? '' : 's'}${body.credited ? `; ${body.credited} memes matched known sources` : ''}.`;
+        else if ('looked_up' in body) note = `Looked up ${body.looked_up} name${body.looked_up === 1 ? '' : 's'}${body.direct ? `; ${body.direct} linked from the address in the image` : ''}${body.credited ? `; ${body.credited} memes matched known sources` : ''}.`;
         await loadSources(note);
       } finally {
         button.textContent = label;

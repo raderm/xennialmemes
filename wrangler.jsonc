@@ -64,6 +64,7 @@
     "CLAUDE_MODEL_LIGHT": "claude-haiku-5-5",
     "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "TAG_EMBED_MODEL": "@cf/baai/bge-base-en-v1.5",
+    "WORKERS_AI_VISION_MODEL": "@cf/meta/llama-4-scout-17b-16e-instruct",
     "INGEST_BATCH": "5",
     "TAG_AUTOMERGE": "true",
     "TAG_DESCRIBE_MIN": "3",
