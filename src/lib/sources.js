@@ -28,10 +28,9 @@ export const CREDIT_VERB = {
 export const normalizeKind = (kind) => (KINDS.includes(kind) ? kind : 'other');
 
 /**
- * Hosts the site never links to: reposting sites, meme aggregators, stores and
- * shorteners (never a creator's own site), plus X, which the site chooses not
- * to link to. Links there are refused, a credit with one shows the name only,
- * and the resolve step tells Claude's web search to skip them.
+ * Hosts the site never links to and Claude's web search skips: reposting
+ * sites, meme aggregators, meme-maker sites, stores and shorteners (never a
+ * creator's own site), plus X, which the site chooses not to link to.
  */
 export const BLOCKED_HOSTS = [
   'pinterest.com',
@@ -58,15 +57,76 @@ export const BLOCKED_HOSTS = [
   'linktr.ee',
   'fandom.com',
   'tumblr.com',
+  // Meme makers: anyone makes memes there, so they are never the maker.
+  'makeameme.org',
+  'memegenerator.net',
+  'kapwing.com',
+  'mematic.app',
+  'quickmeme.com',
+  'livememe.com',
+  'memecrunch.com',
+  'supermeme.ai',
+  'canva.com',
+  'cheezburger.com',
+  'memebase.com',
+  'funnyjunk.com',
+  'giphy.com',
+  'tenor.com',
+  'imgflip.io',
+  'memecreator.org',
+  'iloveimg.com',
   // X (formerly Twitter): by choice, never linked, including its old address.
   'x.com',
   'twitter.com'
 ];
 
 /**
- * Hosts shared by many people (social profiles, Wikipedia). A profile there is
- * a fine link, but the host alone says nothing about whose it is, so it is
- * never used to match a meme to a source.
+ * Personal social media and profile pages: never linked. A credit links a
+ * maker's own site (or Wikipedia for a historical figure), not their accounts.
+ * Claude's web search may still read them to find that site. Fediverse
+ * profiles on any server are caught by their /@name address (see cleanUrl).
+ */
+export const SOCIAL_HOSTS = [
+  'bsky.app',
+  'bsky.social',
+  'instagram.com',
+  'facebook.com',
+  'fb.com',
+  'fb.me',
+  'threads.net',
+  'threads.com',
+  'tiktok.com',
+  'youtube.com',
+  'youtu.be',
+  'linkedin.com',
+  'snapchat.com',
+  'mastodon.social',
+  'mastodon.online',
+  'mstdn.social',
+  'twitch.tv',
+  'discord.gg',
+  'discord.com',
+  'vk.com',
+  'weibo.com',
+  'cara.app',
+  'deviantart.com',
+  'patreon.com',
+  'ko-fi.com',
+  'buymeacoffee.com',
+  'beacons.ai',
+  'carrd.co',
+  'about.me',
+  'lnk.bio',
+  'bio.link'
+];
+
+/** Links never shown in a credit: blocked hosts and social profiles. */
+const NO_LINK_HOSTS = [...BLOCKED_HOSTS, ...SOCIAL_HOSTS];
+
+/**
+ * Hosts shared by many people (Wikipedia, comic and blog platforms). The host
+ * alone says nothing about whose page it is, so it is never used to match a
+ * meme to a source.
  */
 const SHARED_HOSTS = [
   'wikipedia.org',
@@ -219,7 +279,10 @@ export function cleanUrl(raw) {
   }
   if (url.protocol === 'http:') url.protocol = 'https:';
   if (url.protocol !== 'https:' || url.username || url.password || !url.hostname.includes('.')) return null;
-  if (onHost(url.hostname.toLowerCase().replace(/^www\./, ''), BLOCKED_HOSTS)) return null;
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  if (onHost(host, NO_LINK_HOSTS)) return null;
+  // A profile on any Mastodon-style server: https://server/@name (blogs like Medium keep theirs).
+  if (/^\/@[^/]+\/?$/.test(url.pathname) && !onHost(host, ['medium.com', 'substack.com'])) return null;
   url.hash = '';
   return url.toString().slice(0, 500);
 }
@@ -234,7 +297,7 @@ export const isWikipediaArticle = (url) => /^https:\/\/en\.(m\.)?wikipedia\.org\
  */
 export async function checkUrl(raw, { kind, fetchImpl = fetch, timeoutMs = 8000 } = {}) {
   const url = cleanUrl(raw);
-  if (!url) return { ok: false, reason: 'not an https link, or a site that is never a creator’s own' };
+  if (!url) return { ok: false, reason: 'not an https link to their own site (social profiles, meme makers, reposting sites, stores and X are never linked)' };
   if (kind === 'historical' && !isWikipediaArticle(url)) return { ok: false, reason: 'historical figures link to their English Wikipedia article' };
   let res;
   try {
@@ -247,7 +310,7 @@ export async function checkUrl(raw, { kind, fetchImpl = fetch, timeoutMs = 8000 
     return { ok: false, reason: `could not load it (${err?.name === 'TimeoutError' ? 'timed out' : err?.message || 'network error'})` };
   }
   const final = cleanUrl(res.url || url);
-  if (!final) return { ok: false, reason: `it redirects to ${hostOf(res.url) || 'a site'} that is never a creator’s own` };
+  if (!final) return { ok: false, reason: `it redirects to ${hostOf(res.url) || 'a site'}, which credits never link to` };
   // Some sites refuse robots (403/429) but load fine in a browser: that still counts as a real site.
   if (!res.ok && ![403, 429].includes(res.status)) return { ok: false, reason: `the site answered ${res.status}` };
   if (res.ok && /text\/html/i.test(res.headers.get('content-type') || '')) {
@@ -356,7 +419,7 @@ export async function updateSource(db, id, { name, person_name: personName, kind
   let link = existing.url;
   if (url !== undefined) {
     link = String(url ?? '').trim() ? cleanUrl(url) : null;
-    if (String(url ?? '').trim() && !link) return { error: 'Use an https link, and not a site the credits never link to (reposting sites, stores, X).', status: 400 };
+    if (String(url ?? '').trim() && !link) return { error: 'Use an https link to their own site: not a social media profile, a meme maker, a reposting site, a store or X.', status: 400 };
   }
   const k = kind === undefined ? existing.kind : normalizeKind(kind);
   if (k === 'historical' && link && !isWikipediaArticle(link)) return { error: 'Historical figures link to their English Wikipedia article.', status: 400 };
@@ -469,4 +532,4 @@ export const SOURCE_HINT_SCHEMA = {
   required: ['name', 'kind', 'evidence']
 };
 
-export const SOURCE_RULES = `Source: fill in source_hint only when the image itself names who made it or who is quoted: a signature, a watermark, a handle, a web address, a copyright line, a webcomic's title panel, or a quote followed by a name. Copy the name as written. Never guess a maker from drawing style, a familiar template or what you know about a comic, and never name a person the image doesn't name. A screenshot of a social media post names its poster only when the poster is identifiable: a person's real name, or an established creator (a webcomic, a known artist or writer). A reaction image or stock photo with no credit names no one. Ignore these, they are not makers: watermarks or names of meme generators, apps and sharing sites where anyone makes or posts memes (Imgflip, Mematic, Kapwing, iFunny, 9GAG, Reddit, Imgur, Tumblr and the like), and handles or page names of anonymous accounts that collect or repost memes (a Tumblr blog, Facebook page, Instagram or TikTok account such as "@dailymemedose" or "Sarcastic Moms Club"). When the only name in the image is one of these, there is no source. Kinds: webcomic (a comic series), artist (an illustrator or cartoonist named as a person), author (a writer or poster), historical (a quote credited to a historical figure), publication (a newspaper, magazine, show or studio), other. When nothing in the image names a maker, use name "" and kind "none".`;
+export const SOURCE_RULES = `Source: fill in source_hint only when the image itself names who made it or who is quoted: a signature, a watermark, a handle, a web address, a copyright line, a webcomic's title panel, or a quote followed by a name. Copy the name as written. Never guess a maker from drawing style, a familiar template or what you know about a comic, and never name a person the image doesn't name. A screenshot of a social media post names its poster only when the poster is identifiable: a person's real name, or an established creator (a webcomic, a known artist or writer). A reaction image or stock photo with no credit names no one. Ignore these, they are not makers: watermarks or names of any meme maker or meme generator, app or sharing site where anyone makes or posts memes (Imgflip, Mematic, Kapwing, iFunny, 9GAG, Reddit, Imgur, Tumblr and the like), and handles or page names of anonymous accounts that collect or repost memes (a Tumblr blog, Facebook page, Instagram or TikTok account such as "@dailymemedose" or "Sarcastic Moms Club"). When the only name in the image is one of these, there is no source. Kinds: webcomic (a comic series), artist (an illustrator or cartoonist named as a person), author (a writer or poster), historical (a quote credited to a historical figure), publication (a newspaper, magazine, show or studio), other. When nothing in the image names a maker, use name "" and kind "none".`;

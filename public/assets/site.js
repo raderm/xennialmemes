@@ -907,7 +907,7 @@
           kindSelect(p.kind, { 'data-field': 'kind' }),
           el('label', { text: 'Person behind it (optional)' }),
           el('input', { type: 'text', value: p.person_name || '', maxlength: 120, 'data-field': 'person_name' }),
-          el('label', { text: 'Link (empty = credit by name only)' }),
+          el('label', { text: 'Link: their own site, no social media (empty = name only, for notable people)' }),
           el('input', { type: 'url', value: p.url || '', maxlength: 500, 'data-field': 'url' }),
           el('p', { class: 'rewrite-old' }, el('strong', { text: 'Shows as: ' })),
           preview
@@ -971,7 +971,7 @@
         if (!res.ok) note = body.error || `Something went wrong (error ${res.status}).`;
         else if (body.failed?.length) note = `${body.failed.length} failed: ${body.failed[0].error}`;
         else if ('scanned' in body) note = `Checked ${body.scanned} memes: ${body.found} name a maker${body.credited ? `, ${body.credited} credited to known sources` : ''}.`;
-        else if ('looked_up' in body) note = `Looked up ${body.looked_up} name${body.looked_up === 1 ? '' : 's'}${body.dropped ? `; ${body.dropped} weren't identifiable makers and were dropped` : ''}${body.credited ? `; ${body.credited} memes matched known sources` : ''}.`;
+        else if ('looked_up' in body) note = `Looked up ${body.looked_up} name${body.looked_up === 1 ? '' : 's'}${body.dropped ? `; ${body.dropped} dropped (not an identifiable or notable maker, or no site of their own)` : ''}${body.credited ? `; ${body.credited} memes matched known sources` : ''}.`;
         await loadSources(note);
       } finally {
         button.textContent = label;
