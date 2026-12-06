@@ -12,6 +12,7 @@
 
 export const DEFAULT_TEXT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 export const DEFAULT_EMBED_MODEL = '@cf/baai/bge-base-en-v1.5';
+export const DEFAULT_VISION_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
 
 /** Texts per embedding request (the bge models take up to 100). */
 export const EMBED_BATCH = 100;
@@ -19,14 +20,25 @@ export const EMBED_BATCH = 100;
 /** True for a Workers AI model name, as recorded in the usage table. */
 export const isWorkersModel = (model) => /^@(cf|hf)\//.test(String(model || ''));
 
-/** Claude-style content (a string, or text blocks) as one plain string. */
-const contentText = (content) =>
-  typeof content === 'string'
-    ? content
-    : (content || [])
-        .filter((block) => block?.type === 'text')
-        .map((block) => block.text)
-        .join('\n\n');
+/**
+ * Claude-style content (a string, or text and image blocks) as a Workers AI
+ * user message: one plain string, or, when there are images, an array of text
+ * and image_url parts (vision models take images only as data: URIs).
+ */
+function userContent(content) {
+  if (typeof content === 'string') return content;
+  const blocks = content || [];
+  const text = blocks
+    .filter((block) => block?.type === 'text')
+    .map((block) => block.text)
+    .join('\n\n');
+  const images = blocks.filter((block) => block?.type === 'image' && block.source?.type === 'base64');
+  if (!images.length) return text;
+  return [
+    ...images.map((block) => ({ type: 'image_url', image_url: { url: `data:${block.source.media_type};base64,${block.source.data}` } })),
+    ...(text ? [{ type: 'text', text }] : [])
+  ];
+}
 
 function parseAnswer(out) {
   // Older models answer { response: object|string }, newer ones OpenAI-style { choices: [...] }.
@@ -55,7 +67,7 @@ export async function callWorkersAi({ ai, model = DEFAULT_TEXT_MODEL, system, co
   const out = await ai.run(model, {
     messages: [
       { role: 'system', content: systemText },
-      { role: 'user', content: contentText(content) }
+      { role: 'user', content: userContent(content) }
     ],
     max_tokens: maxTokens,
     response_format: { type: 'json_schema', json_schema: tool.input_schema }

@@ -884,6 +884,22 @@
       ...failed.map((f) => el('li', {}, el('a', { href: `/p/${f.slug}`, target: '_blank', text: f.name || f.title }), `: ${f.error || 'no reason recorded'}`))
     );
 
+    const ruled = $('[data-sources-ruled-out]');
+    const out = body.ruled_out || [];
+    ruled.hidden = !out.length;
+    $('ul', ruled).replaceChildren(
+      ...out.map((r) => {
+        const again = el('button', { type: 'button', class: 'button-quiet', text: 'Look up again' });
+        again.addEventListener('click', async () => {
+          again.disabled = true;
+          const res = await siteFetch('/admin/sources/relookup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name_key: r.name_key }) });
+          const b = await res.json().catch(() => ({}));
+          await loadSources(res.ok ? `${r.name} will be looked up again after the next Drive check (or press "Look up waiting names now").` : b.error || `Something went wrong (error ${res.status}).`);
+        });
+        return el('li', {}, el('strong', { text: r.name }), ` (${r.memes} meme${r.memes === 1 ? '' : 's'}): ${r.reason} `, again);
+      })
+    );
+
     // Proposals arrive grouped by name: one decision per name, with every meme that names it shown.
     const groups = new Map();
     for (const p of body.proposals) {
@@ -973,7 +989,7 @@
         else if ('scanned' in body) note = `Checked ${body.scanned} memes: ${body.found} name a maker${body.credited ? `, ${body.credited} credited to known sources` : ''}.`;
         else if ('rechecked' in body)
           note = `Removed ${body.removed} credit source${body.removed === 1 ? '' : 's'}, dropped ${body.dropped} waiting name${body.dropped === 1 ? '' : 's'}, removed ${body.delinked} link${body.delinked === 1 ? '' : 's'}, re-checked ${body.rechecked}${body.remaining ? `; ${body.remaining} still to re-check (press again, or it continues after each Drive check)` : ''}.`;
-        else if ('looked_up' in body) note = `Looked up ${body.looked_up} name${body.looked_up === 1 ? '' : 's'}${body.dropped ? `; ${body.dropped} dropped (not an identifiable or notable maker, or no site of their own)` : ''}${body.credited ? `; ${body.credited} memes matched known sources` : ''}.`;
+        else if ('looked_up' in body) note = `Looked up ${body.looked_up} name${body.looked_up === 1 ? '' : 's'}${body.direct ? `; ${body.direct} linked from the address in the image` : ''}${body.reused ? `; ${body.reused} already ruled out before` : ''}${body.dropped ? `; ${body.dropped} dropped (not an identifiable or notable maker, or no site of their own)` : ''}${body.credited ? `; ${body.credited} memes matched known sources` : ''}.`;
         await loadSources(note);
       } finally {
         button.textContent = label;

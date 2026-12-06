@@ -137,16 +137,13 @@ export async function callWithFallback({ model, fallbackModel, ...rest }) {
 }
 
 /**
- * The caller for simple writing jobs (tag intros, tag examples). When the
- * Workers AI binding is present and WORKERS_AI_MODEL is set, the job runs on
- * Cloudflare first; if that fails or the answer is unusable, it runs on Claude
- * (CLAUDE_MODEL_LIGHT, then CLAUDE_MODEL) instead, so the job never stops
- * because of Workers AI. Set WORKERS_AI_MODEL to "" to use Claude only.
+ * A caller that runs a job on Workers AI `model` first and on Claude when
+ * that fails or the answer is unusable, so a job never stops because of
+ * Workers AI. With no AI binding or no model name it is Claude alone.
  *
  * Takes and returns the same arguments as callWithFallback.
  */
-export function lightCaller(env, { workers = callWorkersAi, claude = callWithFallback, log = console } = {}) {
-  const model = env?.WORKERS_AI_MODEL;
+export function workersCaller(env, model, { workers = callWorkersAi, claude = callWithFallback, log = console } = {}) {
   if (!env?.AI || !model) return claude;
   return async (args) => {
     try {
@@ -157,3 +154,10 @@ export function lightCaller(env, { workers = callWorkersAi, claude = callWithFal
     }
   };
 }
+
+/**
+ * The caller for simple writing jobs (tag intros, tag examples): Workers AI
+ * WORKERS_AI_MODEL, then Claude (CLAUDE_MODEL_LIGHT, then CLAUDE_MODEL). Set
+ * WORKERS_AI_MODEL to "" to use Claude only.
+ */
+export const lightCaller = (env, opts) => workersCaller(env, env?.WORKERS_AI_MODEL, opts);

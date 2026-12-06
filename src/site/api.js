@@ -351,6 +351,7 @@ export async function handleSiteApi(request, env, deps) {
         return json(200, {
           proposals: await finder.listSourceProposals(db),
           failures: await finder.listSourceFailures(db),
+          ruled_out: await finder.listRuledOut(db),
           counts: await finder.sourceCounts(db),
           registry: await sources.listSources(db),
           kinds: sources.KINDS
@@ -379,6 +380,12 @@ export async function handleSiteApi(request, env, deps) {
           ...(deps.checkUrl ? { check: deps.checkUrl } : {})
         });
         return json(200, { ...result, counts: await finder.sourceCounts(db) });
+      }
+      // POST /api/site/admin/sources/relookup { name_key } — a name ruled out before gets a fresh lookup after the next Drive check.
+      if (method === 'POST' && path === '/admin/sources/relookup') {
+        const input = await readJson(request);
+        const n = await finder.lookUpAgain(db, input.name_key);
+        return n ? json(200, { relookup: n, counts: await finder.sourceCounts(db) }) : json(404, { error: 'No ruled-out memes with that name.' });
       }
       // POST /api/site/admin/sources/decide { apply: [{ post_id, name?, person_name?, kind?, url? }], skip: [post_id] }
       if (method === 'POST' && path === '/admin/sources/decide') {

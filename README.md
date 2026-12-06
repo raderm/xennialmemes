@@ -239,9 +239,18 @@ Edit button are left alone. Needs `migrations-site/0014_source_checks.sql`.
 
 - **New memes:** the caption call also reports any maker the image names. A
   maker already in the registry is credited at once. A new name is looked up
-  after the next Drive check (up to three names per run): Claude searches the
-  web for their site (at most 3 searches, reposting and store sites blocked),
-  then the Worker checks that the link loads and isn't a parked domain.
+  after the next Drive check (up to three names per run). If the image itself
+  shows a web address (a watermark like `xkcd.com`) and that site loads, it is
+  the link, with no AI call at all; social sites, Wikipedia and quotes from
+  historical figures don't count, because a host alone doesn't say whose page
+  it is. A name already ruled out for an earlier meme (not an identifiable or
+  notable maker, or a social username) is ruled out again with no lookup.
+  Otherwise Claude searches the web for their site (at most 2 searches,
+  reposting and store sites blocked), then the Worker checks that the link
+  loads and isn't a parked domain. Either way the result waits for review.
+- **Names ruled out:** listed on the Sources page under "Names ruled out",
+  with how many memes name each. **Look up again** sends a name back for one
+  fresh lookup covering all its memes.
 - **Review:** open **Admin → Sources** (`/admin/sources`). Each new name shows
   the memes that name it, where in the image the name appears, what Claude found
   and the credit line as it will look. Fix any field, then **Apply checked**:
@@ -255,11 +264,19 @@ Edit button are left alone. Needs `migrations-site/0014_source_checks.sql`.
   set or cleared there is never changed by the finder.
 - **Existing memes:** press **Find sources in 10 more memes** on the Sources
   page, or run `npm run sources:backfill` to check them all. Alt text is read
-  first (free); the image is looked at with the light model only when the text
-  names no one.
+  first (free). When the text names no one, the image is looked at by Workers
+  AI (`WORKERS_AI_VISION_MODEL`; see [Workers AI](#workers-ai)). A maker it
+  names is used only if the alt text contains that name too, since a smaller
+  model may "recognize" a comic from its style; otherwise, or if Workers AI
+  fails, the light Claude model looks instead.
 - **Cost:** detection adds a few dozen tokens to each caption. A lookup is one
   Claude call with web search (Claude web search is billed per search, about
-  $10 per 1,000, plus tokens) per new name, not per meme. Tokens show under
+  $10 per 1,000, plus tokens, and the search results count as input tokens)
+  per new name, not per meme, and none for names linked from the image's own
+  address or ruled out before. Lookups run on `SOURCE_LOOKUP_MODEL` (Haiku by
+  default, since every result is reviewed); if the API rejects that model, the
+  lookup retries on `CLAUDE_MODEL`. Set `SOURCE_LOOKUP_MODEL` to `""` to use
+  `CLAUDE_MODEL` for every lookup. A paused search is resent at most twice. Tokens show under
   "Source finding" in AI usage. Web search must be allowed for the
   organization in the Claude Console, or lookups fail with that reason on the
   Sources page.
@@ -291,6 +308,7 @@ built by `blueskyShareUrl` in `src/site/render.js`.
 | See what went wrong | `npm run logs`; files that fail are retried 3 times, and the reason is in the `xm_ingest_error` table |
 | Fix a tag | See [Correcting tags by hand](#tags) |
 | Change captioning model | `CLAUDE_MODEL` in `wrangler.jsonc` (`claude-haiku-5-5` is cheaper, `claude-sonnet-5-5` reads meme text better) |
+| Change the model for source lookups (web search) | `SOURCE_LOOKUP_MODEL` in `wrangler.jsonc`; `""` uses `CLAUDE_MODEL` |
 | Change the model for tag intros and tag examples | `WORKERS_AI_MODEL` in `wrangler.jsonc` (a Workers AI text model with JSON mode). Set it to `""` to use Claude instead: `CLAUDE_MODEL_LIGHT`, retried on `CLAUDE_MODEL` if the API rejects it. See [Workers AI](#workers-ai) |
 | Update engine9 | `npm install @engine9/core@latest @engine9/schemas@latest`, `npm run deploy`, `npx e9core upgrade --url https://xennialmemes.com` |
 
@@ -388,20 +406,21 @@ No real email address belongs in the repo, in `wrangler.jsonc`, or in a page the
 
 ## Workers AI
 
-Some AI work runs on Cloudflare Workers AI (the `AI` binding in `wrangler.jsonc`) instead of Claude, where an open model does the job well enough. Captions, voice rewrites and source finding stay on Claude.
+Some AI work runs on Cloudflare Workers AI (the `AI` binding in `wrangler.jsonc`) instead of Claude, where an open model does the job well enough. Captions, voice rewrites and source lookups by web search stay on Claude. (Source lookups also skip Claude when the image shows a working web address: see [Source links](#source-links).)
 
 | Job | What Workers AI does | Setting |
 |---|---|---|
 | Tag intros and tag examples | Writes them, as JSON (JSON mode) | `WORKERS_AI_MODEL`, default `@cf/meta/llama-3.3-70b-instruct-fp8-fast` |
 | Daily tag review | Embeds each tag's label, so Claude sees only the new tags and their closest existing tags instead of the whole vocabulary | `TAG_EMBED_MODEL`, default `@cf/baai/bge-base-en-v1.5` |
 | Tag consolidation plans | Same embeddings: each batch offers Claude only the existing tags closest to its single-meme tags | `TAG_EMBED_MODEL` |
+| Source backfill image look | Reads signatures, watermarks and handles in older memes; a name it finds must also be in the alt text, or Claude checks instead | `WORKERS_AI_VISION_MODEL`, default `@cf/meta/llama-4-scout-17b-16e-instruct` |
 
 - **Nothing stops when Workers AI fails.** If a Workers AI answer fails or is missing a field, tag intros and examples run on Claude as before, and a "Workers AI is not being used for tag writing" alert appears. If embeddings are missing or fail, the review and consolidation send the full tag list, as before.
 - **Embeddings are stored** in `xm_tag_embedding` (`migrations-site/0013_tag_embeddings.sql`, so run `npm run db:migrate:remote` before deploying). A tag is embedded again only when its label or `TAG_EMBED_MODEL` changes. The first run embeds the whole vocabulary (up to 1,000 tags per run); after that it's only new tags.
 - **When it sends the full list anyway:** on the very first review (every tag is new), and whenever the new tags plus their neighbours would be more than 60% of the vocabulary.
 - **Cost.** Workers AI comes with 10,000 free Neurons a day on both Workers plans, then $0.011 per 1,000 Neurons. Embedding a few hundred short labels and writing a batch of intros fits well inside that.
 - **Local development.** `wrangler dev` runs the `AI` binding against your Cloudflare account, so `npx wrangler login` first. Tests use a stand-in.
-- **Going back to Claude:** set `WORKERS_AI_MODEL` to `""` for the writing jobs. To stop using embeddings, remove the `ai` block from `wrangler.jsonc`, which also turns off the writing jobs on Workers AI.
+- **Going back to Claude:** set `WORKERS_AI_MODEL` to `""` for the writing jobs, or `WORKERS_AI_VISION_MODEL` to `""` for the source image look. To stop using embeddings, remove the `ai` block from `wrangler.jsonc`, which also turns off the writing jobs on Workers AI.
 
 ## AI usage
 

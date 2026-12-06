@@ -793,6 +793,7 @@ export function sourcesPage(env) {
     <button type="button" class="button-quiet" data-sources-recheck>Re-check credits under current rules</button>
   </div>
   <details class="rewrite-failures" data-sources-failures hidden><summary>Why some lookups failed</summary><ul></ul></details>
+  <details class="rewrite-failures" data-sources-ruled-out hidden><summary>Names ruled out (not looked up again)</summary><p class="stats-note">A name turned down once is turned down for every later meme without another web search. Use "Look up again" if that was wrong.</p><ul></ul></details>
   <form data-sources-form hidden>
     <ol class="rewrite-list" data-sources-list></ol>
     <div class="form-row rewrite-actions">

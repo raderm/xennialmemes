@@ -11,9 +11,9 @@ import { sourceCredit } from '../src/site/render.js';
 
 const verify = (t) => (t === 'admin' ? { personId: 1, level: 3, email: 'boss@example.com' } : t === 'member' ? { personId: 2, level: 1 } : null);
 
-/** Captions by Drive file name: "xkcd-…" memes carry an xkcd watermark, "plain-…" ones name no one. */
+/** Captions by Drive file name: "xkcd-…" memes carry an xkcd title panel (no web address, so a lookup is needed), "plain-…" ones name no one. */
 const HINTS = {
-  xkcd: { name: 'xkcd', kind: 'webcomic', evidence: 'watermark xkcd.com bottom right' },
+  xkcd: { name: 'xkcd', kind: 'webcomic', evidence: 'title panel reads xkcd' },
   sarah: { name: 'Sarah Andersen', kind: 'artist', evidence: "signature 'Sarah Andersen' bottom right" },
   twain: { name: 'Mark Twain', kind: 'historical', evidence: 'quote ends — Mark Twain' },
   evil: { name: '<script>alert(1)</script>', kind: 'author', evidence: 'caption' }
@@ -88,7 +88,7 @@ test('a new meme naming a new maker waits for lookup and review; nothing shows u
   assert.equal((await call(env, '/api/site/admin/sources', { session: 'member' })).status, 403);
   const listing = await (await call(env, '/api/site/admin/sources', { session: 'admin' })).json();
   assert.equal(listing.proposals.length, 2);
-  assert.equal(listing.proposals[0].hint.evidence, 'watermark xkcd.com bottom right');
+  assert.equal(listing.proposals[0].hint.evidence, 'title panel reads xkcd');
 
   // One approval credits every meme waiting with that name.
   const id = listing.proposals[0].post_id;
@@ -308,7 +308,7 @@ test('the web-search lookup: tool settings, a paused turn, and a JSON answer', a
   assert.equal(bodies.length, 2);
   const tool = bodies[0].tools[0];
   assert.equal(tool.type, 'web_search_20250305');
-  assert.equal(tool.max_uses, 3);
+  assert.equal(tool.max_uses, 2, "two searches per lookup");
   assert.ok(tool.blocked_domains.includes('pinterest.com'));
   assert.equal(bodies[1].messages[1].role, 'assistant', 'the paused turn is sent back to finish');
   assert.equal(usage.length, 2);
