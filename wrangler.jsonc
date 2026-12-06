@@ -35,6 +35,9 @@
   "images": {
     "binding": "IMAGES"
   },
+  "ai": {
+    "binding": "AI"
+  },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS"
@@ -59,6 +62,8 @@
     "SITE_NAME": "Xennial Memes",
     "CLAUDE_MODEL": "claude-sonnet-5-5",
     "CLAUDE_MODEL_LIGHT": "claude-haiku-5-5",
+    "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "TAG_EMBED_MODEL": "@cf/baai/bge-base-en-v1.5",
     "INGEST_BATCH": "5",
     "TAG_AUTOMERGE": "true",
     "TAG_DESCRIBE_MIN": "3",

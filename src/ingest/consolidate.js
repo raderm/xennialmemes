@@ -17,6 +17,7 @@ import { CATEGORIES, CATEGORY_IDS, addTags, invalidateTagCounts, mergeTag, norma
 import { VOICE } from '../voice.js';
 import { callTool, modelFor } from './claude.js';
 import { usageRecorder } from '../lib/usage.js';
+import { SHORTLIST_MAX_SHARE, nearest, tagVectors } from '../lib/tagEmbeddings.js';
 
 /** D1 limits how many queries one request can make, so apply works in parts. */
 export const APPLY_MAX_OPERATIONS = 60;
@@ -87,6 +88,8 @@ async function singleTagPosts(db) {
 
 /** Single-meme tags sent to Claude per call, so its answer fits in one reply. */
 export const PLAN_BATCH = 100;
+/** Existing tags offered as homes for each single-meme tag, when embeddings narrow the list. */
+export const HOMES_PER_TAG = 10;
 
 /**
  * Ask Claude for a plan for one batch of single-meme tags (offset, limit).
@@ -94,7 +97,7 @@ export const PLAN_BATCH = 100;
  * so later batches can add to them. Returns { singles, next, groups, drop };
  * each group lists the memes it would gather. Combine batches with mergePlans.
  */
-export async function planConsolidation(env, { ask = callTool, offset = 0, limit = PLAN_BATCH, proposed = [] } = {}) {
+export async function planConsolidation(env, { ask = callTool, offset = 0, limit = PLAN_BATCH, proposed = [], vectors: getVectors = tagVectors, log = console } = {}) {
   const db = env.DB;
   const [vocab, singlePosts] = await Promise.all([vocabulary(db), singleTagPosts(db)]);
   const bySlug = new Map(vocab.map((t) => [t.tag, t]));
@@ -104,11 +107,25 @@ export async function planConsolidation(env, { ask = callTool, offset = 0, limit
   const singles = allSingles.slice(start, start + size);
   const next = start + size < allSingles.length ? start + size : null;
   if (!singles.length) return { singles: allSingles.length, next: null, groups: [], drop: [] };
-  const multis = vocab.filter((t) => t.n >= 2);
+  let multis = vocab.filter((t) => t.n >= 2);
+  // With embeddings, offer only the existing tags closest to this batch's single-meme tags, not all of them.
+  const vectors = await getVectors(env, vocab, { log });
+  let narrowed = false;
+  if (vectors && multis.length) {
+    const among = new Set(multis.map((t) => t.tag));
+    const homes = new Set();
+    for (const t of singles) for (const n of nearest(vectors, t.tag, { k: HOMES_PER_TAG, among })) homes.add(n.tag);
+    if (homes.size <= multis.length * SHORTLIST_MAX_SHARE) {
+      multis = multis.filter((t) => homes.has(t.tag));
+      narrowed = true;
+    }
+  }
   const earlier = (Array.isArray(proposed) ? proposed : []).filter((g) => g?.label).slice(0, 300);
 
   const text = [
-    `Tags used by 2+ memes (${multis.length}):`,
+    narrowed
+      ? `Existing tags used by 2+ memes that are closest in meaning to the single-meme tags below (${multis.length}; the rest are not shown):`
+      : `Tags used by 2+ memes (${multis.length}):`,
     ...multis.map((t) => `${t.tag} | ${t.label} | ${t.n}`),
     '',
     earlier.length
@@ -151,7 +168,7 @@ export async function planConsolidation(env, { ask = callTool, offset = 0, limit
   }
   const drop = (out?.drop || []).filter(take);
   const left = singles.filter((t) => !used.has(t.tag)).map((t) => t.tag);
-  return { singles: allSingles.length, next, groups, drop, left };
+  return { singles: allSingles.length, next, groups, drop, left, narrowed };
 }
 
 /**

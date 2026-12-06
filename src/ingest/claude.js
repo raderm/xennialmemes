@@ -12,6 +12,8 @@
  * the system prompt.
  */
 
+import { callWorkersAi } from '../lib/workersAi.js';
+
 const API_URL = 'https://api.anthropic.com/v1/messages';
 export const DEFAULT_MODEL = 'claude-sonnet-5-5';
 
@@ -132,4 +134,26 @@ export async function callWithFallback({ model, fallbackModel, ...rest }) {
     if (!fallbackModel || fallbackModel === model || !/Claude API error \((400|403|404)\)/.test(err?.message || '')) throw err;
     return callTool({ model: fallbackModel, ...rest });
   }
+}
+
+/**
+ * The caller for simple writing jobs (tag intros, tag examples). When the
+ * Workers AI binding is present and WORKERS_AI_MODEL is set, the job runs on
+ * Cloudflare first; if that fails or the answer is unusable, it runs on Claude
+ * (CLAUDE_MODEL_LIGHT, then CLAUDE_MODEL) instead, so the job never stops
+ * because of Workers AI. Set WORKERS_AI_MODEL to "" to use Claude only.
+ *
+ * Takes and returns the same arguments as callWithFallback.
+ */
+export function lightCaller(env, { workers = callWorkersAi, claude = callWithFallback, log = console } = {}) {
+  const model = env?.WORKERS_AI_MODEL;
+  if (!env?.AI || !model) return claude;
+  return async (args) => {
+    try {
+      return await workers({ ai: env.AI, model, system: args.system, content: args.content, tool: args.tool, maxTokens: args.maxTokens, onUsage: args.onUsage });
+    } catch (err) {
+      log.warn?.(`Workers AI (${model}) failed for ${args.tool?.name}, using Claude: ${err?.message || err}`);
+      return claude(args);
+    }
+  };
 }
