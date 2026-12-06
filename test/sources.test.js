@@ -370,3 +370,32 @@ test('pages still work if the code is deployed before the migration', async () =
   const out = await runIngest(env, { drive: d, caption });
   assert.equal(out.created.length, 1);
 });
+
+test('X is never linked: refused everywhere, and an X-only maker is credited by name', async () => {
+  for (const url of ['https://x.com/someartist', 'https://twitter.com/someartist', 'https://www.x.com/a', 'https://mobile.twitter.com/a', 'x.com/a']) {
+    assert.equal(cleanUrl(url), null, url);
+  }
+  assert.equal(cleanUrl('https://xkcd.com'), 'https://xkcd.com/', 'look-alike names are fine');
+  assert.equal((await checkUrl('https://t.example', { fetchImpl: async () => Object.defineProperty(new Response('x'), 'url', { value: 'https://x.com/a' }) })).ok, false, 'a redirect to X is refused');
+  assert.equal(sourceCredit({ name: 'Some Artist', kind: 'artist', url: 'https://x.com/someartist' }), '<p class="post-credit"><span class="credit-verb">Art by</span> Some Artist</p>');
+
+  // The lookup is told to skip X, and an X link it returns anyway becomes name-only.
+  const bodies = [];
+  const fetchImpl = async (_u, init) => {
+    bodies.push(JSON.parse(init.body));
+    const text = '{"found": true, "name": "Some Artist", "kind": "artist", "url": "https://x.com/someartist", "confidence": "high", "reason": "Their X account."}';
+    return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text }] }));
+  };
+  const out = await resolveSource({ hint: { name: 'Some Artist', kind: 'artist', evidence: 'signature' }, apiKey: 'k', fetchImpl });
+  assert.equal(out.url, null);
+  assert.ok(bodies[0].tools[0].blocked_domains.includes('x.com'));
+  assert.ok(bodies[0].tools[0].blocked_domains.includes('twitter.com'));
+  assert.match(bodies[0].system, /never X/);
+
+  // Admins can't set an X link by hand or in review.
+  const { env } = await site(['plain-1']);
+  const id = (await env.DB.prepare("SELECT id FROM xm_post WHERE slug = 'plain-1-meme'").first()).id;
+  const res = await call(env, `/api/site/admin/posts/${id}/edit`, { method: 'POST', session: 'admin', body: { source: { name: 'Some Artist', kind: 'artist', url: 'https://x.com/someartist' } } });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /X\)/);
+});

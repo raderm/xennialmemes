@@ -464,7 +464,7 @@ ${related.map((p) => postCard(p, { level: 3 })).join('\n')}
       <select id="edit-source-kind" name="source_kind">${KINDS.map((k) => `<option value="${k}">${e(KIND_LABEL[k])}</option>`).join('')}</select>
       <label for="edit-source-person">Person behind it <span class="hint">(optional, e.g. the cartoonist behind a webcomic)</span></label>
       <input id="edit-source-person" name="source_person" maxlength="120" autocomplete="off">
-      <label for="edit-source-url">Link <span class="hint">(their own site or a profile they link to; Wikipedia for historical figures; empty for name only)</span></label>
+      <label for="edit-source-url">Link <span class="hint">(their own site or a profile they link to, not X; Wikipedia for historical figures; empty for name only)</span></label>
       <input id="edit-source-url" name="source_url" maxlength="500" inputmode="url" autocomplete="off">
     </fieldset>
     <p class="form-msg" role="status" data-edit-msg></p>
