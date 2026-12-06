@@ -399,3 +399,29 @@ test('X is never linked: refused everywhere, and an X-only maker is credited by 
   assert.equal(res.status, 400);
   assert.match((await res.json()).error, /X\)/);
 });
+
+test('meme generators, sharing sites and anonymous meme pages are never a source', async () => {
+  const { isUgcName, SOURCE_RULES } = await import('../src/lib/sources.js');
+  for (const name of ['imgflip.com', 'Imgflip', 'made with Mematic', 'iFunny', '9GAG', 'makeameme.org', 'Kapwing', 'via Reddit', 'tumblr']) {
+    assert.equal(isUgcName(name), true, name);
+    assert.equal(normalizeHint({ name, kind: 'other', evidence: 'watermark' }), null, name);
+  }
+  for (const name of ['xkcd', 'Sarah Andersen', 'The Oatmeal', 'imgflipper fan art']) assert.equal(isUgcName(name), false, name);
+  assert.equal(textHint('A comic. imgflip.com in the corner'), null);
+  assert.equal(textHint('makeameme.org watermark, signed theoatmeal.com').name, 'theoatmeal.com', 'a generator watermark does not hide the real one');
+  assert.match(SOURCE_RULES, /anonymous accounts that collect or repost memes/);
+
+  // The lookup says an anonymous meme page isn't a maker: nothing is proposed or credited.
+  const { env } = await site(['sarah-1']);
+  await env.DB.prepare("UPDATE xm_source_proposal SET hint = ?, name_key = 'dailymemedose'").bind(JSON.stringify({ name: '@dailymemedose', kind: 'author', evidence: 'handle @dailymemedose on an Instagram screenshot' })).run();
+  const out = await resolvePending(env, {
+    resolve: async ({ hint }) => normalizeLookup({ found: false, reason: 'An anonymous Instagram meme page that reposts memes.' }, hint),
+    check
+  });
+  assert.equal(out.dropped, 1);
+  assert.equal(out.proposed, 0);
+  const row = await env.DB.prepare('SELECT status, reason FROM xm_source_proposal').first();
+  assert.deepEqual({ ...row }, { status: 'none', reason: 'An anonymous Instagram meme page that reposts memes.' });
+  assert.equal((await (await call(env, '/api/site/admin/sources', { session: 'admin' })).json()).proposals.length, 0);
+  assert.doesNotMatch(await page(env, 'sarah-1-meme'), /post-credit/);
+});

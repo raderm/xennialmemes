@@ -25,6 +25,7 @@ import {
   cleanUrl,
   domainsIn,
   hostOf,
+  isUgcName,
   isWikipediaArticle,
   listSources,
   matchSource,
@@ -59,7 +60,7 @@ export function textHint(altText) {
   const text = String(altText || '');
   const domain = domainsIn(text).find((d) => {
     const host = d.replace(/^www\./, '');
-    return host !== 'xennialmemes.com' && !BLOCKED_HOSTS.some((b) => host === b || host.endsWith(`.${b}`));
+    return host !== 'xennialmemes.com' && !isUgcName(host) && !BLOCKED_HOSTS.some((b) => host === b || host.endsWith(`.${b}`));
   });
   if (domain) return { name: domain, kind: 'other', evidence: `the image shows the address ${domain}` };
   const copyright = text.match(/(?:©|\(c\)|copyright)\s*(?:\d{4}\s*)?([A-Z][\w.'&-]*(?:\s+[A-Z][\w.'&-]*){0,3})/);
@@ -159,7 +160,7 @@ Find the maker's OWN site, in this order of preference:
 4. A historical figure a quote is credited to: their article on English Wikipedia (https://en.wikipedia.org/wiki/...).
 If none of these exists, give url null: the site will credit them by name with no link.
 
-Never give an X (Twitter) link: the site does not link to X, so if X is their only home, give url null. Never give a fan wiki, an aggregator or reposting site, a store or merchandise listing, a quote collection, a news article about them, or a search page. Prefer the shortest URL that is clearly theirs (the home page, not one comic). If the name is too common or vague to tell who is meant, or the evidence doesn't really name a maker, answer found false. Use web search to confirm; don't rely on memory alone.
+Never give an X (Twitter) link: the site does not link to X, so if X is their only home, give url null. Never give a fan wiki, an aggregator or reposting site, a store or merchandise listing, a quote collection, a news article about them, or a search page. Prefer the shortest URL that is clearly theirs (the home page, not one comic). Answer found false (which means: credit no one) when the name is too common or vague to tell who is meant; when the evidence doesn't really name a maker; when it is a meme generator, app or sharing site where anyone makes or posts memes (Imgflip, Mematic, Kapwing, iFunny, 9GAG, Reddit, Imgur and the like); or when it is the handle or page of an anonymous account on Tumblr, Facebook, Instagram, TikTok, Reddit or similar that collects or reposts memes rather than an identifiable creator (a person known by name, or an established webcomic, artist or writer). A creator who simply posts on those networks under their own name or a well-known creator handle is fine. Use web search to confirm; don't rely on memory alone.
 
 kind is one of: webcomic, artist, author, historical, publication, other. name is how the credit names the source (the comic's title for a webcomic). person_name is the person behind a webcomic or publication when known, else null.
 
@@ -238,7 +239,7 @@ export function normalizeLookup(raw, hint) {
     kind,
     url,
     confidence: ['high', 'medium', 'low'].includes(raw?.confidence) ? raw.confidence : found ? 'low' : null,
-    reason: clip(raw?.reason, 400) || (found ? '' : 'Claude could not tell who this is.')
+    reason: clip(raw?.reason, 400) || (found ? '' : 'Not an identifiable maker.')
   };
 }
 
@@ -250,7 +251,7 @@ export function normalizeLookup(raw, hint) {
  */
 export async function resolvePending(env, { limit = 3, retryFailed = false, resolve = resolveSource, check = checkUrl } = {}) {
   const db = env.DB;
-  const summary = { looked_up: 0, proposed: 0, credited: 0, failed: [] };
+  const summary = { looked_up: 0, proposed: 0, credited: 0, dropped: 0, failed: [] };
   try {
     if (retryFailed) {
       await db.prepare("UPDATE xm_source_proposal SET status = 'pending', error = NULL WHERE status = 'failed' AND hint IS NOT NULL").run();
@@ -290,6 +291,15 @@ export async function resolvePending(env, { limit = 3, retryFailed = false, reso
           model: modelFor(env),
           onUsage: usageRecorder(db, 'sources')
         });
+        if (!found.found) {
+          // Not an identifiable maker (an anonymous meme page, a generator, too vague): credit no one.
+          await db
+            .prepare("UPDATE xm_source_proposal SET status = 'none', reason = ?, confidence = NULL, error = NULL WHERE name_key = ? AND status = 'pending'")
+            .bind(found.reason || 'Not an identifiable maker.', key)
+            .run();
+          summary.dropped++;
+          continue;
+        }
         let { url, reason } = found;
         if (url) {
           const ok = await check(url, { kind: found.kind });
