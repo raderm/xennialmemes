@@ -28,9 +28,9 @@ export const CREDIT_VERB = {
 export const normalizeKind = (kind) => (KINDS.includes(kind) ? kind : 'other');
 
 /**
- * Hosts that are never a creator's own site: reposting sites, meme aggregators,
- * stores and shorteners. Links there are refused, and the resolve step tells
- * Claude's web search to skip them.
+ * Hosts the site never links to and Claude's web search skips: reposting
+ * sites, meme aggregators, meme-maker sites, stores and shorteners (never a
+ * creator's own site), plus X, which the site chooses not to link to.
  */
 export const BLOCKED_HOSTS = [
   'pinterest.com',
@@ -56,20 +56,108 @@ export const BLOCKED_HOSTS = [
   't.co',
   'linktr.ee',
   'fandom.com',
-  'tumblr.com'
+  'tumblr.com',
+  // Meme makers: anyone makes memes there, so they are never the maker.
+  'makeameme.org',
+  'memegenerator.net',
+  'kapwing.com',
+  'mematic.app',
+  'quickmeme.com',
+  'livememe.com',
+  'memecrunch.com',
+  'supermeme.ai',
+  'canva.com',
+  'cheezburger.com',
+  'memebase.com',
+  'funnyjunk.com',
+  'giphy.com',
+  'tenor.com',
+  'imgflip.io',
+  'memecreator.org',
+  'iloveimg.com',
+  // Stock photo sites: their watermark says where a photo was licensed, not who made the meme.
+  'shutterstock.com',
+  'gettyimages.com',
+  'istockphoto.com',
+  'stock.adobe.com',
+  'alamy.com',
+  'dreamstime.com',
+  '123rf.com',
+  'depositphotos.com',
+  'bigstockphoto.com',
+  'canstockphoto.com',
+  'pond5.com',
+  'stocksy.com',
+  'unsplash.com',
+  'pexels.com',
+  'pixabay.com',
+  'freepik.com',
+  'vecteezy.com',
+  'envato.com',
+  'storyblocks.com',
+  'westend61.de',
+  'agefotostock.com',
+  'superstock.com',
+  'fotolia.com',
+  'corbisimages.com',
+  'wirestock.io',
+  // X (formerly Twitter): by choice, never linked, including its old address.
+  'x.com',
+  'twitter.com'
 ];
 
 /**
- * Hosts shared by many people (social profiles, Wikipedia). A profile there is
- * a fine link, but the host alone says nothing about whose it is, so it is
- * never used to match a meme to a source.
+ * Personal social media and profile pages: never linked. A credit links a
+ * maker's own site (or Wikipedia for a historical figure), not their accounts.
+ * Claude's web search may still read them to find that site. Fediverse
+ * profiles on any server are caught by their /@name address (see cleanUrl).
+ */
+export const SOCIAL_HOSTS = [
+  'bsky.app',
+  'bsky.social',
+  'instagram.com',
+  'facebook.com',
+  'fb.com',
+  'fb.me',
+  'threads.net',
+  'threads.com',
+  'tiktok.com',
+  'youtube.com',
+  'youtu.be',
+  'linkedin.com',
+  'snapchat.com',
+  'mastodon.social',
+  'mastodon.online',
+  'mstdn.social',
+  'twitch.tv',
+  'discord.gg',
+  'discord.com',
+  'vk.com',
+  'weibo.com',
+  'cara.app',
+  'deviantart.com',
+  'patreon.com',
+  'ko-fi.com',
+  'buymeacoffee.com',
+  'beacons.ai',
+  'carrd.co',
+  'about.me',
+  'lnk.bio',
+  'bio.link'
+];
+
+/** Links never shown in a credit: blocked hosts and social profiles. */
+const NO_LINK_HOSTS = [...BLOCKED_HOSTS, ...SOCIAL_HOSTS];
+
+/**
+ * Hosts shared by many people (Wikipedia, comic and blog platforms). The host
+ * alone says nothing about whose page it is, so it is never used to match a
+ * meme to a source.
  */
 const SHARED_HOSTS = [
   'wikipedia.org',
   'bsky.app',
   'instagram.com',
-  'twitter.com',
-  'x.com',
   'facebook.com',
   'threads.net',
   'tiktok.com',
@@ -135,12 +223,109 @@ export function hintKeys(hint) {
   return [...keys];
 }
 
-/** A hint from Claude or the alt-text scan, cleaned up, or null when there is none. */
+/**
+ * Sites and apps where anyone makes or posts memes: their watermark or name
+ * says where a meme was made or shared, not who made it, so it is never a
+ * source. Matched on the name without its domain ending ("imgflip.com",
+ * "Imgflip" and "made with Imgflip" all count).
+ */
+export const UGC_SITES = [
+  'imgflip',
+  'makeameme',
+  'memegenerator',
+  'meme generator',
+  'mematic',
+  'kapwing',
+  'quickmeme',
+  'livememe',
+  'memecrunch',
+  'meme arsenal',
+  'supermeme',
+  'canva',
+  'ifunny',
+  '9gag',
+  'memedroid',
+  'me.me',
+  'imgur',
+  'reddit',
+  'tumblr',
+  'pinterest',
+  'knowyourmeme',
+  'know your meme',
+  'funnyjunk',
+  'cheezburger',
+  'memebase',
+  'tiktok',
+  'giphy',
+  'tenor',
+  // Stock photo sites and agencies
+  'shutterstock',
+  'getty images',
+  'gettyimages',
+  'getty',
+  'istock',
+  'istockphoto',
+  'istock by getty images',
+  'adobe stock',
+  'stock.adobe',
+  'alamy',
+  'alamy stock photo',
+  'dreamstime',
+  '123rf',
+  'depositphotos',
+  'bigstock',
+  'bigstockphoto',
+  'can stock photo',
+  'canstockphoto',
+  'pond5',
+  'stocksy',
+  'unsplash',
+  'pexels',
+  'pixabay',
+  'freepik',
+  'vecteezy',
+  'envato',
+  'envato elements',
+  'storyblocks',
+  'westend61',
+  'age fotostock',
+  'superstock',
+  'fotolia',
+  'corbis',
+  'wirestock'
+];
+
+/** Is this name a meme generator or sharing site rather than a maker? */
+export function isUgcName(name) {
+  const key = sourceKey(name)
+    .replace(/^(made|created|generated)\s+(with|on|at|by)\s+/, '')
+    .replace(/^(via|from)\s+/, '')
+    .replace(/\.(com|net|org|co|io|app|ai|me)$/, '');
+  return UGC_SITES.some((s) => key === s || key === s.replace(/ /g, '') || key === s.replace(/\./g, ''));
+}
+
+/**
+ * Is this hint a username from a social media post (a Tumblr blog name, a
+ * Reddit user, an Instagram or X handle on a screenshot)? Those are people's
+ * personal accounts, not makers the site credits. A name that is a single
+ * handle-like word (or starts with @) counts when the evidence places it on a
+ * social network or a post. A watermark handle on a comic ("watermark
+ * @poorlydrawnlines") does not count here: it goes to lookup like any name.
+ */
+const SOCIAL_POST = /\b(tumblr|reblog(?:ged|s)?|reddit|subreddit|u\/[\w-]+|r\/[\w-]+|tweet(?:ed|s)?|twitter|x\.com|facebook|instagram|insta|tiktok|threads|bluesky|bsky|mastodon|snapchat|discord|user ?name|posted by|post by|comment(?:ed)? by|reply by|op\b|original poster)/i;
+export function isSocialUsername(hint) {
+  if (!hint?.name) return false;
+  const name = String(hint.name).trim();
+  const handleLike = name.startsWith('@') || (/^(?:u\/|r\/)?[\w.-]+$/.test(name) && !/\.(com|net|org|co|io|art|me|ink|studio|blog|comics?)$/i.test(name));
+  return handleLike && SOCIAL_POST.test(`${hint.evidence || ''} ${name}`);
+}
+
+/** A hint from Claude or the alt-text scan, cleaned up, or null when there is none (or it only names a meme generator or sharing site). */
 export function normalizeHint(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
   const name = clip(raw.name, 120);
-  if (!name || /^(none|unknown|n\/a|null)$/i.test(name) || raw.kind === 'none') return null;
+  if (!name || /^(none|unknown|n\/a|null)$/i.test(name) || raw.kind === 'none' || isUgcName(name)) return null;
   return { name, kind: normalizeKind(raw.kind), evidence: clip(raw.evidence, 300) };
 }
 
@@ -171,7 +356,10 @@ export function cleanUrl(raw) {
   }
   if (url.protocol === 'http:') url.protocol = 'https:';
   if (url.protocol !== 'https:' || url.username || url.password || !url.hostname.includes('.')) return null;
-  if (onHost(url.hostname.toLowerCase().replace(/^www\./, ''), BLOCKED_HOSTS)) return null;
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  if (onHost(host, NO_LINK_HOSTS)) return null;
+  // A profile on any Mastodon-style server: https://server/@name (blogs like Medium keep theirs).
+  if (/^\/@[^/]+\/?$/.test(url.pathname) && !onHost(host, ['medium.com', 'substack.com'])) return null;
   url.hash = '';
   return url.toString().slice(0, 500);
 }
@@ -186,7 +374,7 @@ export const isWikipediaArticle = (url) => /^https:\/\/en\.(m\.)?wikipedia\.org\
  */
 export async function checkUrl(raw, { kind, fetchImpl = fetch, timeoutMs = 8000 } = {}) {
   const url = cleanUrl(raw);
-  if (!url) return { ok: false, reason: 'not an https link, or a site that is never a creator’s own' };
+  if (!url) return { ok: false, reason: 'not an https link to their own site (social profiles, meme makers, reposting sites, stores and X are never linked)' };
   if (kind === 'historical' && !isWikipediaArticle(url)) return { ok: false, reason: 'historical figures link to their English Wikipedia article' };
   let res;
   try {
@@ -199,7 +387,7 @@ export async function checkUrl(raw, { kind, fetchImpl = fetch, timeoutMs = 8000 
     return { ok: false, reason: `could not load it (${err?.name === 'TimeoutError' ? 'timed out' : err?.message || 'network error'})` };
   }
   const final = cleanUrl(res.url || url);
-  if (!final) return { ok: false, reason: `it redirects to ${hostOf(res.url) || 'a site'} that is never a creator’s own` };
+  if (!final) return { ok: false, reason: `it redirects to ${hostOf(res.url) || 'a site'}, which credits never link to` };
   // Some sites refuse robots (403/429) but load fine in a browser: that still counts as a real site.
   if (!res.ok && ![403, 429].includes(res.status)) return { ok: false, reason: `the site answered ${res.status}` };
   if (res.ok && /text\/html/i.test(res.headers.get('content-type') || '')) {
@@ -308,7 +496,7 @@ export async function updateSource(db, id, { name, person_name: personName, kind
   let link = existing.url;
   if (url !== undefined) {
     link = String(url ?? '').trim() ? cleanUrl(url) : null;
-    if (String(url ?? '').trim() && !link) return { error: 'Use an https link, and not a reposting or shopping site.', status: 400 };
+    if (String(url ?? '').trim() && !link) return { error: 'Use an https link to their own site: not a social media profile, a meme maker, a reposting site, a store or X.', status: 400 };
   }
   const k = kind === undefined ? existing.kind : normalizeKind(kind);
   if (k === 'historical' && link && !isWikipediaArticle(link)) return { error: 'Historical figures link to their English Wikipedia article.', status: 400 };
@@ -421,4 +609,4 @@ export const SOURCE_HINT_SCHEMA = {
   required: ['name', 'kind', 'evidence']
 };
 
-export const SOURCE_RULES = `Source: fill in source_hint only when the image itself names who made it or who is quoted: a signature, a watermark, a handle, a web address, a copyright line, a webcomic's title panel, or a quote followed by a name. Copy the name as written. Never guess a maker from drawing style, a familiar template or what you know about a comic, and never name a person the image doesn't name. A screenshot of a social media post names its poster; a reaction image or stock photo with no credit names no one. Kinds: webcomic (a comic series), artist (an illustrator or cartoonist named as a person), author (a writer or poster), historical (a quote credited to a historical figure), publication (a newspaper, magazine, show or studio), other. When nothing in the image names a maker, use name "" and kind "none".`;
+export const SOURCE_RULES = `Source: fill in source_hint only when the image itself names who made it or who is quoted: a signature, a watermark, a handle, a web address, a copyright line, a webcomic's title panel, or a quote followed by a name. Copy the name as written. Never guess a maker from drawing style, a familiar template or what you know about a comic, and never name a person the image doesn't name. A screenshot of a social media post names its poster only when the poster is identifiable: a person's real name, or an established creator (a webcomic, a known artist or writer). A reaction image or stock photo with no credit names no one. Ignore these, they are not makers: watermarks or names of any meme maker or meme generator, app or sharing site where anyone makes or posts memes (Imgflip, Mematic, Kapwing, iFunny, 9GAG, Reddit, Imgur, Tumblr and the like), watermarks or credit lines of stock photo sites and agencies (Shutterstock, Getty Images, iStock, Adobe Stock, Alamy, Dreamstime, 123RF, Depositphotos, Unsplash, Pexels and the like, including a photographer credit that comes with one), and handles or page names of anonymous accounts that collect or repost memes (a Tumblr blog, Facebook page, Instagram or TikTok account such as "@dailymemedose" or "Sarcastic Moms Club"). Usernames on a screenshot of a Tumblr, Reddit, X, Facebook, Instagram or TikTok post or comment are never makers, even when the post is the whole meme; only a notable person shown by their real name counts. When the only name in the image is one of these, there is no source. Kinds: webcomic (a comic series), artist (an illustrator or cartoonist named as a person), author (a writer or poster), historical (a quote credited to a historical figure), publication (a newspaper, magazine, show or studio), other. When nothing in the image names a maker, use name "" and kind "none".`;

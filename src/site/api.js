@@ -251,7 +251,7 @@ export async function handleSiteApi(request, env, deps) {
       const typed = String(raw.url ?? '').trim();
       const url = typed ? sources.cleanUrl(typed) : null;
       const kind = sources.normalizeKind(raw.kind);
-      if (name && typed && !url) return json(400, { error: 'Use an https link for the source, and not a reposting or shopping site.', field: 'source_url' });
+      if (name && typed && !url) return json(400, { error: 'Use an https link to their own site: not a social media profile, a meme maker, a reposting site, a store or X.', field: 'source_url' });
       if (name && kind === 'historical' && url && !sources.isWikipediaArticle(url)) {
         return json(400, { error: 'Historical figures link to their English Wikipedia article.', field: 'source_url' });
       }
@@ -366,6 +366,15 @@ export async function handleSiteApi(request, env, deps) {
         const result = await finder.resolvePending(env, {
           limit: Number(url.searchParams.get('limit')) || 3,
           retryFailed: url.searchParams.get('retry_failed') === '1',
+          ...(deps.resolveSource ? { resolve: deps.resolveSource } : {}),
+          ...(deps.checkUrl ? { check: deps.checkUrl } : {})
+        });
+        return json(200, { ...result, counts: await finder.sourceCounts(db) });
+      }
+      // POST /api/site/admin/sources/recheck?limit=3 — bring earlier credits in line with the current rules now.
+      if (method === 'POST' && path === '/admin/sources/recheck') {
+        const result = await finder.auditSources(env, {
+          limit: Math.max(1, Math.min(Number(url.searchParams.get('limit')) || 3, finder.RESOLVE_BATCH_MAX)),
           ...(deps.resolveSource ? { resolve: deps.resolveSource } : {}),
           ...(deps.checkUrl ? { check: deps.checkUrl } : {})
         });

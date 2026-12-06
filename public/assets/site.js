@@ -907,7 +907,7 @@
           kindSelect(p.kind, { 'data-field': 'kind' }),
           el('label', { text: 'Person behind it (optional)' }),
           el('input', { type: 'text', value: p.person_name || '', maxlength: 120, 'data-field': 'person_name' }),
-          el('label', { text: 'Link (empty = credit by name only)' }),
+          el('label', { text: 'Link: their own site, no social media (empty = name only, for notable people)' }),
           el('input', { type: 'url', value: p.url || '', maxlength: 500, 'data-field': 'url' }),
           el('p', { class: 'rewrite-old' }, el('strong', { text: 'Shows as: ' })),
           preview
@@ -971,7 +971,9 @@
         if (!res.ok) note = body.error || `Something went wrong (error ${res.status}).`;
         else if (body.failed?.length) note = `${body.failed.length} failed: ${body.failed[0].error}`;
         else if ('scanned' in body) note = `Checked ${body.scanned} memes: ${body.found} name a maker${body.credited ? `, ${body.credited} credited to known sources` : ''}.`;
-        else if ('looked_up' in body) note = `Looked up ${body.looked_up} name${body.looked_up === 1 ? '' : 's'}${body.credited ? `; ${body.credited} memes matched known sources` : ''}.`;
+        else if ('rechecked' in body)
+          note = `Removed ${body.removed} credit source${body.removed === 1 ? '' : 's'}, dropped ${body.dropped} waiting name${body.dropped === 1 ? '' : 's'}, removed ${body.delinked} link${body.delinked === 1 ? '' : 's'}, re-checked ${body.rechecked}${body.remaining ? `; ${body.remaining} still to re-check (press again, or it continues after each Drive check)` : ''}.`;
+        else if ('looked_up' in body) note = `Looked up ${body.looked_up} name${body.looked_up === 1 ? '' : 's'}${body.dropped ? `; ${body.dropped} dropped (not an identifiable or notable maker, or no site of their own)` : ''}${body.credited ? `; ${body.credited} memes matched known sources` : ''}.`;
         await loadSources(note);
       } finally {
         button.textContent = label;
@@ -981,6 +983,7 @@
     $('[data-sources-scan]').addEventListener('click', (e) => run(e.currentTarget, '/admin/sources/scan?limit=10', 'Looking…'));
     $('[data-sources-resolve]').addEventListener('click', (e) => run(e.currentTarget, '/admin/sources/resolve?limit=3', 'Asking Claude…'));
     $('[data-sources-retry]').addEventListener('click', (e) => run(e.currentTarget, '/admin/sources/resolve?limit=3&retry_failed=1', 'Retrying…'));
+    $('[data-sources-recheck]').addEventListener('click', (e) => run(e.currentTarget, '/admin/sources/recheck?limit=3', 'Re-checking…'));
 
     const decide = async (which) => {
       const apply = [];

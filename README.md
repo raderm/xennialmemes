@@ -209,12 +209,33 @@ credits them under the description and links to their own site:
 
 > COMIC BY Randall Munroe · xkcd ↗ &nbsp;·&nbsp; ART BY Sarah Andersen · instagram.com/sarahandersen ↗ &nbsp;·&nbsp; QUOTE ATTRIBUTED TO Mark Twain ↗ on Wikipedia &nbsp;·&nbsp; WORDS BY Jane Doe
 
-The link goes to the webcomic's or publication's home page, the person's own
-site, or, when they have none, a profile they run and point to themselves. A
-quote credited to a historical figure links to English Wikipedia. When there is
-none of these, the credit is the name alone. The page's structured data names
+The link goes to the webcomic's or publication's home page or the person's own
+site, never to social media or profile pages (Instagram, Facebook, Bluesky,
+Threads, Mastodon, TikTok, YouTube, Patreon, link-in-bio pages, X and so on;
+`SOCIAL_HOSTS` and `BLOCKED_HOSTS` in `src/lib/sources.js`) or a meme-maker
+site. A quote credited to a historical figure links to English Wikipedia. A
+maker with no site of their own is credited by name alone only when they are
+notable (an English Wikipedia article, or widely known); otherwise no one is
+credited. The page's structured data names
 the maker as the image's `creator` (not for quoted historical figures). Claude
 never names a maker from drawing style alone, only from what the image shows.
+Two kinds of name never count as a maker: watermarks of meme generators and
+sharing sites where anyone makes or posts memes (Imgflip, Mematic, Kapwing,
+iFunny, 9GAG, Reddit, Imgur, Tumblr and so on), stock photo watermarks and
+credit lines (Shutterstock, Getty Images, iStock, Adobe Stock, Alamy, Unsplash,
+Pexels and so on; both lists are `UGC_SITES` in `src/lib/sources.js`), and handles of anonymous meme-page accounts on Tumblr,
+Facebook, Instagram, TikTok and the like. A lookup that finds only one of
+those credits no one, and the name never reaches the review page. Usernames
+from a screenshot of a social media post (a Tumblr blog name, a Reddit user, an
+Instagram or X handle) are dropped before any lookup (`isSocialUsername`); a
+watermark handle on a comic still goes to lookup like any other name.
+
+**Credits from before the current rules** are re-checked automatically after
+each Drive check (two sources per run) or with **Re-check credits under current
+rules** on the Sources page: social usernames, generators and stock sites are
+removed, social/X/stock links are dropped, and each source left without a link
+is looked up again and removed unless notable. Credits set by hand with the
+Edit button are left alone. Needs `migrations-site/0014_source_checks.sql`.
 
 - **New memes:** the caption call also reports any maker the image names. A
   maker already in the registry is credited at once. A new name is looked up

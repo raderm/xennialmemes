@@ -49,14 +49,14 @@ async function site(names) {
 
 const lookups = [];
 const LOOKUP = {
-  xkcd: { found: true, name: 'xkcd', person_name: 'Randall Munroe', kind: 'webcomic', url: 'https://xkcd.com/', confidence: 'high', reason: 'Official site.' },
-  'sarah andersen': { found: true, name: 'Sarah Andersen', person_name: null, kind: 'artist', url: 'https://sarahcandersen.com', confidence: 'high', reason: 'Her site.' },
+  xkcd: { found: true, name: 'xkcd', person_name: 'Randall Munroe', kind: 'webcomic', url: 'https://xkcd.com/', notable: true, confidence: 'high', reason: 'Official site.' },
+  'sarah andersen': { found: true, name: 'Sarah Andersen', person_name: null, kind: 'artist', url: 'https://sarahcandersen.com', notable: true, confidence: 'high', reason: 'Her site.' },
   'mark twain': { found: true, name: 'Mark Twain', kind: 'historical', url: 'https://en.wikipedia.org/wiki/Mark_Twain', confidence: 'high', reason: 'Wikipedia.' }
 };
 const resolve = async ({ hint }) => {
   lookups.push(hint.name);
   if (hint.name === 'boom') throw new Error('web search is not enabled');
-  return normalizeLookup(LOOKUP[hint.name.toLowerCase()] || { found: true, name: hint.name, kind: hint.kind, url: null, reason: 'No site found.' }, hint);
+  return normalizeLookup(LOOKUP[hint.name.toLowerCase()] || { found: true, name: hint.name, kind: hint.kind, url: null, notable: true, reason: 'No site found.' }, hint);
 };
 const checks = [];
 const check = async (url, { kind } = {}) => {
@@ -183,7 +183,8 @@ test('links: https only, no reposting sites, Wikipedia for historical figures, d
 test('authors with no site of their own are credited by name only; historical quotes link Wikipedia', async () => {
   assert.deepEqual(creditFor({ name: 'Jane Doe', kind: 'author', url: null }), { verb: 'Words by', who: 'Jane Doe', url: null, linkText: '', historical: false });
   assert.equal(sourceCredit({ name: 'Jane Doe', kind: 'author', url: null }), '<p class="post-credit"><span class="credit-verb">Words by</span> Jane Doe</p>');
-  assert.match(sourceCredit({ name: 'Sarah Andersen', kind: 'artist', url: 'https://www.instagram.com/sarahandersen/' }), /Art by<\/span> Sarah Andersen <span aria-hidden="true">·<\/span> <a href="https:\/\/www.instagram.com\/sarahandersen\/"[^>]*>instagram.com\/sarahandersen</);
+  assert.equal(sourceCredit({ name: 'Sarah Andersen', kind: 'artist', url: 'https://www.instagram.com/sarahandersen/' }), '<p class="post-credit"><span class="credit-verb">Art by</span> Sarah Andersen</p>', 'a stored social link is never shown');
+  assert.match(sourceCredit({ name: 'Sarah Andersen', kind: 'artist', url: 'https://sarahcandersen.com/' }), /Art by<\/span> Sarah Andersen <span aria-hidden="true">·<\/span> <a href="https:\/\/sarahcandersen.com\/"[^>]*>sarahcandersen.com</);
   const twain = sourceCredit({ name: 'Mark Twain', kind: 'historical', url: 'https://en.wikipedia.org/wiki/Mark_Twain' });
   assert.match(twain, /Quote attributed to<\/span> <a href="https:\/\/en.wikipedia.org\/wiki\/Mark_Twain"[^>]*>Mark Twain.*<\/a> on Wikipedia/);
   // A lookup that offers a non-Wikipedia link for a historical figure keeps the name and drops the link.
@@ -213,12 +214,12 @@ test('review: edits are applied, bad links refused, skipped memes never come bac
     await call(env, '/api/site/admin/sources/decide', {
       method: 'POST',
       session: 'admin',
-      body: { apply: [{ post_id: sarah.post_id, url: 'https://www.instagram.com/sarahandersen' }], skip: [evil.post_id] }
+      body: { apply: [{ post_id: sarah.post_id, url: 'https://sarahandersen.example/comics' }], skip: [evil.post_id] }
     })
   ).json();
   assert.equal(ok.applied, 1);
   assert.equal(ok.skipped, 1);
-  assert.match(await page(env, 'sarah-1-meme'), /instagram.com\/sarahandersen/);
+  assert.match(await page(env, 'sarah-1-meme'), /sarahandersen.example\/comics/);
   assert.equal((await status(env))['evil-1-meme'], 'skipped');
   assert.equal((await scanSources(env, { detect: async () => assert.fail('nothing left to scan') })).scanned, 0);
 });
@@ -303,7 +304,7 @@ test('the web-search lookup: tool settings, a paused turn, and a JSON answer', a
     return new Response(JSON.stringify(replies.shift()));
   };
   const out = await resolveSource({ hint: HINTS.xkcd, apiKey: 'k', fetchImpl, onUsage: (u) => usage.push(u) });
-  assert.deepEqual(out, { found: true, name: 'xkcd', person_name: 'Randall Munroe', kind: 'webcomic', url: 'https://xkcd.com/', confidence: 'high', reason: 'Its own site.' });
+  assert.deepEqual(out, { found: true, name: 'xkcd', person_name: 'Randall Munroe', kind: 'webcomic', url: 'https://xkcd.com/', notable: false, confidence: 'high', reason: 'Its own site.' });
   assert.equal(bodies.length, 2);
   const tool = bodies[0].tools[0];
   assert.equal(tool.type, 'web_search_20250305');
@@ -369,4 +370,242 @@ test('pages still work if the code is deployed before the migration', async () =
   const d = drive(['xkcd-2']);
   const out = await runIngest(env, { drive: d, caption });
   assert.equal(out.created.length, 1);
+});
+
+test('X is never linked: refused everywhere, in lookups, review and the Edit dialog', async () => {
+  for (const url of ['https://x.com/someartist', 'https://twitter.com/someartist', 'https://www.x.com/a', 'https://mobile.twitter.com/a', 'x.com/a']) {
+    assert.equal(cleanUrl(url), null, url);
+  }
+  assert.equal(cleanUrl('https://xkcd.com'), 'https://xkcd.com/', 'look-alike names are fine');
+  assert.equal((await checkUrl('https://t.example', { fetchImpl: async () => Object.defineProperty(new Response('x'), 'url', { value: 'https://x.com/a' }) })).ok, false, 'a redirect to X is refused');
+  assert.equal(sourceCredit({ name: 'Some Artist', kind: 'artist', url: 'https://x.com/someartist' }), '<p class="post-credit"><span class="credit-verb">Art by</span> Some Artist</p>');
+
+  // The lookup is told to skip X, and an X link it returns anyway becomes name-only.
+  const bodies = [];
+  const fetchImpl = async (_u, init) => {
+    bodies.push(JSON.parse(init.body));
+    const text = '{"found": true, "name": "Some Artist", "kind": "artist", "url": "https://x.com/someartist", "confidence": "high", "reason": "Their X account."}';
+    return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text }] }));
+  };
+  const out = await resolveSource({ hint: { name: 'Some Artist', kind: 'artist', evidence: 'signature' }, apiKey: 'k', fetchImpl });
+  assert.equal(out.url, null);
+  assert.ok(bodies[0].tools[0].blocked_domains.includes('x.com'));
+  assert.ok(bodies[0].tools[0].blocked_domains.includes('twitter.com'));
+  assert.match(bodies[0].system, /never X/);
+
+  // Admins can't set an X link by hand or in review.
+  const { env } = await site(['plain-1']);
+  const id = (await env.DB.prepare("SELECT id FROM xm_post WHERE slug = 'plain-1-meme'").first()).id;
+  const res = await call(env, `/api/site/admin/posts/${id}/edit`, { method: 'POST', session: 'admin', body: { source: { name: 'Some Artist', kind: 'artist', url: 'https://x.com/someartist' } } });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /or X\./);
+});
+
+test('meme generators, sharing sites and anonymous meme pages are never a source', async () => {
+  const { isUgcName, SOURCE_RULES } = await import('../src/lib/sources.js');
+  for (const name of ['imgflip.com', 'Imgflip', 'made with Mematic', 'iFunny', '9GAG', 'makeameme.org', 'Kapwing', 'via Reddit', 'tumblr']) {
+    assert.equal(isUgcName(name), true, name);
+    assert.equal(normalizeHint({ name, kind: 'other', evidence: 'watermark' }), null, name);
+  }
+  for (const name of ['xkcd', 'Sarah Andersen', 'The Oatmeal', 'imgflipper fan art']) assert.equal(isUgcName(name), false, name);
+  assert.equal(textHint('A comic. imgflip.com in the corner'), null);
+  assert.equal(textHint('makeameme.org watermark, signed theoatmeal.com').name, 'theoatmeal.com', 'a generator watermark does not hide the real one');
+  assert.match(SOURCE_RULES, /anonymous accounts that collect or repost memes/);
+
+  // The lookup says an anonymous meme page isn't a maker: nothing is proposed or credited.
+  const { env } = await site(['sarah-1']);
+  await env.DB.prepare("UPDATE xm_source_proposal SET hint = ?, name_key = 'sarcastic moms club'").bind(JSON.stringify({ name: 'Sarcastic Moms Club', kind: 'author', evidence: 'page name in the bottom corner' })).run();
+  const out = await resolvePending(env, {
+    resolve: async ({ hint }) => normalizeLookup({ found: false, reason: 'An anonymous Instagram meme page that reposts memes.' }, hint),
+    check
+  });
+  assert.equal(out.dropped, 1);
+  assert.equal(out.proposed, 0);
+  const row = await env.DB.prepare('SELECT status, reason FROM xm_source_proposal').first();
+  assert.deepEqual({ ...row }, { status: 'none', reason: 'An anonymous Instagram meme page that reposts memes.' });
+  assert.equal((await (await call(env, '/api/site/admin/sources', { session: 'admin' })).json()).proposals.length, 0);
+  assert.doesNotMatch(await page(env, 'sarah-1-meme'), /post-credit/);
+});
+
+test('social media profiles and meme makers are never linked', async () => {
+  for (const url of [
+    'https://www.instagram.com/someartist',
+    'https://bsky.app/profile/someartist.bsky.social',
+    'https://www.facebook.com/someartist',
+    'https://www.threads.net/@someartist',
+    'https://mastodon.art/@someartist',
+    'https://www.tiktok.com/@someartist',
+    'https://www.youtube.com/@someartist',
+    'https://www.patreon.com/someartist',
+    'https://ko-fi.com/someartist',
+    'https://linktr.ee/someartist',
+    'https://makeameme.org/meme/x',
+    'https://imgflip.com/i/abc',
+    'https://www.kapwing.com/x'
+  ]) {
+    assert.equal(cleanUrl(url), null, url);
+  }
+  for (const url of ['https://sarahcandersen.com/', 'https://www.gocomics.com/calvinandhobbes', 'https://medium.com/@writer', 'https://en.wikipedia.org/wiki/Mark_Twain']) {
+    assert.ok(cleanUrl(url), url);
+  }
+  // A lookup that returns a social link keeps a notable maker by name, and the prompt rules them out.
+  const out = normalizeLookup({ found: true, name: 'Some Artist', kind: 'artist', url: 'https://instagram.com/someartist', notable: true }, { name: 'Some Artist', kind: 'artist' });
+  assert.equal(out.url, null);
+  assert.equal(out.notable, true);
+  let system;
+  await resolveSource({
+    hint: HINTS.sarah,
+    apiKey: 'k',
+    fetchImpl: async (_u, init) => {
+      system = JSON.parse(init.body).system;
+      return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"found": false}' }] }));
+    }
+  });
+  assert.match(system, /Never give a social media or profile link/);
+  assert.match(system, /Never give a meme maker/);
+});
+
+test('a name with no link is credited only when the person is notable', async () => {
+  const lookup = (notable) => async ({ hint }) => normalizeLookup({ found: true, name: 'Jane Doe', kind: 'author', url: 'https://instagram.com/janedoe', notable, reason: 'Only has Instagram.' }, hint);
+
+  const quiet = await site(['sarah-1']);
+  const dropped = await resolvePending(quiet.env, { resolve: lookup(false), check });
+  assert.equal(dropped.dropped, 1);
+  const row = await quiet.env.DB.prepare('SELECT status, reason FROM xm_source_proposal').first();
+  assert.equal(row.status, 'none');
+  assert.match(row.reason, /not notable enough/);
+  assert.doesNotMatch(await page(quiet.env, 'sarah-1-meme'), /post-credit/);
+
+  const known = await site(['sarah-1']);
+  const kept = await resolvePending(known.env, { resolve: lookup(true), check });
+  assert.equal(kept.proposed, 1);
+  const proposal = await known.env.DB.prepare('SELECT status, url FROM xm_source_proposal').first();
+  assert.equal(proposal.status, 'proposed');
+  assert.equal(proposal.url, null, 'credited by name, never the Instagram link');
+
+  // A link that fails its check counts as no link: dropped unless notable.
+  const broken = await site(['sarah-1']);
+  await resolvePending(broken.env, { resolve: async ({ hint }) => normalizeLookup({ found: true, name: 'Jane Doe', kind: 'author', url: 'https://broken.example', notable: false }, hint), check });
+  assert.equal((await broken.env.DB.prepare('SELECT status FROM xm_source_proposal').first()).status, 'none');
+});
+
+test('stock photo watermarks are never a source or a link', async () => {
+  const { isUgcName, SOURCE_RULES } = await import('../src/lib/sources.js');
+  for (const name of ['shutterstock', 'Shutterstock.com', 'Getty Images', 'iStock', 'iStock by Getty Images', 'Adobe Stock', 'alamy', 'Alamy Stock Photo', 'Dreamstime', '123RF', 'depositphotos.com', 'Unsplash', 'Pexels', 'Pixabay', 'Freepik', 'via Getty Images']) {
+    assert.equal(isUgcName(name), true, name);
+    assert.equal(normalizeHint({ name, kind: 'other', evidence: 'watermark across the photo' }), null, name);
+  }
+  for (const url of ['https://www.shutterstock.com/image-photo/x', 'https://www.gettyimages.com/detail/x', 'https://www.istockphoto.com/photo/x', 'https://stock.adobe.com/images/x', 'https://unsplash.com/@photographer', 'https://www.pexels.com/photo/x', 'https://www.alamy.com/x']) {
+    assert.equal(cleanUrl(url), null, url);
+  }
+  assert.equal(textHint('A man shrugging. Watermark: shutterstock.com'), null);
+  assert.equal(textHint('Watermark dreamstime.com; comic signed theoatmeal.com').name, 'theoatmeal.com');
+  assert.match(SOURCE_RULES, /stock photo sites/);
+  let system;
+  await resolveSource({
+    hint: HINTS.sarah,
+    apiKey: 'k',
+    fetchImpl: async (_u, init) => {
+      const body = JSON.parse(init.body);
+      system = body.system;
+      assert.ok(body.tools[0].blocked_domains.includes('shutterstock.com'));
+      return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"found": false}' }] }));
+    }
+  });
+  assert.match(system, /stock photo site or agency/);
+});
+
+test('social media usernames are never credited, Tumblr included', async () => {
+  const { isSocialUsername } = await import('../src/lib/sources.js');
+  const social = [
+    { name: 'sadcatdance', evidence: 'Tumblr post by sadcatdance' },
+    { name: 'goth-mom-1979', evidence: 'username at the top of a tumblr screenshot' },
+    { name: 'thatsthejoke', evidence: 'reblogged from thatsthejoke' },
+    { name: '@someone', evidence: 'tweet screenshot' },
+    { name: 'u/throwaway123', evidence: 'Reddit comment' },
+    { name: 'pizzalover88', evidence: 'posted by pizzalover88' },
+    { name: '@jane.doe', evidence: 'Instagram post' }
+  ];
+  for (const h of social) assert.equal(isSocialUsername(h), true, h.name);
+  const fine = [
+    { name: '@poorlydrawnlines', evidence: 'watermark @poorlydrawnlines bottom right' },
+    { name: 'xkcd', evidence: 'watermark xkcd.com' },
+    { name: 'Sarah Andersen', evidence: 'Instagram post signed Sarah Andersen' },
+    { name: 'theoatmeal.com', evidence: 'tumblr screenshot showing theoatmeal.com' }
+  ];
+  for (const h of fine) assert.equal(isSocialUsername(h), false, h.name);
+
+  // New memes: dropped at once, no lookup, no review.
+  const env = { DB: createD1(), MEDIA: createR2(), DRIVE_FOLDER_ID: 'f', INGEST_BATCH: '20', ANTHROPIC_API_KEY: 'k' };
+  const tumblr = async ({ hint }) =>
+    normalizeCaption({ title: hint, alt_text: 'a', description: '', filename: hint, tags: [], source_hint: { name: 'sadcatdance', kind: 'author', evidence: 'Tumblr post by sadcatdance' } });
+  await runIngest(env, { drive: drive(['t-1']), caption: tumblr });
+  const row = await env.DB.prepare('SELECT status, reason FROM xm_source_proposal').first();
+  assert.equal(row.status, 'none');
+  assert.match(row.reason, /social media username/);
+  lookups.length = 0;
+  await resolvePending(env, { resolve, check });
+  assert.deepEqual(lookups, []);
+  assert.doesNotMatch(await page(env, 't-1-meme'), /post-credit/);
+
+  const { SOURCE_RULES } = await import('../src/lib/sources.js');
+  assert.match(SOURCE_RULES, /Usernames on a screenshot of a Tumblr/);
+});
+
+test('credits made under earlier rules are cleaned up', async () => {
+  const { auditSources } = await import('../src/ingest/sources.js');
+  const env = { DB: createD1(), MEDIA: createR2(), DRIVE_FOLDER_ID: 'f', INGEST_BATCH: '20', ANTHROPIC_API_KEY: 'k', ADMIN_EMAILS: 'boss@example.com' };
+  await runIngest(env, { drive: drive(['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel']), caption });
+  const db = env.DB;
+  const ids = Object.fromEntries((await db.prepare('SELECT id, slug FROM xm_post').all()).results.map((r) => [r.slug[0], r.id]));
+  // What the old rules could have left behind, all credited:
+  const credit = async (letter, source, evidence) => {
+    const id = await saveSource(db, source);
+    await db.prepare("INSERT OR REPLACE INTO xm_source_proposal (post_id, status, hint, name_key, name) VALUES (?, 'applied', ?, ?, ?)")
+      .bind(ids[letter], JSON.stringify({ name: source.name, kind: source.kind, evidence }), source.name.toLowerCase(), source.name).run();
+    await db.prepare('INSERT OR REPLACE INTO xm_post_source (post_id, source_id) VALUES (?, ?)').bind(ids[letter], id).run();
+  };
+  await credit('a', { name: 'sadcatdance', kind: 'author', url: null }, 'Tumblr post by sadcatdance');
+  await credit('b', { name: 'Imgflip', kind: 'other', url: null }, 'watermark imgflip.com');
+  await credit('c', { name: 'Some Artist', kind: 'artist', url: null }, 'signature');
+  await db.prepare("UPDATE xm_source SET url = 'https://www.instagram.com/someartist' WHERE name = 'Some Artist'").run(); // stored before the rule
+  await credit('d', { name: 'Famous Author', kind: 'author', url: null }, 'signature');
+  await credit('e', { name: 'xkcd', kind: 'webcomic', url: 'https://xkcd.com' }, 'watermark xkcd.com');
+  await credit('f', { name: 'Mark Twain', kind: 'historical', url: 'https://en.wikipedia.org/wiki/Mark_Twain' }, 'quote ends — Mark Twain');
+  await credit('g', { name: 'hand-set-user', kind: 'author', url: null }, 'Tumblr post');
+  await db.prepare("UPDATE xm_source_proposal SET status = 'manual' WHERE post_id = ?").bind(ids.g).run();
+  // A name-only proposal from before, waiting for review:
+  await db.prepare("INSERT OR REPLACE INTO xm_source_proposal (post_id, status, hint, name_key, name, url) VALUES (?, 'proposed', ?, 'nobody special', 'Nobody Special', NULL)")
+    .bind(ids.h, JSON.stringify({ name: 'Nobody Special', kind: 'author', evidence: 'signature' })).run();
+
+  const asked = [];
+  const relookup = async ({ hint }) => {
+    asked.push(hint.name);
+    return normalizeLookup({ found: true, name: hint.name, kind: hint.kind, url: null, notable: hint.name === 'Famous Author' }, hint);
+  };
+  const first = await auditSources(env, { limit: 5, resolve: relookup, check });
+  assert.equal(first.removed, 3, 'sadcatdance, Imgflip, and Some Artist (only an Instagram link, not notable)');
+  assert.equal(first.delinked, 1);
+  assert.deepEqual(asked.sort(), ['Famous Author', 'Some Artist']);
+
+  const names = (await listSources(db)).map((s) => s.name).sort();
+  assert.deepEqual(names, ['Famous Author', 'Mark Twain', 'hand-set-user', 'xkcd']);
+  assert.doesNotMatch(await page(env, 'alpha-meme'), /post-credit/);
+  assert.doesNotMatch(await page(env, 'charlie-meme'), /post-credit|instagram/);
+  assert.match(await page(env, 'delta-meme'), /Words by<\/span> Famous Author<\/p>/);
+  assert.match(await page(env, 'echo-meme'), /xkcd/);
+  assert.match(await page(env, 'golf-meme'), /hand-set-user/, 'hand-set credits are left alone');
+  assert.equal((await status(env))['hotel-meme'], 'pending', 'an old name-only proposal goes back for a lookup under the notable rule');
+
+  // Second run: nothing left to re-check, no lookups.
+  asked.length = 0;
+  const second = await auditSources(env, { limit: 5, resolve: relookup, check });
+  assert.deepEqual(asked, []);
+  assert.equal(second.removed, 0);
+  assert.equal((await status(env))['hotel-meme'], 'pending');
+
+  // From the Sources page too.
+  const res = await call(env, '/api/site/admin/sources/recheck', { method: 'POST', session: 'admin' });
+  assert.equal(res.status, 200);
+  assert.equal((await call(env, '/api/site/admin/sources/recheck', { method: 'POST', session: 'member' })).status, 403);
 });

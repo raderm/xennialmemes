@@ -464,7 +464,7 @@ ${related.map((p) => postCard(p, { level: 3 })).join('\n')}
       <select id="edit-source-kind" name="source_kind">${KINDS.map((k) => `<option value="${k}">${e(KIND_LABEL[k])}</option>`).join('')}</select>
       <label for="edit-source-person">Person behind it <span class="hint">(optional, e.g. the cartoonist behind a webcomic)</span></label>
       <input id="edit-source-person" name="source_person" maxlength="120" autocomplete="off">
-      <label for="edit-source-url">Link <span class="hint">(their own site or a profile they link to; Wikipedia for historical figures; empty for name only)</span></label>
+      <label for="edit-source-url">Link <span class="hint">(their own site, never social media or a meme maker; Wikipedia for historical figures; empty for name only, for notable people)</span></label>
       <input id="edit-source-url" name="source_url" maxlength="500" inputmode="url" autocomplete="off">
     </fieldset>
     <p class="form-msg" role="status" data-edit-msg></p>
@@ -617,7 +617,7 @@ export function privacyPage(env) {
 
   <h2>Who made these memes</h2>
   <p>We don't claim authorship of the vast majority of the memes here. They are collected from around the web, and their original makers are usually unknown to us. If you made a meme, or hold the rights to one, and want it removed, send a request through the <a href="/contact">contact form</a> and tell us which meme it is (the link on its page does this for you). We will honor any legitimate takedown request.</p>
-  <p>Where a meme's image names who made it (a signature, a watermark, a web address) we credit them on its page and link to their own site, or to a profile they point to themselves. A quote credited in the image to a historical figure links to that person's Wikipedia article. If a credit is wrong, or you made a meme and would rather not be linked, tell us through the same form.</p>
+  <p>Where a meme's image names who made it (a signature, a watermark, a web address) we credit them on its page and link to their own site, never to their social media accounts. A quote credited in the image to a historical figure links to that person's Wikipedia article. If a credit is wrong, or you made a meme and would rather not be linked, tell us through the same form.</p>
 
   <h2>Cookies</h2>
   <p>${e(site.name)} sets none.</p>
@@ -790,6 +790,7 @@ export function sourcesPage(env) {
     <button type="button" class="button" data-sources-scan>Find sources in 10 more memes</button>
     <button type="button" class="button-quiet" data-sources-resolve hidden>Look up waiting names now</button>
     <button type="button" class="button-quiet" data-sources-retry hidden>Retry failed</button>
+    <button type="button" class="button-quiet" data-sources-recheck>Re-check credits under current rules</button>
   </div>
   <details class="rewrite-failures" data-sources-failures hidden><summary>Why some lookups failed</summary><ul></ul></details>
   <form data-sources-form hidden>
