@@ -137,12 +137,58 @@ export function hintKeys(hint) {
   return [...keys];
 }
 
-/** A hint from Claude or the alt-text scan, cleaned up, or null when there is none. */
+/**
+ * Sites and apps where anyone makes or posts memes: their watermark or name
+ * says where a meme was made or shared, not who made it, so it is never a
+ * source. Matched on the name without its domain ending ("imgflip.com",
+ * "Imgflip" and "made with Imgflip" all count).
+ */
+export const UGC_SITES = [
+  'imgflip',
+  'makeameme',
+  'memegenerator',
+  'meme generator',
+  'mematic',
+  'kapwing',
+  'quickmeme',
+  'livememe',
+  'memecrunch',
+  'meme arsenal',
+  'supermeme',
+  'canva',
+  'ifunny',
+  '9gag',
+  'memedroid',
+  'me.me',
+  'imgur',
+  'reddit',
+  'tumblr',
+  'pinterest',
+  'knowyourmeme',
+  'know your meme',
+  'funnyjunk',
+  'cheezburger',
+  'memebase',
+  'tiktok',
+  'giphy',
+  'tenor'
+];
+
+/** Is this name a meme generator or sharing site rather than a maker? */
+export function isUgcName(name) {
+  const key = sourceKey(name)
+    .replace(/^(made|created|generated)\s+(with|on|at|by)\s+/, '')
+    .replace(/^(via|from)\s+/, '')
+    .replace(/\.(com|net|org|co|io|app|ai|me)$/, '');
+  return UGC_SITES.some((s) => key === s || key === s.replace(/ /g, '') || key === s.replace(/\./g, ''));
+}
+
+/** A hint from Claude or the alt-text scan, cleaned up, or null when there is none (or it only names a meme generator or sharing site). */
 export function normalizeHint(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
   const name = clip(raw.name, 120);
-  if (!name || /^(none|unknown|n\/a|null)$/i.test(name) || raw.kind === 'none') return null;
+  if (!name || /^(none|unknown|n\/a|null)$/i.test(name) || raw.kind === 'none' || isUgcName(name)) return null;
   return { name, kind: normalizeKind(raw.kind), evidence: clip(raw.evidence, 300) };
 }
 
@@ -423,4 +469,4 @@ export const SOURCE_HINT_SCHEMA = {
   required: ['name', 'kind', 'evidence']
 };
 
-export const SOURCE_RULES = `Source: fill in source_hint only when the image itself names who made it or who is quoted: a signature, a watermark, a handle, a web address, a copyright line, a webcomic's title panel, or a quote followed by a name. Copy the name as written. Never guess a maker from drawing style, a familiar template or what you know about a comic, and never name a person the image doesn't name. A screenshot of a social media post names its poster; a reaction image or stock photo with no credit names no one. Kinds: webcomic (a comic series), artist (an illustrator or cartoonist named as a person), author (a writer or poster), historical (a quote credited to a historical figure), publication (a newspaper, magazine, show or studio), other. When nothing in the image names a maker, use name "" and kind "none".`;
+export const SOURCE_RULES = `Source: fill in source_hint only when the image itself names who made it or who is quoted: a signature, a watermark, a handle, a web address, a copyright line, a webcomic's title panel, or a quote followed by a name. Copy the name as written. Never guess a maker from drawing style, a familiar template or what you know about a comic, and never name a person the image doesn't name. A screenshot of a social media post names its poster only when the poster is identifiable: a person's real name, or an established creator (a webcomic, a known artist or writer). A reaction image or stock photo with no credit names no one. Ignore these, they are not makers: watermarks or names of meme generators, apps and sharing sites where anyone makes or posts memes (Imgflip, Mematic, Kapwing, iFunny, 9GAG, Reddit, Imgur, Tumblr and the like), and handles or page names of anonymous accounts that collect or repost memes (a Tumblr blog, Facebook page, Instagram or TikTok account such as "@dailymemedose" or "Sarcastic Moms Club"). When the only name in the image is one of these, there is no source. Kinds: webcomic (a comic series), artist (an illustrator or cartoonist named as a person), author (a writer or poster), historical (a quote credited to a historical figure), publication (a newspaper, magazine, show or studio), other. When nothing in the image names a maker, use name "" and kind "none".`;

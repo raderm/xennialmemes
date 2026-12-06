@@ -216,6 +216,12 @@ quote credited to a historical figure links to English Wikipedia. When there is
 none of these, the credit is the name alone. The page's structured data names
 the maker as the image's `creator` (not for quoted historical figures). Claude
 never names a maker from drawing style alone, only from what the image shows.
+Two kinds of name never count as a maker: watermarks of meme generators and
+sharing sites where anyone makes or posts memes (Imgflip, Mematic, Kapwing,
+iFunny, 9GAG, Reddit, Imgur, Tumblr and so on; the list is `UGC_SITES` in
+`src/lib/sources.js`), and handles of anonymous meme-page accounts on Tumblr,
+Facebook, Instagram, TikTok and the like. A lookup that finds only one of
+those credits no one, and the name never reaches the review page.
 
 - **New memes:** the caption call also reports any maker the image names. A
   maker already in the registry is credited at once. A new name is looked up
