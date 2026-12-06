@@ -6,6 +6,7 @@
 export const JOBS = {
   captions: 'New meme captions',
   rewrites: 'Voice rewrites',
+  sources: 'Source finding',
   'tag-review': 'Tag review',
   'tag-intros': 'Tag intros',
   'tag-consolidation': 'Tag consolidation',

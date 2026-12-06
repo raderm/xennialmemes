@@ -38,15 +38,35 @@ export async function listPosts(db, { before = null, tag = null, limit = PAGE_SI
   return { posts, next };
 }
 
+/**
+ * One published post by slug, with its favorite count and, when it is
+ * credited, its source (src/lib/sources.js). The source comes from the same
+ * query (two primary-key lookups), so a meme page makes no extra reads. A
+ * broken link (link_status) leaves the name and drops the link.
+ */
 export async function getPostBySlug(db, slug) {
-  const row = await db
-    .prepare(
-      `SELECT ${POST_COLUMNS}, (SELECT COUNT(*) FROM xm_favorite f WHERE f.post_id = p.id) AS favorite_count
-         FROM xm_post p WHERE p.slug = ? AND p.status = 'published'`
-    )
-    .bind(slug)
-    .first();
-  return shapePost(row);
+  const base = `SELECT ${POST_COLUMNS}, (SELECT COUNT(*) FROM xm_favorite f WHERE f.post_id = p.id) AS favorite_count`;
+  let row;
+  try {
+    row = await db
+      .prepare(
+        `${base}, s.name AS source_name, s.person_name AS source_person, s.kind AS source_kind,
+                CASE WHEN s.link_status = 'ok' THEN s.url END AS source_url
+           FROM xm_post p
+           LEFT JOIN xm_post_source ps ON ps.post_id = p.id
+           LEFT JOIN xm_source s ON s.id = ps.source_id
+          WHERE p.slug = ? AND p.status = 'published'`
+      )
+      .bind(slug)
+      .first();
+  } catch (err) {
+    // Code deployed before `npm run db:migrate:remote` added the source tables.
+    if (!/no such table/i.test(String(err?.message || err))) throw err;
+    row = await db.prepare(`${base} FROM xm_post p WHERE p.slug = ? AND p.status = 'published'`).bind(slug).first();
+  }
+  if (!row) return null;
+  const { source_name: name, source_person: person, source_kind: kind, source_url: url, ...post } = row;
+  return { ...shapePost(post), source: name ? { name, person_name: person, kind, url } : null };
 }
 
 export async function getPostById(db, id) {

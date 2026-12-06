@@ -81,7 +81,7 @@ const REWRITE_IMAGE_WIDTH = 800;
 const REWRITE_RESIZE_ABOVE = 1_000_000;
 const REWRITE_MAX_BYTES = 3_500_000;
 
-async function imageFor(env, post) {
+export async function imageFor(env, post) {
   const key = post.thumb_key || post.image_key;
   if (!env.MEDIA || !key) return null;
   const object = await env.MEDIA.get(key);

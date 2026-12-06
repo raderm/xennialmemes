@@ -5,6 +5,7 @@
  */
 import { bytesToBase64, normalizeTag, slugify } from '../lib/util.js';
 import { CATEGORIES, normalizeCategory } from '../lib/tags.js';
+import { SOURCE_HINT_SCHEMA, SOURCE_RULES, normalizeHint } from '../lib/sources.js';
 
 import { callTool, DEFAULT_MODEL } from './claude.js';
 import { VOICE } from '../voice.js';
@@ -49,9 +50,10 @@ const TOOL = {
           },
           required: ['tag', 'label', 'category']
         }
-      }
+      },
+      source_hint: SOURCE_HINT_SCHEMA
     },
-    required: ['title', 'alt_text', 'description', 'filename', 'tags']
+    required: ['title', 'alt_text', 'description', 'filename', 'tags', 'source_hint']
   }
 };
 
@@ -60,6 +62,8 @@ const SYSTEM = `You write metadata for xennialmemes.com, a site of memes for Xen
 Alt text is for blind and low-vision readers: describe the picture plainly and transcribe all visible text word for word, in reading order. Never guess at people's identities unless the image itself names them; describe them instead. The title and description are what visitors read, so write them in the site voice below, while still naming the specific cultural reference (a show, toy, game, technology, product) so the page can be found in search. The file name and tags are for search and browsing: plain words people would actually search. Everything must stay accurate to the image.
 
 Tags are how visitors browse the site, so they must be consistent. Prefer one specific tag (the exact show, toy, game or gadget) plus one or two broader themes over many near-synonyms. Never use "meme", "funny", "xennial", "nostalgia" or a bare decade by itself as a tag: every meme here is all of those. Categories: ${CATEGORIES.map((c) => `${c.id} (${c.label})`).join(', ')}.
+
+${SOURCE_RULES}
 
 The site voice, for titles and descriptions only:
 ${VOICE}`;
@@ -72,6 +76,12 @@ export function vocabularyPrompt(vocab, limit = 300) {
   if (!vocab?.length) return '';
   const lines = vocab.slice(0, limit).map((t) => `${t.tag} | ${t.label} | ${t.category} | ${t.n ?? 0}`);
   return `Existing tags (slug | label | category | posts), most used first:\n${lines.join('\n')}`;
+}
+
+/** Sources the site already credits, so Claude spells a recognised one the same way (it still needs evidence in the image). */
+export function sourcesPrompt(names, limit = 200) {
+  if (!names?.length) return '';
+  return `Sources the site already credits (use the same spelling when the image names one of them): ${names.slice(0, limit).join('; ')}`;
 }
 
 function clip(text, max) {
@@ -99,7 +109,7 @@ export function normalizeCaption(input, { fallbackName = 'meme' } = {}) {
     });
     if (tags.length >= 6) break;
   }
-  return { title, alt_text: altText, description, filename, tags };
+  return { title, alt_text: altText, description, filename, tags, source_hint: normalizeHint(input?.source_hint) };
 }
 
 /**
@@ -108,13 +118,14 @@ export function normalizeCaption(input, { fallbackName = 'meme' } = {}) {
  * @param {string} args.mimeType
  * @param {string} [args.hint]      the uploader's own note (Drive file name / description)
  * @param {Array}  [args.vocab]     existing tags, so Claude reuses them instead of inventing synonyms
+ * @param {string[]} [args.sources] names of sources already in the registry, so Claude spells them the same way
  * @param {string} [args.fresh]     the per-call variety note from src/voice.js (newest memes, references to consider)
  */
-export async function captionImage({ bytes, mimeType, hint, vocab = [], added = [], fresh = '', apiKey, model = DEFAULT_MODEL, fetchImpl = fetch, onUsage }) {
+export async function captionImage({ bytes, mimeType, hint, vocab = [], added = [], sources = [], fresh = '', apiKey, model = DEFAULT_MODEL, fetchImpl = fetch, onUsage }) {
   // The instructions and the tag list come first and are the same for every meme in a run, so
   // Claude can cache them (cache_control marks the end of the shared part); the image and note differ.
   const content = [];
-  const vocabText = vocabularyPrompt(vocab);
+  const vocabText = [vocabularyPrompt(vocab), sourcesPrompt(sources)].filter(Boolean).join('\n\n');
   if (vocabText) content.push({ type: 'text', text: vocabText, cache_control: { type: 'ephemeral' } });
   if (added.length) {
     content.push({ type: 'text', text: `Tags added earlier in this run (reuse them when they fit), slug | label | category:\n${added.map((t) => `${t.tag} | ${t.label} | ${t.category}`).join('\n')}` });

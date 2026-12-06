@@ -8,7 +8,8 @@
     everything else  server-rendered pages (src/site/routes.js)
 
   Cron triggers in wrangler.jsonc run the Google Drive ingest (every 10
-  minutes) and the tag upkeep job (daily).
+  minutes, followed by up to three source lookups, src/ingest/sources.js)
+  and the tag upkeep job (daily, followed by a check of source links).
 
   The engine9 part follows @engine9/core's cloudflare/worker.js: same
   PersonWorker, key store and createApi config. `npx e9core setup` fills in
@@ -27,6 +28,7 @@ import { PersonIdentifierDO } from '@engine9/core/id';
 import { handleSite, notFound } from './site/routes.js';
 import { runIngest } from './ingest/index.js';
 import { runTagUpkeep } from './ingest/tagUpkeep.js';
+import { checkSourceLinks, resolvePending } from './ingest/sources.js';
 import { meter, routeName } from './lib/metered.js';
 import { recordJobRun } from './lib/alerts.js';
 import { withSecurityHeaders } from './lib/security.js';
@@ -104,6 +106,8 @@ export default {
     // Two crons (wrangler.jsonc): Drive ingest every 10 minutes, tag upkeep once a day.
     const upkeep = controller.cron === TAG_UPKEEP_CRON;
     const [name, key, run] = upkeep ? ['tag upkeep', 'tag-upkeep', runTagUpkeep] : ['ingest', 'ingest', runIngest];
+    // Source work rides along with each job. It never fails the job: lookup errors wait on /admin/sources.
+    const extra = upkeep ? ['source links', checkSourceLinks] : ['source lookups', resolvePending];
     const { db, stats } = meter(env.DB);
     ctx.waitUntil(
       (async () => {
@@ -114,6 +118,11 @@ export default {
         } catch (err) {
           console.error(`${name} failed`, err?.message || err);
           await recordJobRun(env.DB, key, { ok: false, error: err?.message || String(err) });
+        }
+        try {
+          console.log(extra[0], JSON.stringify(await extra[1]({ ...env, DB: db })));
+        } catch (err) {
+          console.error(`${extra[0]} failed`, err?.message || err);
         }
       })()
     );

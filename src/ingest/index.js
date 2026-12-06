@@ -30,6 +30,8 @@ import {
 import { ensureImagesSplit, setImagesVisible } from '../lib/media.js';
 import { backfillHashes, computeHashes, DEFAULT_DISTANCE, duplicateStatuses, findDuplicate, loadHashIndex, recordDuplicate, saveHashes } from '../lib/dupes.js';
 import { addTags, aliasMap, createMatcher, invalidateTagCounts, resolveTags, vocabulary } from '../lib/tags.js';
+import { listSources } from '../lib/sources.js';
+import { recordHint } from './sources.js';
 
 const MAX_ATTEMPTS = 3;
 const MAX_SOURCE_BYTES = 20 * 1024 * 1024; // Images binding input limit
@@ -173,7 +175,8 @@ async function startTagging(db) {
   const vocab = await vocabulary(db);
   // The newest memes, so each new caption can steer clear of what they just said (src/voice.js).
   const { results: recent } = await db.prepare("SELECT title, description FROM xm_post WHERE status = 'published' ORDER BY id DESC LIMIT 10").all();
-  return { vocab, base: [...vocab], aliases: await aliasMap(db), recent };
+  // Known sources (src/lib/sources.js): Claude spells them consistently, and a match is credited at once.
+  return { vocab, base: [...vocab], aliases: await aliasMap(db), recent, sources: await listSources(db) };
 }
 
 async function ingestOne(env, drive, file, caption, tagging, dupes) {
@@ -217,6 +220,7 @@ async function ingestOne(env, drive, file, caption, tagging, dupes) {
     // The run's starting tag list is identical for every meme, so Claude can cache it; tags added since are sent separately.
     vocab: tagging.base,
     added: tagging.vocab.slice(tagging.base.length),
+    sources: tagging.sources.map((s) => s.name),
     fresh: freshnessNote({ recent: tagging.recent }),
     apiKey: env.ANTHROPIC_API_KEY,
     model: modelFor(env),
@@ -268,6 +272,13 @@ async function ingestOne(env, drive, file, caption, tagging, dupes) {
     return null;
   }
   tagging.recent.unshift({ title: meta.title, description: meta.description });
+  // Who made it, when the image says so: a known source is credited now, a new one waits for lookup and review.
+  try {
+    await recordHint(env.DB, id, meta.source_hint || null, tagging.sources);
+  } catch (err) {
+    // Before migration 0012 there is nowhere to record it; the backfill scan picks the meme up later.
+    if (!/no such table/i.test(String(err?.message || err))) throw err;
+  }
   await saveHashes(env.DB, id, hashes);
   dupes.index.add(id, hashes);
   return { slug, title: meta.title, tags };

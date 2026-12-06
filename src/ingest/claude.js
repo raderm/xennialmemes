@@ -35,7 +35,7 @@ export function strictSchema(schema) {
   return out;
 }
 
-function parseJson(text) {
+export function parseJson(text) {
   try {
     return JSON.parse(text);
   } catch {
@@ -48,7 +48,7 @@ function parseJson(text) {
 }
 
 /** Statuses worth one more try: rate limits, overload and gateway timeouts. */
-const RETRY_STATUS = new Set([408, 429, 500, 502, 503, 504, 529]);
+export const RETRY_STATUS = new Set([408, 429, 500, 502, 503, 504, 529]);
 export const ATTEMPT_TIMEOUT_MS = 90_000;
 
 export async function callTool({
