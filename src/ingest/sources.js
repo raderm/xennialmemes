@@ -4,11 +4,13 @@
  *   1. Detect: the caption call for each new meme (src/ingest/caption.js)
  *      returns a source hint when the image names its maker. Older memes get
  *      one from scanSources: first a free scan of their alt text, then a quick
- *      look at the image with the light model.
+ *      look at the image, on Workers AI (WORKERS_AI_VISION_MODEL) when it is
+ *      bound, else with the light Claude model.
  *   2. Match: a hint that names a source already in the registry is credited
  *      right away (recordHint).
  *   3. Look up: other hints wait as `pending`. resolvePending (run after each
- *      Drive ingest) asks Claude, with web search, for the maker's own site, a
+ *      Drive ingest) first tries a web address the image itself shows (no AI
+ *      at all when it loads); otherwise it asks Claude, with web search, for the maker's own site, a
  *      profile they link to themselves, or a Wikipedia article for a historical
  *      figure; the link is then checked (src/lib/sources.js checkUrl).
  *   4. Review: lookups become `proposed` and wait at /admin/sources. Applying
@@ -19,6 +21,7 @@
  */
 import {
   BLOCKED_HOSTS,
+  SHARED_HOSTS,
   SOURCE_HINT_SCHEMA,
   SOURCE_RULES,
   checkUrl,
@@ -32,6 +35,7 @@ import {
   matchSource,
   normalizeHint,
   normalizeKind,
+  onHost,
   saveSource,
   setPostSource,
   sourceKey
@@ -39,6 +43,7 @@ import {
 import { bytesToBase64 } from '../lib/util.js';
 import { usageRecorder } from '../lib/usage.js';
 import { ATTEMPT_TIMEOUT_MS, DEFAULT_MODEL, RETRY_STATUS, callWithFallback, modelFor, parseJson } from './claude.js';
+import { callWorkersAi } from '../lib/workersAi.js';
 import { imageFor } from './rewrite.js';
 
 export const SCAN_BATCH_MAX = 10;
@@ -78,23 +83,80 @@ const DETECT_TOOL = {
   input_schema: { type: 'object', properties: { source_hint: SOURCE_HINT_SCHEMA }, required: ['source_hint'] }
 };
 
+const DETECT_SYSTEM = `You look at memes on xennialmemes.com and say who made each one, only when the image itself names them.\n\n${SOURCE_RULES}`;
+const detectContent = (bytes, mimeType, altText) => [
+  { type: 'image', source: { type: 'base64', media_type: mimeType, data: bytesToBase64(bytes) } },
+  { type: 'text', text: `The meme's alt text, a transcription of its words: ${String(altText || '').slice(0, 600)}` }
+];
+
 /** One quick Claude look at an older meme's image: does it name its maker? */
 export async function detectSource({ bytes, mimeType, altText, apiKey, model = DEFAULT_MODEL, fallbackModel, fetchImpl = fetch, onUsage }) {
   const out = await callWithFallback({
     apiKey,
     model,
     fallbackModel,
-    system: `You look at memes on xennialmemes.com and say who made each one, only when the image itself names them.\n\n${SOURCE_RULES}`,
-    content: [
-      { type: 'image', source: { type: 'base64', media_type: mimeType, data: bytesToBase64(bytes) } },
-      { type: 'text', text: `The meme's alt text, a transcription of its words: ${String(altText || '').slice(0, 600)}` }
-    ],
+    system: DETECT_SYSTEM,
+    content: detectContent(bytes, mimeType, altText),
     tool: DETECT_TOOL,
     maxTokens: 400,
     fetchImpl,
     onUsage
   });
   return normalizeHint(out?.source_hint);
+}
+
+/**
+ * True when the alt text, which transcribes every word in the image, also
+ * contains the hint's name (or a domain or handle from it). A smaller model
+ * is more likely to "recognize" a famous comic from its style, so its hints
+ * are only trusted when the words are really there.
+ */
+const plainWords = (text) =>
+  String(text ?? '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[’']/g, '')
+    .replace(/[^a-z0-9.]+/g, ' ')
+    .replace(/\.(?=\s|$)/g, '')
+    .trim();
+
+export function hintInText(hint, altText) {
+  const hay = ` ${plainWords(altText)} `;
+  const squashed = hay.replace(/[ .]/g, '');
+  const needles = [hint?.name, ...domainsIn(`${hint?.name || ''} ${hint?.evidence || ''}`)].map(plainWords).filter((n) => n.length >= 3);
+  // Whole words ("Sarah Andersen", "xkcd.com"), or, for longer names, run together ("poorlydrawnlines" in "Poorly Drawn Lines").
+  return needles.some((n) => hay.includes(` ${n} `) || hay.includes(` ${n}.`) || (n.replace(/[ .]/g, '').length >= 6 && squashed.includes(n.replace(/[ .]/g, ''))));
+}
+
+/**
+ * The image look for scanSources. With Workers AI bound and
+ * WORKERS_AI_VISION_MODEL set, Workers AI looks first: "no source" is taken
+ * as is, and a source is taken when hintInText confirms it. A source it can't
+ * confirm, or any Workers AI failure, goes to Claude (detectSource) instead.
+ */
+export function imageDetector(env, { workers = callWorkersAi, claude = detectSource, log = console } = {}) {
+  const model = env?.WORKERS_AI_VISION_MODEL;
+  if (!env?.AI || !model) return claude;
+  return async (args) => {
+    try {
+      const out = await workers({
+        ai: env.AI,
+        model,
+        system: DETECT_SYSTEM,
+        content: detectContent(args.bytes, args.mimeType, args.altText),
+        tool: DETECT_TOOL,
+        maxTokens: 400,
+        onUsage: args.onUsage
+      });
+      const hint = normalizeHint(out?.source_hint);
+      if (!hint || hintInText(hint, args.altText)) return hint;
+      log.info?.(`Workers AI named "${hint.name}" but the alt text doesn't: asking Claude`);
+    } catch (err) {
+      log.warn?.(`Workers AI (${model}) failed to look for a source, using Claude: ${err?.message || err}`);
+    }
+    return claude(args);
+  };
 }
 
 /* ---- 2. match ------------------------------------------------------------- */
@@ -236,6 +298,36 @@ async function post({ apiKey, fetchImpl, attempts, retryDelayMs, payload }) {
   }
 }
 
+/**
+ * A link straight from the image: when the hint's name or evidence shows a web
+ * address (a watermark like "xkcd.com"), and that site loads and passes the
+ * usual checks, it is the maker's site and no Claude lookup is needed. Shared
+ * hosts (social sites, Wikipedia) and historical quotes still go to Claude,
+ * because a host alone doesn't say whose page it is.
+ * @returns {Promise<null | { found, name, person_name, kind, url, confidence, reason }>}
+ */
+export async function directLink(hint, { check = checkUrl } = {}) {
+  if (!hint || hint.kind === 'historical') return null;
+  // Same link rules as lookups: never social or profile sites, meme makers, stock photo sites or stores.
+  const domains = domainsIn(`${hint.name} ${hint.evidence || ''}`).filter(
+    (d) => d !== 'xennialmemes.com' && !onHost(d, SHARED_HOSTS) && !onHost(d, BLOCKED_HOSTS) && !isUgcName(d) && cleanUrl(`https://${d}`)
+  );
+  for (const domain of domains.slice(0, 2)) {
+    const ok = await check(`https://${domain}`, { kind: hint.kind });
+    if (!ok.ok) continue;
+    return {
+      found: true,
+      name: hint.name,
+      person_name: null,
+      kind: normalizeKind(hint.kind),
+      url: ok.url,
+      confidence: 'high',
+      reason: `The image shows the address ${domain}, and the site loads.`
+    };
+  }
+  return null;
+}
+
 /** Claude's lookup answer, cleaned up. A missing or unusable link becomes null (credit by name only). */
 export function normalizeLookup(raw, hint) {
   const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -263,7 +355,7 @@ export function normalizeLookup(raw, hint) {
  */
 export async function resolvePending(env, { limit = 3, retryFailed = false, resolve = resolveSource, check = checkUrl } = {}) {
   const db = env.DB;
-  const summary = { looked_up: 0, proposed: 0, credited: 0, dropped: 0, failed: [] };
+  const summary = { looked_up: 0, direct: 0, proposed: 0, credited: 0, dropped: 0, failed: [] };
   try {
     if (retryFailed) {
       await db.prepare("UPDATE xm_source_proposal SET status = 'pending', error = NULL WHERE status = 'failed' AND hint IS NOT NULL").run();
@@ -299,15 +391,20 @@ export async function resolvePending(env, { limit = 3, retryFailed = false, reso
         summary.dropped++;
         continue;
       }
-      summary.looked_up++;
       try {
-        const found = await resolve({
-          hint,
-          altText: row.alt_text,
-          apiKey: env.ANTHROPIC_API_KEY,
-          model: modelFor(env),
-          onUsage: usageRecorder(db, 'sources')
-        });
+        // A web address in the image itself, when it checks out, saves the Claude web search.
+        const direct = await directLink(hint, { check });
+        if (direct) summary.direct++;
+        else summary.looked_up++;
+        const found =
+          direct ||
+          (await resolve({
+            hint,
+            altText: row.alt_text,
+            apiKey: env.ANTHROPIC_API_KEY,
+            model: modelFor(env),
+            onUsage: usageRecorder(db, 'sources')
+          }));
         if (!found.found) {
           // Not an identifiable maker (an anonymous meme page, a generator, too vague): credit no one.
           await db
@@ -318,7 +415,7 @@ export async function resolvePending(env, { limit = 3, retryFailed = false, reso
           continue;
         }
         let { url, reason } = found;
-        if (url) {
+        if (url && !direct) {
           const ok = await check(url, { kind: found.kind });
           if (ok.ok) url = ok.url;
           else {
@@ -363,7 +460,7 @@ export async function resolvePending(env, { limit = 3, retryFailed = false, reso
  * from before this feature). Alt text first; the image only when the text
  * names no one. Credits registry matches at once; other names wait for lookup.
  */
-export async function scanSources(env, { limit = SCAN_BATCH_MAX, detect = detectSource } = {}) {
+export async function scanSources(env, { limit = SCAN_BATCH_MAX, detect = imageDetector(env) } = {}) {
   const db = env.DB;
   const { results: posts } = await db
     .prepare(
@@ -582,7 +679,7 @@ export async function auditSources(env, { limit = 2, resolve = resolveSource, ch
       const hint = { name: s.name, kind: s.kind, evidence: s.evidence.slice(0, 300) };
       let found;
       try {
-        found = await resolve({ hint, altText: '', apiKey: env.ANTHROPIC_API_KEY, model: modelFor(env), onUsage: usageRecorder(db, 'sources') });
+        found = (await directLink(hint, { check })) || (await resolve({ hint, altText: '', apiKey: env.ANTHROPIC_API_KEY, model: modelFor(env), onUsage: usageRecorder(db, 'sources') }));
       } catch (err) {
         console.error('source re-check failed', s.name, err?.message || err);
         continue; // tried again next run

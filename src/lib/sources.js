@@ -154,7 +154,7 @@ const NO_LINK_HOSTS = [...BLOCKED_HOSTS, ...SOCIAL_HOSTS];
  * alone says nothing about whose page it is, so it is never used to match a
  * meme to a source.
  */
-const SHARED_HOSTS = [
+export const SHARED_HOSTS = [
   'wikipedia.org',
   'bsky.app',
   'instagram.com',
@@ -178,7 +178,7 @@ const SHARED_HOSTS = [
 
 const PARKED = /(domain (name )?(is )?for sale|buy this domain|this domain may be for sale|parked free|sedoparking|hugedomains|dan\.com|afternic)/i;
 
-const onHost = (host, list) => list.some((h) => host === h || host.endsWith(`.${h}`));
+export const onHost = (host, list) => list.some((h) => host === h || host.endsWith(`.${h}`));
 
 /** Lowercase host without "www.", or '' when the text is not a URL. */
 export function hostOf(url) {
