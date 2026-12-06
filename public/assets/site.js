@@ -224,6 +224,7 @@
     if (page === 'post') renderPost(me);
     if (page === 'favorites') renderFavorites(me);
     if (page === 'rewrites') renderRewrites(me);
+    if (page === 'sources') renderSources(me);
     if (page === 'stats') renderStats(me);
     if (page === 'alerts') renderAlerts(me);
     if (page === 'duplicates') renderDuplicates(me);
@@ -537,6 +538,21 @@
       form.elements.description.value = post.description || '';
       form.elements.alt_text.value = post.alt_text || '';
       form.elements.tags.value = (post.tags || []).map((t) => t.label || t.slug).join(', ');
+      const src = post.source || {};
+      form.elements.source_name.value = src.name || '';
+      form.elements.source_kind.value = src.kind || 'webcomic';
+      form.elements.source_person.value = src.person_name || '';
+      form.elements.source_url.value = src.url || '';
+      // Picking a known source fills in the rest of its details.
+      const known = post.known_sources || [];
+      $('[data-source-list]').replaceChildren(...known.map((k) => el('option', { value: k.name })));
+      form.elements.source_name.onchange = () => {
+        const k = known.find((x) => x.name.toLowerCase() === form.elements.source_name.value.trim().toLowerCase());
+        if (!k) return;
+        form.elements.source_kind.value = k.kind;
+        form.elements.source_person.value = k.person_name || '';
+        form.elements.source_url.value = k.url || '';
+      };
       dialog.showModal();
       form.elements.title.focus();
     });
@@ -558,7 +574,13 @@
             title: form.elements.title.value,
             description: form.elements.description.value,
             alt_text: form.elements.alt_text.value,
-            tags: form.elements.tags.value.split(',').map((t) => t.trim()).filter(Boolean)
+            tags: form.elements.tags.value.split(',').map((t) => t.trim()).filter(Boolean),
+            source: {
+              name: form.elements.source_name.value,
+              kind: form.elements.source_kind.value,
+              person_name: form.elements.source_person.value,
+              url: form.elements.source_url.value
+            }
           })
         });
         const body = await res.json().catch(() => ({}));
@@ -799,6 +821,216 @@
       decide('apply');
     });
     $('[data-rewrites-skip]').addEventListener('click', () => decide('skip'));
+  }
+
+  /* ---- Source links (admin) ----------------------------------------------- */
+
+  const KIND_NAMES = { webcomic: 'Webcomic', artist: 'Artist', author: 'Author', historical: 'Historical figure (quote)', publication: 'Publication or show', other: 'Other' };
+  const kindSelect = (value, attrs = {}) =>
+    el('select', attrs, ...Object.entries(KIND_NAMES).map(([k, label]) => el('option', { value: k, selected: k === value, text: label })));
+
+  let sourcesWired = false;
+  async function renderSources(me) {
+    const msg = $('[data-sources-msg]');
+    if (!me?.isAdmin) {
+      msg.hidden = false;
+      msg.textContent = me ? 'This page is for admins.' : 'Log in as an admin to review sources.';
+      $('[data-sources-bar]').hidden = true;
+      $('[data-sources-form]').hidden = true;
+      $('[data-sources-registry]').hidden = true;
+      return;
+    }
+    if (!sourcesWired) {
+      sourcesWired = true;
+      wireSources();
+    }
+    await loadSources();
+  }
+
+  function showSourceCounts(c) {
+    const parts = [`${c.proposed} to review`];
+    if (c.pending) parts.push(`${c.pending} waiting for lookup`);
+    parts.push(`${c.applied} credited`, `${c.remaining} memes not checked yet`);
+    if (c.skipped) parts.push(`${c.skipped} skipped`);
+    if (c.manual) parts.push(`${c.manual} set by hand`);
+    if (c.failed) parts.push(`${c.failed} failed`);
+    $('[data-sources-counts]').textContent = parts.join(' · ');
+    $('[data-sources-scan]').disabled = !c.remaining;
+    $('[data-sources-resolve]').hidden = !c.pending;
+    $('[data-sources-retry]').hidden = !c.failed;
+  }
+
+  function creditPreview(p) {
+    const verbs = { webcomic: 'Comic by', artist: 'Art by', author: 'Words by', historical: 'Quote attributed to', publication: 'From', other: 'From' };
+    const who = (p.kind !== 'historical' && p.person_name) || p.name;
+    return `${verbs[p.kind] || 'From'} ${who}${p.url ? ` · ${p.url}` : ' (name only, no link)'}`;
+  }
+
+  async function loadSources(note) {
+    const msg = $('[data-sources-msg]');
+    const res = await siteFetch('/admin/sources');
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      msg.hidden = false;
+      msg.textContent = body.error || `Couldn't load sources (error ${res.status}).`;
+      return;
+    }
+    $('[data-sources-bar]').hidden = false;
+    showSourceCounts(body.counts);
+    const failures = $('[data-sources-failures]');
+    const failed = body.failures || [];
+    failures.hidden = !failed.length;
+    $('ul', failures).replaceChildren(
+      ...failed.map((f) => el('li', {}, el('a', { href: `/p/${f.slug}`, target: '_blank', text: f.name || f.title }), `: ${f.error || 'no reason recorded'}`))
+    );
+
+    // Proposals arrive grouped by name: one decision per name, with every meme that names it shown.
+    const groups = new Map();
+    for (const p of body.proposals) {
+      if (!groups.has(p.name_key)) groups.set(p.name_key, []);
+      groups.get(p.name_key).push(p);
+    }
+    $('[data-sources-list]').replaceChildren(
+      ...[...groups.values()].map((items) => {
+        const p = items[0];
+        const preview = el('p', { class: 'rewrite-old', 'data-preview': true, text: creditPreview(p) });
+        const fields = el(
+          'div',
+          { class: 'rewrite-body' },
+          el('label', { class: 'rewrite-check' }, el('input', { type: 'checkbox', checked: true, 'data-apply': true }), ` Apply${items.length > 1 ? ` to all ${items.length} memes` : ''}`),
+          el('p', { class: 'rewrite-old' }, el('strong', { text: 'In the image: ' }), `${p.hint?.name || p.name}${p.hint?.evidence ? ` (${p.hint.evidence})` : ''}`),
+          el('p', { class: 'rewrite-old' }, el('strong', { text: 'Claude: ' }), `${p.reason || 'no reason given'}${p.confidence ? ` (${p.confidence} confidence)` : ''}`),
+          p.url ? el('p', { class: 'rewrite-old' }, el('a', { href: p.url, target: '_blank', rel: 'noopener', text: `Open ${p.url}` })) : '',
+          el('label', { text: 'Name' }),
+          el('input', { type: 'text', value: p.name || '', maxlength: 120, 'data-field': 'name' }),
+          el('label', { text: 'Kind' }),
+          kindSelect(p.kind, { 'data-field': 'kind' }),
+          el('label', { text: 'Person behind it (optional)' }),
+          el('input', { type: 'text', value: p.person_name || '', maxlength: 120, 'data-field': 'person_name' }),
+          el('label', { text: 'Link (empty = credit by name only)' }),
+          el('input', { type: 'url', value: p.url || '', maxlength: 500, 'data-field': 'url' }),
+          el('p', { class: 'rewrite-old' }, el('strong', { text: 'Shows as: ' })),
+          preview
+        );
+        fields.addEventListener('input', () => {
+          const v = (f) => fields.querySelector(`[data-field=${f}]`).value.trim();
+          preview.textContent = creditPreview({ name: v('name'), kind: v('kind'), person_name: v('person_name'), url: v('url') });
+        });
+        return el(
+          'li',
+          { class: 'rewrite source-proposal', 'data-post': p.post_id, 'data-posts': items.map((i) => i.post_id).join(',') },
+          el(
+            'div',
+            { class: 'source-thumbs' },
+            ...items.slice(0, 4).map((i) => el('a', { href: `/p/${i.slug}`, class: 'rewrite-thumb', target: '_blank' }, el('img', { src: `/i/${i.thumb_key || i.image_key}`, alt: i.alt_text, loading: 'lazy' })))
+          ),
+          fields
+        );
+      })
+    );
+    $('[data-sources-form]').hidden = !groups.size;
+    msg.hidden = !!groups.size && !note;
+    msg.textContent =
+      note ||
+      (body.counts.pending
+        ? 'Names are waiting to be looked up. That happens after each Drive check, or press "Look up waiting names now".'
+        : body.counts.remaining
+          ? 'Nothing waiting for review. Press "Find sources" to check the next memes.'
+          : 'Nothing waiting for review, and every meme has been checked.');
+
+    const registry = body.registry || [];
+    $('[data-sources-registry]').hidden = !registry.length;
+    $('[data-sources-registry-count]').textContent = `${registry.length}`;
+    $('[data-sources-registry-list]').replaceChildren(
+      ...registry.map((s) => {
+        const row = el(
+          'li',
+          { class: 'registry-item', 'data-source': s.id },
+          el('input', { type: 'text', value: s.name, maxlength: 120, 'aria-label': 'Name', 'data-field': 'name' }),
+          kindSelect(s.kind, { 'aria-label': 'Kind', 'data-field': 'kind' }),
+          el('input', { type: 'text', value: s.person_name || '', maxlength: 120, placeholder: 'Person behind it', 'aria-label': 'Person behind it', 'data-field': 'person_name' }),
+          el('input', { type: 'url', value: s.url || '', maxlength: 500, placeholder: 'No link (name only)', 'aria-label': 'Link', 'data-field': 'url' }),
+          el('span', { class: 'registry-meta', text: `${s.posts} meme${s.posts === 1 ? '' : 's'}${s.link_status === 'broken' ? ' · link broken, hidden' : ''}` }),
+          el('button', { type: 'button', class: 'button-quiet', 'data-registry-save': true, text: 'Save' }),
+          el('button', { type: 'button', class: 'button-quiet', 'data-registry-delete': true, text: 'Remove' })
+        );
+        return row;
+      })
+    );
+  }
+
+  function wireSources() {
+    const run = async (button, path, busy) => {
+      const label = button.textContent;
+      button.disabled = true;
+      button.textContent = busy;
+      try {
+        const res = await siteFetch(path, { method: 'POST' });
+        const body = await res.json().catch(() => ({}));
+        let note = '';
+        if (!res.ok) note = body.error || `Something went wrong (error ${res.status}).`;
+        else if (body.failed?.length) note = `${body.failed.length} failed: ${body.failed[0].error}`;
+        else if ('scanned' in body) note = `Checked ${body.scanned} memes: ${body.found} name a maker${body.credited ? `, ${body.credited} credited to known sources` : ''}.`;
+        else if ('looked_up' in body) note = `Looked up ${body.looked_up} name${body.looked_up === 1 ? '' : 's'}${body.credited ? `; ${body.credited} memes matched known sources` : ''}.`;
+        await loadSources(note);
+      } finally {
+        button.textContent = label;
+        button.disabled = false;
+      }
+    };
+    $('[data-sources-scan]').addEventListener('click', (e) => run(e.currentTarget, '/admin/sources/scan?limit=10', 'Looking…'));
+    $('[data-sources-resolve]').addEventListener('click', (e) => run(e.currentTarget, '/admin/sources/resolve?limit=3', 'Asking Claude…'));
+    $('[data-sources-retry]').addEventListener('click', (e) => run(e.currentTarget, '/admin/sources/resolve?limit=3&retry_failed=1', 'Retrying…'));
+
+    const decide = async (which) => {
+      const apply = [];
+      const skip = [];
+      for (const li of $$('[data-sources-list] .source-proposal')) {
+        const v = (f) => li.querySelector(`[data-field=${f}]`).value.trim();
+        if (li.querySelector('[data-apply]').checked) {
+          if (which === 'apply') apply.push({ post_id: Number(li.dataset.post), name: v('name'), kind: v('kind'), person_name: v('person_name'), url: v('url') });
+        } else if (which === 'skip') skip.push(...li.dataset.posts.split(',').map(Number));
+      }
+      if (!apply.length && !skip.length) return;
+      const res = await siteFetch('/admin/sources/decide', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ apply, skip })
+      });
+      const body = await res.json().catch(() => ({}));
+      const problems = (body.errors || []).map((x) => x.error).join(' ');
+      await loadSources(
+        res.ok
+          ? `${body.applied ? `Credited ${body.applied} meme${body.applied === 1 ? '' : 's'}. ` : ''}${body.skipped ? `Skipped ${body.skipped}. ` : ''}${problems}`.trim()
+          : body.error || `Couldn't save (error ${res.status}).`
+      );
+    };
+    $('[data-sources-form]').addEventListener('submit', (event) => {
+      event.preventDefault();
+      decide('apply');
+    });
+    $('[data-sources-skip]').addEventListener('click', () => decide('skip'));
+
+    $('[data-sources-registry-list]').addEventListener('click', async (event) => {
+      const li = event.target.closest('.registry-item');
+      if (!li) return;
+      const id = li.dataset.source;
+      if (event.target.closest('[data-registry-save]')) {
+        const v = (f) => li.querySelector(`[data-field=${f}]`).value.trim();
+        const res = await siteFetch(`/admin/sources/registry/${id}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ name: v('name'), kind: v('kind'), person_name: v('person_name'), url: v('url') })
+        });
+        const body = await res.json().catch(() => ({}));
+        await loadSources(res.ok ? `Saved ${body.name}.` : body.error || `Couldn't save (error ${res.status}).`);
+      } else if (event.target.closest('[data-registry-delete]')) {
+        const name = li.querySelector('[data-field=name]').value;
+        if (!confirm(`Remove ${name}? Memes credited to it will show no credit.`)) return;
+        const res = await siteFetch(`/admin/sources/registry/${id}`, { method: 'DELETE' });
+        await loadSources(res.ok ? `Removed ${name}.` : `Couldn't remove it (error ${res.status}).`);
+      }
+    });
   }
 
   /* ---- Admin duplicates --------------------------------------------------- */

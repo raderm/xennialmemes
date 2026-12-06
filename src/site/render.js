@@ -4,6 +4,7 @@ import { CATEGORIES, categoryLabel } from '../lib/tags.js';
 import { textOf } from '../lib/pages.js';
 import { SEARCH_LIMIT } from '../lib/search.js';
 import { VARIANT_WIDTHS } from '../lib/media.js';
+import { KINDS, creatorJsonLd, creditFor } from '../lib/sources.js';
 
 export function siteConfig(env) {
   return {
@@ -301,6 +302,8 @@ export function postJsonLd(site, post, tags, url, crumbs) {
   const image = `${url}#image`;
   const publisher = { '@type': 'Organization', name: site.name, url: `${site.url}/`, logo: { '@type': 'ImageObject', url: `${site.url}/assets/og-default.png` } };
   const description = post.description || post.alt_text.slice(0, 300);
+  // A known maker is the image's creator and gets the credit (src/lib/sources.js); otherwise the site does.
+  const made = creatorJsonLd(post.source);
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -318,7 +321,8 @@ export function postJsonLd(site, post, tags, url, crumbs) {
         datePublished: post.created_at,
         inLanguage: 'en',
         isFamilyFriendly: true,
-        creditText: site.name,
+        creditText: made ? made.creditText : site.name,
+        ...(made ? { creator: made.creator } : {}),
         publisher,
         ...(refs.length ? { keywords: refs.map((r) => r.name).join(', '), about: refs.map((r) => ({ '@type': 'Thing', name: r.name, url: `${site.url}${r.href}` })) } : {}),
         ...(post.width ? { width: { '@type': 'QuantitativeValue', value: post.width, unitCode: 'E37' }, height: { '@type': 'QuantitativeValue', value: post.height, unitCode: 'E37' } } : {}),
@@ -372,6 +376,7 @@ export function postPage(env, { post, tags = post.tags, comments, neighbours: ne
     ${crumbsHtml}
     <h1 class="post-title">${e(post.title)}</h1>
     ${post.description ? `<p class="post-desc">${e(post.description)}</p>` : ''}
+    ${sourceCredit(post.source)}
     <p class="post-date"><time datetime="${e(post.created_at)}">${e(formatDate(post.created_at))}</time></p>
     <div class="post-actions">
       <button type="button" class="fav" data-fav aria-pressed="false">
@@ -450,6 +455,18 @@ ${related.map((p) => postCard(p, { level: 3 })).join('\n')}
     <textarea id="edit-alt" name="alt_text" rows="5" maxlength="600" required></textarea>
     <label for="edit-tags">Tags <span class="hint">(comma-separated, up to 12; existing tags are matched, new ones are created)</span></label>
     <input id="edit-tags" name="tags" autocomplete="off">
+    <fieldset class="edit-source">
+      <legend>Source <span class="hint">(leave the name empty for no credit; a new link or kind applies to every meme from this source)</span></legend>
+      <label for="edit-source-name">Name <span class="hint">(the comic, artist, author or person quoted)</span></label>
+      <input id="edit-source-name" name="source_name" maxlength="120" autocomplete="off" list="edit-source-list">
+      <datalist id="edit-source-list" data-source-list></datalist>
+      <label for="edit-source-kind">Kind</label>
+      <select id="edit-source-kind" name="source_kind">${KINDS.map((k) => `<option value="${k}">${e(KIND_LABEL[k])}</option>`).join('')}</select>
+      <label for="edit-source-person">Person behind it <span class="hint">(optional, e.g. the cartoonist behind a webcomic)</span></label>
+      <input id="edit-source-person" name="source_person" maxlength="120" autocomplete="off">
+      <label for="edit-source-url">Link <span class="hint">(their own site or a profile they link to; Wikipedia for historical figures; empty for name only)</span></label>
+      <input id="edit-source-url" name="source_url" maxlength="500" inputmode="url" autocomplete="off">
+    </fieldset>
     <p class="form-msg" role="status" data-edit-msg></p>
     <div class="form-row"><button type="submit" class="button" value="save">Save changes</button><button type="button" class="button-quiet" data-edit-cancel>Cancel</button></div>
   </form>
@@ -564,13 +581,13 @@ export function aboutPage(env, { page }) {
   });
 }
 
-export const PRIVACY_UPDATED = 'November 28, 2026';
+export const PRIVACY_UPDATED = 'December 5, 2026';
 
 export function privacyPage(env) {
   const site = siteConfig(env);
   const body = `<article class="policy">
   <h1 class="page-title">Privacy policy</h1>
-  <p class="policy-date">Last updated <time datetime="2026-11-28">${PRIVACY_UPDATED}</time></p>
+  <p class="policy-date">Last updated <time datetime="2026-12-05">${PRIVACY_UPDATED}</time></p>
   <p class="policy-lead">${e(site.name)} is a meme collection. Looking at it needs no account, sets no cookies and runs no tracking scripts. This page says what is counted, what is kept and who else is involved.</p>
 
   <h2>Just looking around</h2>
@@ -600,6 +617,7 @@ export function privacyPage(env) {
 
   <h2>Who made these memes</h2>
   <p>We don't claim authorship of the vast majority of the memes here. They are collected from around the web, and their original makers are usually unknown to us. If you made a meme, or hold the rights to one, and want it removed, send a request through the <a href="/contact">contact form</a> and tell us which meme it is (the link on its page does this for you). We will honor any legitimate takedown request.</p>
+  <p>Where a meme's image names who made it (a signature, a watermark, a web address) we credit them on its page and link to their own site, or to a profile they point to themselves. A quote credited in the image to a historical figure links to that person's Wikipedia article. If a credit is wrong, or you made a meme and would rather not be linked, tell us through the same form.</p>
 
   <h2>Cookies</h2>
   <p>${e(site.name)} sets none.</p>
@@ -648,7 +666,7 @@ export function favoritesPage(env) {
 /** Links between the admin pages, shown at the top of each. */
 function adminTabs(current) {
   const item = (href, label, id) => `<a href="${href}"${current === id ? ' aria-current="page"' : ''}>${label}</a>`;
-  return `<nav class="admin-tabs" aria-label="Admin pages">${item('/admin/stats', 'Stats', 'stats')}${item('/admin/rewrites', 'Voice rewrites', 'rewrites')}${item('/admin/alerts', 'Alerts <span class="tab-count" data-alert-count hidden></span>', 'alerts')}${item('/admin/duplicates', 'Duplicates', 'duplicates')}</nav>`;
+  return `<nav class="admin-tabs" aria-label="Admin pages">${item('/admin/stats', 'Stats', 'stats')}${item('/admin/rewrites', 'Voice rewrites', 'rewrites')}${item('/admin/sources', 'Sources', 'sources')}${item('/admin/alerts', 'Alerts <span class="tab-count" data-alert-count hidden></span>', 'alerts')}${item('/admin/duplicates', 'Duplicates', 'duplicates')}</nav>`;
 }
 
 export function statsPage(env) {
@@ -736,6 +754,58 @@ export function alertsPage(env) {
   <ol class="alert-list" data-alerts-list></ol>
 </div>`;
   return layout(env, { title: 'Alerts', path: '/admin/alerts', noindex: true, page: 'alerts', body });
+}
+
+/** Kinds of source as the Edit dialog and the Sources page name them. */
+export const KIND_LABEL = {
+  webcomic: 'Webcomic',
+  artist: 'Artist',
+  author: 'Author',
+  historical: 'Historical figure (quote)',
+  publication: 'Publication or show',
+  other: 'Other'
+};
+
+/** The credit line under a meme's description, or nothing when it has no known source. */
+export function sourceCredit(source) {
+  const c = creditFor(source);
+  if (!c) return '';
+  const arrow = '<svg class="ext" aria-hidden="true" viewBox="0 0 12 12" width="11" height="11"><path d="M4 2h6v6M10 2 3 9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  const link = (text, label) => `<a href="${e(c.url)}" rel="noopener" target="_blank">${e(text)}${arrow}<span class="visually-hidden"> (${e(label)}, opens in a new tab)</span></a>`;
+  let line;
+  if (c.historical) line = c.url ? `${link(c.who, 'Wikipedia article')} on Wikipedia` : e(c.who);
+  else if (c.url) line = `${e(c.who)} <span aria-hidden="true">·</span> ${link(c.linkText, `${c.who === c.linkText ? 'their' : `${c.who}'s`} site`)}`;
+  else line = e(c.who);
+  return `<p class="post-credit"><span class="credit-verb">${e(c.verb)}</span> ${line}</p>`;
+}
+
+export function sourcesPage(env) {
+  const body = `${adminTabs('sources')}
+<h1 class="page-title">Sources</h1>
+<div class="sources" data-sources>
+  <p class="lede">When a meme's image names its maker (a signature, a watermark, a web address, a quote credited to someone), Claude looks up their own site and the meme page credits them. Sources already in the list below are credited on their own; a new source waits here until you apply it. Applying one credits every meme waiting with the same name. Claude never guesses a maker from drawing style.</p>
+  <p class="empty" data-sources-msg>Log in as an admin to review sources.</p>
+  <div class="rewrite-bar" data-sources-bar hidden>
+    <span data-sources-counts></span>
+    <button type="button" class="button" data-sources-scan>Find sources in 10 more memes</button>
+    <button type="button" class="button-quiet" data-sources-resolve hidden>Look up waiting names now</button>
+    <button type="button" class="button-quiet" data-sources-retry hidden>Retry failed</button>
+  </div>
+  <details class="rewrite-failures" data-sources-failures hidden><summary>Why some lookups failed</summary><ul></ul></details>
+  <form data-sources-form hidden>
+    <ol class="rewrite-list" data-sources-list></ol>
+    <div class="form-row rewrite-actions">
+      <button type="submit" class="button">Apply checked</button>
+      <button type="button" class="button-quiet" data-sources-skip>No source for unchecked</button>
+    </div>
+  </form>
+  <section class="source-registry" data-sources-registry hidden>
+    <h2>Known sources <small data-sources-registry-count></small></h2>
+    <p class="stats-note">Memes from these are credited without review. Links are re-checked daily; a link that fails twice is hidden (the name still shows) until you fix it here.</p>
+    <ol class="registry-list" data-sources-registry-list></ol>
+  </section>
+</div>`;
+  return layout(env, { title: 'Sources', path: '/admin/sources', noindex: true, page: 'sources', body });
 }
 
 export function rewritesPage(env) {

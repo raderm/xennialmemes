@@ -201,6 +201,53 @@ edit both as you like and `npm run deploy`.
 Proposals live in the `xm_rewrite` table (`migrations-site/0005_rewrite.sql`),
 so run `npm run db:migrate:remote` once before first use.
 
+## Source links
+
+When a meme's image names who made it (a signature, a watermark, a web
+address, a webcomic's title panel, a quote followed by a name), its page
+credits them under the description and links to their own site:
+
+> COMIC BY Randall Munroe · xkcd ↗ &nbsp;·&nbsp; ART BY Sarah Andersen · instagram.com/sarahandersen ↗ &nbsp;·&nbsp; QUOTE ATTRIBUTED TO Mark Twain ↗ on Wikipedia &nbsp;·&nbsp; WORDS BY Jane Doe
+
+The link goes to the webcomic's or publication's home page, the person's own
+site, or, when they have none, a profile they run and point to themselves. A
+quote credited to a historical figure links to English Wikipedia. When there is
+none of these, the credit is the name alone. The page's structured data names
+the maker as the image's `creator` (not for quoted historical figures). Claude
+never names a maker from drawing style alone, only from what the image shows.
+
+- **New memes:** the caption call also reports any maker the image names. A
+  maker already in the registry is credited at once. A new name is looked up
+  after the next Drive check (up to three names per run): Claude searches the
+  web for their site (at most 3 searches, reposting and store sites blocked),
+  then the Worker checks that the link loads and isn't a parked domain.
+- **Review:** open **Admin → Sources** (`/admin/sources`). Each new name shows
+  the memes that name it, where in the image the name appears, what Claude found
+  and the credit line as it will look. Fix any field, then **Apply checked**:
+  the source joins the registry and every meme waiting with that name is
+  credited. **No source for unchecked** drops the rest for good.
+- **Registry:** the **Known sources** list on the same page. Change a link,
+  kind or name there, or remove a source (its memes lose their credit). Links
+  are re-checked daily, 20 at a time; one that fails twice is hidden (the name
+  stays) until it works again or you fix it.
+- **By hand:** the **Edit** dialog on a meme page has Source fields. A source
+  set or cleared there is never changed by the finder.
+- **Existing memes:** press **Find sources in 10 more memes** on the Sources
+  page, or run `npm run sources:backfill` to check them all. Alt text is read
+  first (free); the image is looked at with the light model only when the text
+  names no one.
+- **Cost:** detection adds a few dozen tokens to each caption. A lookup is one
+  Claude call with web search (Claude web search is billed per search, about
+  $10 per 1,000, plus tokens) per new name, not per meme. Tokens show under
+  "Source finding" in Claude usage. Web search must be allowed for the
+  organization in the Claude Console, or lookups fail with that reason on the
+  Sources page.
+
+Code: `src/lib/sources.js` (registry, matching, link checks, the credit line)
+and `src/ingest/sources.js` (finding, lookups, review, backfill, link checks).
+Tables are in `migrations-site/0012_sources.sql`: run `npm run db:migrate:remote`
+once. Until then pages show no credits and nothing else changes.
+
 ## Sharing
 
 Every meme page has **Share to Reddit**, which opens Reddit's submit page as a

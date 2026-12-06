@@ -12,6 +12,8 @@ import * as data from '../lib/db.js';
 import * as tags from '../lib/tags.js';
 import { setImagesVisible } from '../lib/media.js';
 import * as rewrites from '../ingest/rewrite.js';
+import * as finder from '../ingest/sources.js';
+import * as sources from '../lib/sources.js';
 import * as consolidate from '../ingest/consolidate.js';
 import * as examples from '../ingest/examples.js';
 import * as analytics from '../lib/analytics.js';
@@ -225,7 +227,9 @@ export async function handleSiteApi(request, env, deps) {
       title: post.title,
       description: post.description,
       alt_text: post.alt_text,
-      tags: await tags.tagDetails(db, post.tags)
+      tags: await tags.tagDetails(db, post.tags),
+      source: await sources.postSource(db, post.id),
+      known_sources: (await sources.listSources(db)).map((s) => ({ name: s.name, person_name: s.person_name, kind: s.kind, url: s.url }))
     });
   }
 
@@ -238,6 +242,21 @@ export async function handleSiteApi(request, env, deps) {
     const input = await readJson(request);
     const clean = (v) => (v === undefined ? undefined : String(v ?? '').replace(/\s+/g, ' ').trim());
     const fields = { title: clean(input.title), description: clean(input.description), alt_text: clean(input.alt_text) };
+    // source: null or { name: "" } removes the credit; { name, kind, person_name?, url? } sets it (creating or updating that source).
+    let source;
+    if (input.source !== undefined) {
+      const raw = input.source || {};
+      const name = String(raw.name ?? '').replace(/\s+/g, ' ').trim();
+      if (name.length > 120) return json(400, { error: 'Source names are limited to 120 characters.', field: 'source_name' });
+      const typed = String(raw.url ?? '').trim();
+      const url = typed ? sources.cleanUrl(typed) : null;
+      const kind = sources.normalizeKind(raw.kind);
+      if (name && typed && !url) return json(400, { error: 'Use an https link for the source, and not a reposting or shopping site.', field: 'source_url' });
+      if (name && kind === 'historical' && url && !sources.isWikipediaArticle(url)) {
+        return json(400, { error: 'Historical figures link to their English Wikipedia article.', field: 'source_url' });
+      }
+      source = name ? { name, kind, url, person_name: String(raw.person_name ?? '').trim() || null } : null;
+    }
     const limits = { title: [1, 120], description: [0, 300], alt_text: [1, 600] };
     for (const [key, [min, max]] of Object.entries(limits)) {
       const v = fields[key];
@@ -253,6 +272,21 @@ export async function handleSiteApi(request, env, deps) {
       if (input.tags.length > 12) return json(400, { error: 'At most 12 tags.', field: 'tags' });
       tagResult = await tags.setPostTags(db, post.id, input.tags);
     }
+    if (source !== undefined) {
+      try {
+        const current = await sources.postSource(db, post.id);
+        const same =
+          (!current && !source) ||
+          (current && source && current.name.toLowerCase() === source.name.toLowerCase() && current.kind === source.kind && (current.url || null) === source.url && (current.person_name || null) === source.person_name);
+        if (!same) {
+          await sources.setPostSource(db, post.id, source ? await sources.saveSource(db, source) : null);
+          await finder.markSourceManual(db, post.id);
+        }
+      } catch (err) {
+        if (/no such table/i.test(err?.message || '')) return json(500, { error: 'The source tables are missing. Run npm run db:migrate:remote, then try again.' });
+        throw err;
+      }
+    }
     await tags.invalidateTagCounts(db);
     const updated = await data.getPostById(db, post.id);
     return json(200, {
@@ -262,6 +296,7 @@ export async function handleSiteApi(request, env, deps) {
       description: updated.description,
       alt_text: updated.alt_text,
       tags: await tags.tagDetails(db, updated.tags),
+      source: await sources.postSource(db, updated.id),
       created_tags: tagResult?.created.map((t) => t.tag) || []
     });
   }
@@ -303,6 +338,58 @@ export async function handleSiteApi(request, env, deps) {
       const apply = Array.isArray(input.apply) ? input.apply.slice(0, 100) : [];
       const skip = Array.isArray(input.skip) ? input.skip.slice(0, 100) : [];
       return json(200, { ...(await rewrites.decideRewrites(db, { apply, skip })), counts: await rewrites.rewriteCounts(db) });
+    }
+    return json(404, { error: 'Not found' });
+  }
+
+  /* ---- source links (src/ingest/sources.js, reviewed at /admin/sources) ---- */
+  if (path.startsWith('/admin/sources')) {
+    if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
+    try {
+      // GET /api/site/admin/sources — lookups waiting for review, failures, counts and the registry.
+      if (method === 'GET' && path === '/admin/sources') {
+        return json(200, {
+          proposals: await finder.listSourceProposals(db),
+          failures: await finder.listSourceFailures(db),
+          counts: await finder.sourceCounts(db),
+          registry: await sources.listSources(db),
+          kinds: sources.KINDS
+        });
+      }
+      // POST /api/site/admin/sources/scan?limit=10 — look for makers in memes not checked yet (alt text, then the image).
+      if (method === 'POST' && path === '/admin/sources/scan') {
+        const scanned = await finder.scanSources(env, { limit: Number(url.searchParams.get('limit')) || finder.SCAN_BATCH_MAX, ...(deps.detectSource ? { detect: deps.detectSource } : {}) });
+        return json(200, { ...scanned, counts: await finder.sourceCounts(db) });
+      }
+      // POST /api/site/admin/sources/resolve?limit=3[&retry_failed=1] — look up waiting names now instead of after the next ingest.
+      if (method === 'POST' && path === '/admin/sources/resolve') {
+        const result = await finder.resolvePending(env, {
+          limit: Number(url.searchParams.get('limit')) || 3,
+          retryFailed: url.searchParams.get('retry_failed') === '1',
+          ...(deps.resolveSource ? { resolve: deps.resolveSource } : {}),
+          ...(deps.checkUrl ? { check: deps.checkUrl } : {})
+        });
+        return json(200, { ...result, counts: await finder.sourceCounts(db) });
+      }
+      // POST /api/site/admin/sources/decide { apply: [{ post_id, name?, person_name?, kind?, url? }], skip: [post_id] }
+      if (method === 'POST' && path === '/admin/sources/decide') {
+        const input = await readJson(request);
+        const apply = Array.isArray(input.apply) ? input.apply.slice(0, 100) : [];
+        const skip = Array.isArray(input.skip) ? input.skip.slice(0, 100) : [];
+        return json(200, { ...(await finder.decideSources(db, { apply, skip })), counts: await finder.sourceCounts(db) });
+      }
+      // POST /api/site/admin/sources/registry/:id { name?, person_name?, kind?, url? } — fix a known source.
+      // DELETE /api/site/admin/sources/registry/:id — forget it; its memes lose their credit.
+      const regMatch = path.match(/^\/admin\/sources\/registry\/(\d+)$/);
+      if (regMatch && method === 'POST') {
+        const result = await sources.updateSource(db, regMatch[1], await readJson(request));
+        return result.error ? json(result.status, { error: result.error }) : json(200, result.source);
+      }
+      if (regMatch && method === 'DELETE') {
+        return (await sources.deleteSource(db, regMatch[1])) ? json(200, { deleted: Number(regMatch[1]) }) : json(404, { error: 'No such source.' });
+      }
+    } catch (err) {
+      return json(500, { error: /no such table/i.test(err?.message || '') ? 'The source tables are missing. Run npm run db:migrate:remote, then try again.' : err?.message || String(err) });
     }
     return json(404, { error: 'Not found' });
   }

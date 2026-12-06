@@ -16,6 +16,7 @@ import { serveNewsThumb } from '../lib/newsThumbs.js';
 import {
   favoritesPage,
   rewritesPage,
+  sourcesPage,
   statsPage,
   alertsPage,
   duplicatesPage,
@@ -252,6 +253,7 @@ async function routeSite(request, env, deps) {
   }
   if (path === '/favorites') return html(favoritesPage(env), 200, 'no-store');
   if (path === '/admin/rewrites') return html(rewritesPage(env), 200, 'no-store');
+  if (path === '/admin/sources') return html(sourcesPage(env), 200, 'no-store');
   if (path === '/admin/stats') return html(statsPage(env), 200, 'no-store');
   if (path === '/admin/alerts') return html(alertsPage(env), 200, 'no-store');
   if (path === '/admin/duplicates') return html(duplicatesPage(env), 200, 'no-store');
