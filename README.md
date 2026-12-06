@@ -243,9 +243,14 @@ Edit button are left alone. Needs `migrations-site/0014_source_checks.sql`.
   shows a web address (a watermark like `xkcd.com`) and that site loads, it is
   the link, with no AI call at all; social sites, Wikipedia and quotes from
   historical figures don't count, because a host alone doesn't say whose page
-  it is. Otherwise Claude searches the web for their site (at most 3 searches,
+  it is. A name already ruled out for an earlier meme (not an identifiable or
+  notable maker, or a social username) is ruled out again with no lookup.
+  Otherwise Claude searches the web for their site (at most 2 searches,
   reposting and store sites blocked), then the Worker checks that the link
   loads and isn't a parked domain. Either way the result waits for review.
+- **Names ruled out:** listed on the Sources page under "Names ruled out",
+  with how many memes name each. **Look up again** sends a name back for one
+  fresh lookup covering all its memes.
 - **Review:** open **Admin → Sources** (`/admin/sources`). Each new name shows
   the memes that name it, where in the image the name appears, what Claude found
   and the credit line as it will look. Fix any field, then **Apply checked**:
@@ -266,7 +271,12 @@ Edit button are left alone. Needs `migrations-site/0014_source_checks.sql`.
   fails, the light Claude model looks instead.
 - **Cost:** detection adds a few dozen tokens to each caption. A lookup is one
   Claude call with web search (Claude web search is billed per search, about
-  $10 per 1,000, plus tokens) per new name, not per meme. Tokens show under
+  $10 per 1,000, plus tokens, and the search results count as input tokens)
+  per new name, not per meme, and none for names linked from the image's own
+  address or ruled out before. Lookups run on `SOURCE_LOOKUP_MODEL` (Haiku by
+  default, since every result is reviewed); if the API rejects that model, the
+  lookup retries on `CLAUDE_MODEL`. Set `SOURCE_LOOKUP_MODEL` to `""` to use
+  `CLAUDE_MODEL` for every lookup. A paused search is resent at most twice. Tokens show under
   "Source finding" in AI usage. Web search must be allowed for the
   organization in the Claude Console, or lookups fail with that reason on the
   Sources page.
@@ -298,6 +308,7 @@ built by `blueskyShareUrl` in `src/site/render.js`.
 | See what went wrong | `npm run logs`; files that fail are retried 3 times, and the reason is in the `xm_ingest_error` table |
 | Fix a tag | See [Correcting tags by hand](#tags) |
 | Change captioning model | `CLAUDE_MODEL` in `wrangler.jsonc` (`claude-haiku-5-5` is cheaper, `claude-sonnet-5-5` reads meme text better) |
+| Change the model for source lookups (web search) | `SOURCE_LOOKUP_MODEL` in `wrangler.jsonc`; `""` uses `CLAUDE_MODEL` |
 | Change the model for tag intros and tag examples | `WORKERS_AI_MODEL` in `wrangler.jsonc` (a Workers AI text model with JSON mode). Set it to `""` to use Claude instead: `CLAUDE_MODEL_LIGHT`, retried on `CLAUDE_MODEL` if the API rejects it. See [Workers AI](#workers-ai) |
 | Update engine9 | `npm install @engine9/core@latest @engine9/schemas@latest`, `npm run deploy`, `npx e9core upgrade --url https://xennialmemes.com` |
 

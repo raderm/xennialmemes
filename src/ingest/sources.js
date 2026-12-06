@@ -49,7 +49,10 @@ import { imageFor } from './rewrite.js';
 export const SCAN_BATCH_MAX = 10;
 export const RESOLVE_BATCH_MAX = 5;
 const LINK_CHECKS_PER_DAY = 20;
-const SEARCHES_PER_LOOKUP = 3;
+/** Web searches per lookup. Search results are billed as input tokens, and most makers turn up on the first search. */
+const SEARCHES_PER_LOOKUP = 2;
+/** Times a paused lookup (stop_reason pause_turn) is sent back; each resend repeats the whole conversation, search results included. */
+const LOOKUP_CONTINUATIONS = 2;
 
 const now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 const SOCIAL_REASON = 'A social media username, not a maker the site credits.';
@@ -258,7 +261,7 @@ export async function resolveSource({ hint, altText = '', apiKey, model = DEFAUL
   const tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: SEARCHES_PER_LOOKUP, blocked_domains: BLOCKED_HOSTS }];
   let body;
   // A long search can pause the turn (stop_reason pause_turn): send it back to let Claude finish.
-  for (let turn = 0; turn < 4; turn++) {
+  for (let turn = 0; turn <= LOOKUP_CONTINUATIONS; turn++) {
     body = await post({ apiKey, fetchImpl, attempts, retryDelayMs, payload: { model, max_tokens: 2000, system: RESOLVE_SYSTEM, messages, tools } });
     try {
       await onUsage?.({ model, usage: body.usage });
@@ -348,14 +351,86 @@ export function normalizeLookup(raw, hint) {
 }
 
 /**
+ * The model for web-search lookups: SOURCE_LOOKUP_MODEL when set (a cheaper
+ * one, since every result is reviewed), else CLAUDE_MODEL.
+ */
+export const lookupModel = (env) => env.SOURCE_LOOKUP_MODEL || modelFor(env);
+
+/**
+ * One lookup on lookupModel(env). If the API rejects that model (or web
+ * search with it), the lookup is tried once more on CLAUDE_MODEL.
+ */
+export async function lookUp(env, resolve, args) {
+  const model = lookupModel(env);
+  try {
+    return await resolve({ ...args, model });
+  } catch (err) {
+    const main = modelFor(env);
+    if (model === main || !/Claude API error \((400|403|404)\)/.test(String(err?.message || err)) || /credit balance/i.test(String(err?.message))) throw err;
+    console.warn(`source lookup on ${model} failed, using ${main}: ${err?.message || err}`);
+    return resolve({ ...args, model: main });
+  }
+}
+
+/* ---- names already ruled out -------------------------------------------- */
+
+const RULED_OUT = 'Ruled out before: ';
+
+/**
+ * Why a name was turned down for another meme (a lookup found it isn't an
+ * identifiable or notable maker, or it is a social username), or null. A name
+ * that was ruled out once is ruled out again for free, instead of another web
+ * search with the same answer. lookUpAgain() undoes it.
+ */
+export async function ruledOut(db, key, postId) {
+  if (!key) return null;
+  const row = await db
+    .prepare(
+      `SELECT reason FROM xm_source_proposal
+        WHERE name_key = ? AND status = 'none' AND hint IS NOT NULL AND reason IS NOT NULL AND post_id != ? LIMIT 1`
+    )
+    .bind(key, Number(postId))
+    .first();
+  return row ? String(row.reason).replace(RULED_OUT, '') : null;
+}
+
+/** Names ruled out so far, most memes first, for the Sources page. */
+export async function listRuledOut(db, { limit = 30 } = {}) {
+  try {
+    const { results } = await db
+      .prepare(
+        `SELECT name_key, MAX(name) AS name, COUNT(*) AS memes, MAX(reason) AS reason FROM xm_source_proposal
+          WHERE status = 'none' AND hint IS NOT NULL AND name_key IS NOT NULL AND reason IS NOT NULL
+          GROUP BY name_key ORDER BY memes DESC, name LIMIT ?`
+      )
+      .bind(limit)
+      .all();
+    return results.map((r) => ({ ...r, reason: String(r.reason || '').replace(RULED_OUT, '') }));
+  } catch (err) {
+    if (missingTable(err)) return [];
+    throw err;
+  }
+}
+
+/** Send a ruled-out name back for a fresh lookup (all its memes). Returns how many memes. */
+export async function lookUpAgain(db, key) {
+  const res = await db
+    .prepare("UPDATE xm_source_proposal SET status = 'pending', reason = NULL, error = NULL WHERE name_key = ? AND status = 'none' AND hint IS NOT NULL")
+    .bind(String(key || ''))
+    .run();
+  return Number(res.meta?.changes) || 0;
+}
+
+/**
  * Look up names that are waiting (status `pending`), one Claude call per
  * distinct name however many memes share it. Names that have since joined the
- * registry are credited without a lookup. Runs after each Drive ingest and
- * from the review page.
+ * registry are credited without a lookup, and names already ruled out for
+ * another meme are ruled out again without one. Runs after each Drive ingest
+ * and from the review page.
  */
 export async function resolvePending(env, { limit = 3, retryFailed = false, resolve = resolveSource, check = checkUrl } = {}) {
   const db = env.DB;
-  const summary = { looked_up: 0, direct: 0, proposed: 0, credited: 0, dropped: 0, failed: [] };
+  const summary = { looked_up: 0, direct: 0, reused: 0, proposed: 0, credited: 0, dropped: 0, failed: [] };
   try {
     if (retryFailed) {
       await db.prepare("UPDATE xm_source_proposal SET status = 'pending', error = NULL WHERE status = 'failed' AND hint IS NOT NULL").run();
@@ -391,6 +466,15 @@ export async function resolvePending(env, { limit = 3, retryFailed = false, reso
         summary.dropped++;
         continue;
       }
+      const before = await ruledOut(db, key, postId);
+      if (before) {
+        await db
+          .prepare("UPDATE xm_source_proposal SET status = 'none', reason = ?, confidence = NULL, error = NULL WHERE name_key = ? AND status = 'pending'")
+          .bind(`${RULED_OUT}${before}`.slice(0, 500), key)
+          .run();
+        summary.reused++;
+        continue;
+      }
       try {
         // A web address in the image itself, when it checks out, saves the Claude web search.
         const direct = await directLink(hint, { check });
@@ -398,11 +482,10 @@ export async function resolvePending(env, { limit = 3, retryFailed = false, reso
         else summary.looked_up++;
         const found =
           direct ||
-          (await resolve({
+          (await lookUp(env, resolve, {
             hint,
             altText: row.alt_text,
             apiKey: env.ANTHROPIC_API_KEY,
-            model: modelFor(env),
             onUsage: usageRecorder(db, 'sources')
           }));
         if (!found.found) {
@@ -679,7 +762,7 @@ export async function auditSources(env, { limit = 2, resolve = resolveSource, ch
       const hint = { name: s.name, kind: s.kind, evidence: s.evidence.slice(0, 300) };
       let found;
       try {
-        found = (await directLink(hint, { check })) || (await resolve({ hint, altText: '', apiKey: env.ANTHROPIC_API_KEY, model: modelFor(env), onUsage: usageRecorder(db, 'sources') }));
+        found = (await directLink(hint, { check })) || (await lookUp(env, resolve, { hint, altText: '', apiKey: env.ANTHROPIC_API_KEY, onUsage: usageRecorder(db, 'sources') }));
       } catch (err) {
         console.error('source re-check failed', s.name, err?.message || err);
         continue; // tried again next run

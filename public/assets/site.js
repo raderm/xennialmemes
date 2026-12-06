@@ -884,6 +884,22 @@
       ...failed.map((f) => el('li', {}, el('a', { href: `/p/${f.slug}`, target: '_blank', text: f.name || f.title }), `: ${f.error || 'no reason recorded'}`))
     );
 
+    const ruled = $('[data-sources-ruled-out]');
+    const out = body.ruled_out || [];
+    ruled.hidden = !out.length;
+    $('ul', ruled).replaceChildren(
+      ...out.map((r) => {
+        const again = el('button', { type: 'button', class: 'button-quiet', text: 'Look up again' });
+        again.addEventListener('click', async () => {
+          again.disabled = true;
+          const res = await siteFetch('/admin/sources/relookup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name_key: r.name_key }) });
+          const b = await res.json().catch(() => ({}));
+          await loadSources(res.ok ? `${r.name} will be looked up again after the next Drive check (or press "Look up waiting names now").` : b.error || `Something went wrong (error ${res.status}).`);
+        });
+        return el('li', {}, el('strong', { text: r.name }), ` (${r.memes} meme${r.memes === 1 ? '' : 's'}): ${r.reason} `, again);
+      })
+    );
+
     // Proposals arrive grouped by name: one decision per name, with every meme that names it shown.
     const groups = new Map();
     for (const p of body.proposals) {

@@ -308,7 +308,7 @@ test('the web-search lookup: tool settings, a paused turn, and a JSON answer', a
   assert.equal(bodies.length, 2);
   const tool = bodies[0].tools[0];
   assert.equal(tool.type, 'web_search_20250305');
-  assert.equal(tool.max_uses, 3);
+  assert.equal(tool.max_uses, 2, "two searches per lookup");
   assert.ok(tool.blocked_domains.includes('pinterest.com'));
   assert.equal(bodies[1].messages[1].role, 'assistant', 'the paused turn is sent back to finish');
   assert.equal(usage.length, 2);
