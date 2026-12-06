@@ -153,26 +153,27 @@ async function applyToKey(db, nameKey, source, from) {
 
 const RESOLVE_SYSTEM = `You find the official home on the web of the maker of a meme, so a meme site can credit them with a link. You get the name the meme's image shows, where in the image it appears, and what the image says.
 
-Find the maker's OWN site, in this order of preference:
-1. A webcomic, publication or show: its official home page.
+Find the maker's OWN site:
+1. A webcomic, publication or show: its official home page (a comic's page on its publisher, such as GoComics or Webtoon, counts).
 2. An artist, cartoonist or author: their personal website.
-3. If they have no personal website: a profile they run themselves and point people to (for example Bluesky, Instagram, Threads, Mastodon, Substack, Patreon, Webtoon; never X). Prefer one linked from their own pages or clearly theirs.
-4. A historical figure a quote is credited to: their article on English Wikipedia (https://en.wikipedia.org/wiki/...).
-If none of these exists, give url null: the site will credit them by name with no link.
+3. A historical figure a quote is credited to: their article on English Wikipedia (https://en.wikipedia.org/wiki/...).
+If none of these exists, give url null.
 
-Never give an X (Twitter) link: the site does not link to X, so if X is their only home, give url null. Never give a fan wiki, an aggregator or reposting site, a store or merchandise listing, a quote collection, a news article about them, or a search page. Prefer the shortest URL that is clearly theirs (the home page, not one comic). Answer found false (which means: credit no one) when the name is too common or vague to tell who is meant; when the evidence doesn't really name a maker; when it is a meme generator, app or sharing site where anyone makes or posts memes (Imgflip, Mematic, Kapwing, iFunny, 9GAG, Reddit, Imgur and the like); or when it is the handle or page of an anonymous account on Tumblr, Facebook, Instagram, TikTok, Reddit or similar that collects or reposts memes rather than an identifiable creator (a person known by name, or an established webcomic, artist or writer). A creator who simply posts on those networks under their own name or a well-known creator handle is fine. Use web search to confirm; don't rely on memory alone.
+Never give a social media or profile link of any kind: no Instagram, Facebook, Bluesky, Threads, Mastodon, TikTok, YouTube, LinkedIn, Tumblr, Reddit, DeviantArt, Patreon, Ko-fi, link-in-bio pages, and never X (Twitter). You may read those to find the person's own site, but if social accounts are all they have, give url null. Never give a meme maker or meme generator site. Never give a fan wiki, an aggregator or reposting site, a store or merchandise listing, a quote collection, a news article about them, or a search page. Prefer the shortest URL that is clearly theirs (the home page, not one comic). Answer found false (which means: credit no one) when the name is too common or vague to tell who is meant; when the evidence doesn't really name a maker; when it is a meme generator, app or sharing site where anyone makes or posts memes (Imgflip, Mematic, Kapwing, iFunny, 9GAG, Reddit, Imgur and the like); or when it is the handle or page of an anonymous account on Tumblr, Facebook, Instagram, TikTok, Reddit or similar that collects or reposts memes rather than an identifiable creator (a person known by name, or an established webcomic, artist or writer). A creator who simply posts on those networks under their own name or a well-known creator handle is fine. Use web search to confirm; don't rely on memory alone.
+
+notable: true when the maker is widely known beyond their own followers: they have an English Wikipedia article, or are a well-known author, cartoonist, comedian, public figure, webcomic or publication. A maker with no site of their own is credited by name only when notable is true; otherwise no one is credited. Historical figures are notable.
 
 kind is one of: webcomic, artist, author, historical, publication, other. name is how the credit names the source (the comic's title for a webcomic). person_name is the person behind a webcomic or publication when known, else null.
 
 Reply with ONLY one JSON object, no other text:
-{"found": true, "name": "...", "person_name": null, "kind": "webcomic", "url": "https://...", "confidence": "high", "reason": "one sentence on how you know"}
+{"found": true, "name": "...", "person_name": null, "kind": "webcomic", "url": "https://...", "notable": true, "confidence": "high", "reason": "one sentence on how you know"}
 confidence is high, medium or low.`;
 
 /**
  * Ask Claude, with web search, for a source's own site. Not callTool: that
  * forces a JSON-schema answer, which is not combined with web search here;
  * the answer is plain-text JSON read with the same lenient parser.
- * @returns {Promise<{ found, name, person_name, kind, url, confidence, reason }>}
+ * @returns {Promise<{ found, name, person_name, kind, url, notable, confidence, reason }>}
  */
 export async function resolveSource({ hint, altText = '', apiKey, model = DEFAULT_MODEL, fetchImpl = fetch, onUsage, attempts = 2, retryDelayMs = 2000 }) {
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set');
@@ -238,6 +239,7 @@ export function normalizeLookup(raw, hint) {
     person_name: clip(raw?.person_name, 120) || null,
     kind,
     url,
+    notable: kind === 'historical' || raw?.notable === true,
     confidence: ['high', 'medium', 'low'].includes(raw?.confidence) ? raw.confidence : found ? 'low' : null,
     reason: clip(raw?.reason, 400) || (found ? '' : 'Not an identifiable maker.')
   };
@@ -308,6 +310,15 @@ export async function resolvePending(env, { limit = 3, retryFailed = false, reso
             reason = `${reason ? `${reason} ` : ''}The link Claude found (${hostOf(url) || url}) was left out: ${ok.reason}.`.trim();
             url = null;
           }
+        }
+        if (!url && !found.notable) {
+          // No site of their own and not notable: an unlinked name would mean nothing to readers.
+          await db
+            .prepare("UPDATE xm_source_proposal SET status = 'none', reason = ?, confidence = NULL, error = NULL WHERE name_key = ? AND status = 'pending'")
+            .bind(`${reason ? `${reason} ` : ''}No site of their own, and not notable enough to credit by name alone.`.slice(0, 500), key)
+            .run();
+          summary.dropped++;
+          continue;
         }
         const res = await db
           .prepare(

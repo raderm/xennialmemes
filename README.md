@@ -209,11 +209,14 @@ credits them under the description and links to their own site:
 
 > COMIC BY Randall Munroe · xkcd ↗ &nbsp;·&nbsp; ART BY Sarah Andersen · instagram.com/sarahandersen ↗ &nbsp;·&nbsp; QUOTE ATTRIBUTED TO Mark Twain ↗ on Wikipedia &nbsp;·&nbsp; WORDS BY Jane Doe
 
-The link goes to the webcomic's or publication's home page, the person's own
-site, or, when they have none, a profile they run and point to themselves
-(never X: the site doesn't link there, so an X-only maker is credited by name). A
-quote credited to a historical figure links to English Wikipedia. When there is
-none of these, the credit is the name alone. The page's structured data names
+The link goes to the webcomic's or publication's home page or the person's own
+site, never to social media or profile pages (Instagram, Facebook, Bluesky,
+Threads, Mastodon, TikTok, YouTube, Patreon, link-in-bio pages, X and so on;
+`SOCIAL_HOSTS` and `BLOCKED_HOSTS` in `src/lib/sources.js`) or a meme-maker
+site. A quote credited to a historical figure links to English Wikipedia. A
+maker with no site of their own is credited by name alone only when they are
+notable (an English Wikipedia article, or widely known); otherwise no one is
+credited. The page's structured data names
 the maker as the image's `creator` (not for quoted historical figures). Claude
 never names a maker from drawing style alone, only from what the image shows.
 Two kinds of name never count as a maker: watermarks of meme generators and

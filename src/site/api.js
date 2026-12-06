@@ -251,7 +251,7 @@ export async function handleSiteApi(request, env, deps) {
       const typed = String(raw.url ?? '').trim();
       const url = typed ? sources.cleanUrl(typed) : null;
       const kind = sources.normalizeKind(raw.kind);
-      if (name && typed && !url) return json(400, { error: 'Use an https link for the source, and not a site the credits never link to (reposting sites, stores, X).', field: 'source_url' });
+      if (name && typed && !url) return json(400, { error: 'Use an https link to their own site: not a social media profile, a meme maker, a reposting site, a store or X.', field: 'source_url' });
       if (name && kind === 'historical' && url && !sources.isWikipediaArticle(url)) {
         return json(400, { error: 'Historical figures link to their English Wikipedia article.', field: 'source_url' });
       }

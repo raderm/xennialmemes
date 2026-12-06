@@ -49,14 +49,14 @@ async function site(names) {
 
 const lookups = [];
 const LOOKUP = {
-  xkcd: { found: true, name: 'xkcd', person_name: 'Randall Munroe', kind: 'webcomic', url: 'https://xkcd.com/', confidence: 'high', reason: 'Official site.' },
-  'sarah andersen': { found: true, name: 'Sarah Andersen', person_name: null, kind: 'artist', url: 'https://sarahcandersen.com', confidence: 'high', reason: 'Her site.' },
+  xkcd: { found: true, name: 'xkcd', person_name: 'Randall Munroe', kind: 'webcomic', url: 'https://xkcd.com/', notable: true, confidence: 'high', reason: 'Official site.' },
+  'sarah andersen': { found: true, name: 'Sarah Andersen', person_name: null, kind: 'artist', url: 'https://sarahcandersen.com', notable: true, confidence: 'high', reason: 'Her site.' },
   'mark twain': { found: true, name: 'Mark Twain', kind: 'historical', url: 'https://en.wikipedia.org/wiki/Mark_Twain', confidence: 'high', reason: 'Wikipedia.' }
 };
 const resolve = async ({ hint }) => {
   lookups.push(hint.name);
   if (hint.name === 'boom') throw new Error('web search is not enabled');
-  return normalizeLookup(LOOKUP[hint.name.toLowerCase()] || { found: true, name: hint.name, kind: hint.kind, url: null, reason: 'No site found.' }, hint);
+  return normalizeLookup(LOOKUP[hint.name.toLowerCase()] || { found: true, name: hint.name, kind: hint.kind, url: null, notable: true, reason: 'No site found.' }, hint);
 };
 const checks = [];
 const check = async (url, { kind } = {}) => {
@@ -183,7 +183,8 @@ test('links: https only, no reposting sites, Wikipedia for historical figures, d
 test('authors with no site of their own are credited by name only; historical quotes link Wikipedia', async () => {
   assert.deepEqual(creditFor({ name: 'Jane Doe', kind: 'author', url: null }), { verb: 'Words by', who: 'Jane Doe', url: null, linkText: '', historical: false });
   assert.equal(sourceCredit({ name: 'Jane Doe', kind: 'author', url: null }), '<p class="post-credit"><span class="credit-verb">Words by</span> Jane Doe</p>');
-  assert.match(sourceCredit({ name: 'Sarah Andersen', kind: 'artist', url: 'https://www.instagram.com/sarahandersen/' }), /Art by<\/span> Sarah Andersen <span aria-hidden="true">·<\/span> <a href="https:\/\/www.instagram.com\/sarahandersen\/"[^>]*>instagram.com\/sarahandersen</);
+  assert.equal(sourceCredit({ name: 'Sarah Andersen', kind: 'artist', url: 'https://www.instagram.com/sarahandersen/' }), '<p class="post-credit"><span class="credit-verb">Art by</span> Sarah Andersen</p>', 'a stored social link is never shown');
+  assert.match(sourceCredit({ name: 'Sarah Andersen', kind: 'artist', url: 'https://sarahcandersen.com/' }), /Art by<\/span> Sarah Andersen <span aria-hidden="true">·<\/span> <a href="https:\/\/sarahcandersen.com\/"[^>]*>sarahcandersen.com</);
   const twain = sourceCredit({ name: 'Mark Twain', kind: 'historical', url: 'https://en.wikipedia.org/wiki/Mark_Twain' });
   assert.match(twain, /Quote attributed to<\/span> <a href="https:\/\/en.wikipedia.org\/wiki\/Mark_Twain"[^>]*>Mark Twain.*<\/a> on Wikipedia/);
   // A lookup that offers a non-Wikipedia link for a historical figure keeps the name and drops the link.
@@ -213,12 +214,12 @@ test('review: edits are applied, bad links refused, skipped memes never come bac
     await call(env, '/api/site/admin/sources/decide', {
       method: 'POST',
       session: 'admin',
-      body: { apply: [{ post_id: sarah.post_id, url: 'https://www.instagram.com/sarahandersen' }], skip: [evil.post_id] }
+      body: { apply: [{ post_id: sarah.post_id, url: 'https://sarahandersen.example/comics' }], skip: [evil.post_id] }
     })
   ).json();
   assert.equal(ok.applied, 1);
   assert.equal(ok.skipped, 1);
-  assert.match(await page(env, 'sarah-1-meme'), /instagram.com\/sarahandersen/);
+  assert.match(await page(env, 'sarah-1-meme'), /sarahandersen.example\/comics/);
   assert.equal((await status(env))['evil-1-meme'], 'skipped');
   assert.equal((await scanSources(env, { detect: async () => assert.fail('nothing left to scan') })).scanned, 0);
 });
@@ -303,7 +304,7 @@ test('the web-search lookup: tool settings, a paused turn, and a JSON answer', a
     return new Response(JSON.stringify(replies.shift()));
   };
   const out = await resolveSource({ hint: HINTS.xkcd, apiKey: 'k', fetchImpl, onUsage: (u) => usage.push(u) });
-  assert.deepEqual(out, { found: true, name: 'xkcd', person_name: 'Randall Munroe', kind: 'webcomic', url: 'https://xkcd.com/', confidence: 'high', reason: 'Its own site.' });
+  assert.deepEqual(out, { found: true, name: 'xkcd', person_name: 'Randall Munroe', kind: 'webcomic', url: 'https://xkcd.com/', notable: false, confidence: 'high', reason: 'Its own site.' });
   assert.equal(bodies.length, 2);
   const tool = bodies[0].tools[0];
   assert.equal(tool.type, 'web_search_20250305');
@@ -371,7 +372,7 @@ test('pages still work if the code is deployed before the migration', async () =
   assert.equal(out.created.length, 1);
 });
 
-test('X is never linked: refused everywhere, and an X-only maker is credited by name', async () => {
+test('X is never linked: refused everywhere, in lookups, review and the Edit dialog', async () => {
   for (const url of ['https://x.com/someartist', 'https://twitter.com/someartist', 'https://www.x.com/a', 'https://mobile.twitter.com/a', 'x.com/a']) {
     assert.equal(cleanUrl(url), null, url);
   }
@@ -397,7 +398,7 @@ test('X is never linked: refused everywhere, and an X-only maker is credited by 
   const id = (await env.DB.prepare("SELECT id FROM xm_post WHERE slug = 'plain-1-meme'").first()).id;
   const res = await call(env, `/api/site/admin/posts/${id}/edit`, { method: 'POST', session: 'admin', body: { source: { name: 'Some Artist', kind: 'artist', url: 'https://x.com/someartist' } } });
   assert.equal(res.status, 400);
-  assert.match((await res.json()).error, /X\)/);
+  assert.match((await res.json()).error, /or X\./);
 });
 
 test('meme generators, sharing sites and anonymous meme pages are never a source', async () => {
@@ -424,4 +425,66 @@ test('meme generators, sharing sites and anonymous meme pages are never a source
   assert.deepEqual({ ...row }, { status: 'none', reason: 'An anonymous Instagram meme page that reposts memes.' });
   assert.equal((await (await call(env, '/api/site/admin/sources', { session: 'admin' })).json()).proposals.length, 0);
   assert.doesNotMatch(await page(env, 'sarah-1-meme'), /post-credit/);
+});
+
+test('social media profiles and meme makers are never linked', async () => {
+  for (const url of [
+    'https://www.instagram.com/someartist',
+    'https://bsky.app/profile/someartist.bsky.social',
+    'https://www.facebook.com/someartist',
+    'https://www.threads.net/@someartist',
+    'https://mastodon.art/@someartist',
+    'https://www.tiktok.com/@someartist',
+    'https://www.youtube.com/@someartist',
+    'https://www.patreon.com/someartist',
+    'https://ko-fi.com/someartist',
+    'https://linktr.ee/someartist',
+    'https://makeameme.org/meme/x',
+    'https://imgflip.com/i/abc',
+    'https://www.kapwing.com/x'
+  ]) {
+    assert.equal(cleanUrl(url), null, url);
+  }
+  for (const url of ['https://sarahcandersen.com/', 'https://www.gocomics.com/calvinandhobbes', 'https://medium.com/@writer', 'https://en.wikipedia.org/wiki/Mark_Twain']) {
+    assert.ok(cleanUrl(url), url);
+  }
+  // A lookup that returns a social link keeps a notable maker by name, and the prompt rules them out.
+  const out = normalizeLookup({ found: true, name: 'Some Artist', kind: 'artist', url: 'https://instagram.com/someartist', notable: true }, { name: 'Some Artist', kind: 'artist' });
+  assert.equal(out.url, null);
+  assert.equal(out.notable, true);
+  let system;
+  await resolveSource({
+    hint: HINTS.sarah,
+    apiKey: 'k',
+    fetchImpl: async (_u, init) => {
+      system = JSON.parse(init.body).system;
+      return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"found": false}' }] }));
+    }
+  });
+  assert.match(system, /Never give a social media or profile link/);
+  assert.match(system, /Never give a meme maker/);
+});
+
+test('a name with no link is credited only when the person is notable', async () => {
+  const lookup = (notable) => async ({ hint }) => normalizeLookup({ found: true, name: 'Jane Doe', kind: 'author', url: 'https://instagram.com/janedoe', notable, reason: 'Only has Instagram.' }, hint);
+
+  const quiet = await site(['sarah-1']);
+  const dropped = await resolvePending(quiet.env, { resolve: lookup(false), check });
+  assert.equal(dropped.dropped, 1);
+  const row = await quiet.env.DB.prepare('SELECT status, reason FROM xm_source_proposal').first();
+  assert.equal(row.status, 'none');
+  assert.match(row.reason, /not notable enough/);
+  assert.doesNotMatch(await page(quiet.env, 'sarah-1-meme'), /post-credit/);
+
+  const known = await site(['sarah-1']);
+  const kept = await resolvePending(known.env, { resolve: lookup(true), check });
+  assert.equal(kept.proposed, 1);
+  const proposal = await known.env.DB.prepare('SELECT status, url FROM xm_source_proposal').first();
+  assert.equal(proposal.status, 'proposed');
+  assert.equal(proposal.url, null, 'credited by name, never the Instagram link');
+
+  // A link that fails its check counts as no link: dropped unless notable.
+  const broken = await site(['sarah-1']);
+  await resolvePending(broken.env, { resolve: async ({ hint }) => normalizeLookup({ found: true, name: 'Jane Doe', kind: 'author', url: 'https://broken.example', notable: false }, hint), check });
+  assert.equal((await broken.env.DB.prepare('SELECT status FROM xm_source_proposal').first()).status, 'none');
 });
