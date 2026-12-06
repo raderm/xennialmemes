@@ -414,7 +414,7 @@ test('meme generators, sharing sites and anonymous meme pages are never a source
 
   // The lookup says an anonymous meme page isn't a maker: nothing is proposed or credited.
   const { env } = await site(['sarah-1']);
-  await env.DB.prepare("UPDATE xm_source_proposal SET hint = ?, name_key = 'dailymemedose'").bind(JSON.stringify({ name: '@dailymemedose', kind: 'author', evidence: 'handle @dailymemedose on an Instagram screenshot' })).run();
+  await env.DB.prepare("UPDATE xm_source_proposal SET hint = ?, name_key = 'sarcastic moms club'").bind(JSON.stringify({ name: 'Sarcastic Moms Club', kind: 'author', evidence: 'page name in the bottom corner' })).run();
   const out = await resolvePending(env, {
     resolve: async ({ hint }) => normalizeLookup({ found: false, reason: 'An anonymous Instagram meme page that reposts memes.' }, hint),
     check
@@ -513,4 +513,99 @@ test('stock photo watermarks are never a source or a link', async () => {
     }
   });
   assert.match(system, /stock photo site or agency/);
+});
+
+test('social media usernames are never credited, Tumblr included', async () => {
+  const { isSocialUsername } = await import('../src/lib/sources.js');
+  const social = [
+    { name: 'sadcatdance', evidence: 'Tumblr post by sadcatdance' },
+    { name: 'goth-mom-1979', evidence: 'username at the top of a tumblr screenshot' },
+    { name: 'thatsthejoke', evidence: 'reblogged from thatsthejoke' },
+    { name: '@someone', evidence: 'tweet screenshot' },
+    { name: 'u/throwaway123', evidence: 'Reddit comment' },
+    { name: 'pizzalover88', evidence: 'posted by pizzalover88' },
+    { name: '@jane.doe', evidence: 'Instagram post' }
+  ];
+  for (const h of social) assert.equal(isSocialUsername(h), true, h.name);
+  const fine = [
+    { name: '@poorlydrawnlines', evidence: 'watermark @poorlydrawnlines bottom right' },
+    { name: 'xkcd', evidence: 'watermark xkcd.com' },
+    { name: 'Sarah Andersen', evidence: 'Instagram post signed Sarah Andersen' },
+    { name: 'theoatmeal.com', evidence: 'tumblr screenshot showing theoatmeal.com' }
+  ];
+  for (const h of fine) assert.equal(isSocialUsername(h), false, h.name);
+
+  // New memes: dropped at once, no lookup, no review.
+  const env = { DB: createD1(), MEDIA: createR2(), DRIVE_FOLDER_ID: 'f', INGEST_BATCH: '20', ANTHROPIC_API_KEY: 'k' };
+  const tumblr = async ({ hint }) =>
+    normalizeCaption({ title: hint, alt_text: 'a', description: '', filename: hint, tags: [], source_hint: { name: 'sadcatdance', kind: 'author', evidence: 'Tumblr post by sadcatdance' } });
+  await runIngest(env, { drive: drive(['t-1']), caption: tumblr });
+  const row = await env.DB.prepare('SELECT status, reason FROM xm_source_proposal').first();
+  assert.equal(row.status, 'none');
+  assert.match(row.reason, /social media username/);
+  lookups.length = 0;
+  await resolvePending(env, { resolve, check });
+  assert.deepEqual(lookups, []);
+  assert.doesNotMatch(await page(env, 't-1-meme'), /post-credit/);
+
+  const { SOURCE_RULES } = await import('../src/lib/sources.js');
+  assert.match(SOURCE_RULES, /Usernames on a screenshot of a Tumblr/);
+});
+
+test('credits made under earlier rules are cleaned up', async () => {
+  const { auditSources } = await import('../src/ingest/sources.js');
+  const env = { DB: createD1(), MEDIA: createR2(), DRIVE_FOLDER_ID: 'f', INGEST_BATCH: '20', ANTHROPIC_API_KEY: 'k', ADMIN_EMAILS: 'boss@example.com' };
+  await runIngest(env, { drive: drive(['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel']), caption });
+  const db = env.DB;
+  const ids = Object.fromEntries((await db.prepare('SELECT id, slug FROM xm_post').all()).results.map((r) => [r.slug[0], r.id]));
+  // What the old rules could have left behind, all credited:
+  const credit = async (letter, source, evidence) => {
+    const id = await saveSource(db, source);
+    await db.prepare("INSERT OR REPLACE INTO xm_source_proposal (post_id, status, hint, name_key, name) VALUES (?, 'applied', ?, ?, ?)")
+      .bind(ids[letter], JSON.stringify({ name: source.name, kind: source.kind, evidence }), source.name.toLowerCase(), source.name).run();
+    await db.prepare('INSERT OR REPLACE INTO xm_post_source (post_id, source_id) VALUES (?, ?)').bind(ids[letter], id).run();
+  };
+  await credit('a', { name: 'sadcatdance', kind: 'author', url: null }, 'Tumblr post by sadcatdance');
+  await credit('b', { name: 'Imgflip', kind: 'other', url: null }, 'watermark imgflip.com');
+  await credit('c', { name: 'Some Artist', kind: 'artist', url: null }, 'signature');
+  await db.prepare("UPDATE xm_source SET url = 'https://www.instagram.com/someartist' WHERE name = 'Some Artist'").run(); // stored before the rule
+  await credit('d', { name: 'Famous Author', kind: 'author', url: null }, 'signature');
+  await credit('e', { name: 'xkcd', kind: 'webcomic', url: 'https://xkcd.com' }, 'watermark xkcd.com');
+  await credit('f', { name: 'Mark Twain', kind: 'historical', url: 'https://en.wikipedia.org/wiki/Mark_Twain' }, 'quote ends — Mark Twain');
+  await credit('g', { name: 'hand-set-user', kind: 'author', url: null }, 'Tumblr post');
+  await db.prepare("UPDATE xm_source_proposal SET status = 'manual' WHERE post_id = ?").bind(ids.g).run();
+  // A name-only proposal from before, waiting for review:
+  await db.prepare("INSERT OR REPLACE INTO xm_source_proposal (post_id, status, hint, name_key, name, url) VALUES (?, 'proposed', ?, 'nobody special', 'Nobody Special', NULL)")
+    .bind(ids.h, JSON.stringify({ name: 'Nobody Special', kind: 'author', evidence: 'signature' })).run();
+
+  const asked = [];
+  const relookup = async ({ hint }) => {
+    asked.push(hint.name);
+    return normalizeLookup({ found: true, name: hint.name, kind: hint.kind, url: null, notable: hint.name === 'Famous Author' }, hint);
+  };
+  const first = await auditSources(env, { limit: 5, resolve: relookup, check });
+  assert.equal(first.removed, 3, 'sadcatdance, Imgflip, and Some Artist (only an Instagram link, not notable)');
+  assert.equal(first.delinked, 1);
+  assert.deepEqual(asked.sort(), ['Famous Author', 'Some Artist']);
+
+  const names = (await listSources(db)).map((s) => s.name).sort();
+  assert.deepEqual(names, ['Famous Author', 'Mark Twain', 'hand-set-user', 'xkcd']);
+  assert.doesNotMatch(await page(env, 'alpha-meme'), /post-credit/);
+  assert.doesNotMatch(await page(env, 'charlie-meme'), /post-credit|instagram/);
+  assert.match(await page(env, 'delta-meme'), /Words by<\/span> Famous Author<\/p>/);
+  assert.match(await page(env, 'echo-meme'), /xkcd/);
+  assert.match(await page(env, 'golf-meme'), /hand-set-user/, 'hand-set credits are left alone');
+  assert.equal((await status(env))['hotel-meme'], 'pending', 'an old name-only proposal goes back for a lookup under the notable rule');
+
+  // Second run: nothing left to re-check, no lookups.
+  asked.length = 0;
+  const second = await auditSources(env, { limit: 5, resolve: relookup, check });
+  assert.deepEqual(asked, []);
+  assert.equal(second.removed, 0);
+  assert.equal((await status(env))['hotel-meme'], 'pending');
+
+  // From the Sources page too.
+  const res = await call(env, '/api/site/admin/sources/recheck', { method: 'POST', session: 'admin' });
+  assert.equal(res.status, 200);
+  assert.equal((await call(env, '/api/site/admin/sources/recheck', { method: 'POST', session: 'member' })).status, 403);
 });

@@ -790,6 +790,7 @@ export function sourcesPage(env) {
     <button type="button" class="button" data-sources-scan>Find sources in 10 more memes</button>
     <button type="button" class="button-quiet" data-sources-resolve hidden>Look up waiting names now</button>
     <button type="button" class="button-quiet" data-sources-retry hidden>Retry failed</button>
+    <button type="button" class="button-quiet" data-sources-recheck>Re-check credits under current rules</button>
   </div>
   <details class="rewrite-failures" data-sources-failures hidden><summary>Why some lookups failed</summary><ul></ul></details>
   <form data-sources-form hidden>

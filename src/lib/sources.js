@@ -304,6 +304,22 @@ export function isUgcName(name) {
   return UGC_SITES.some((s) => key === s || key === s.replace(/ /g, '') || key === s.replace(/\./g, ''));
 }
 
+/**
+ * Is this hint a username from a social media post (a Tumblr blog name, a
+ * Reddit user, an Instagram or X handle on a screenshot)? Those are people's
+ * personal accounts, not makers the site credits. A name that is a single
+ * handle-like word (or starts with @) counts when the evidence places it on a
+ * social network or a post. A watermark handle on a comic ("watermark
+ * @poorlydrawnlines") does not count here: it goes to lookup like any name.
+ */
+const SOCIAL_POST = /\b(tumblr|reblog(?:ged|s)?|reddit|subreddit|u\/[\w-]+|r\/[\w-]+|tweet(?:ed|s)?|twitter|x\.com|facebook|instagram|insta|tiktok|threads|bluesky|bsky|mastodon|snapchat|discord|user ?name|posted by|post by|comment(?:ed)? by|reply by|op\b|original poster)/i;
+export function isSocialUsername(hint) {
+  if (!hint?.name) return false;
+  const name = String(hint.name).trim();
+  const handleLike = name.startsWith('@') || (/^(?:u\/|r\/)?[\w.-]+$/.test(name) && !/\.(com|net|org|co|io|art|me|ink|studio|blog|comics?)$/i.test(name));
+  return handleLike && SOCIAL_POST.test(`${hint.evidence || ''} ${name}`);
+}
+
 /** A hint from Claude or the alt-text scan, cleaned up, or null when there is none (or it only names a meme generator or sharing site). */
 export function normalizeHint(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -593,4 +609,4 @@ export const SOURCE_HINT_SCHEMA = {
   required: ['name', 'kind', 'evidence']
 };
 
-export const SOURCE_RULES = `Source: fill in source_hint only when the image itself names who made it or who is quoted: a signature, a watermark, a handle, a web address, a copyright line, a webcomic's title panel, or a quote followed by a name. Copy the name as written. Never guess a maker from drawing style, a familiar template or what you know about a comic, and never name a person the image doesn't name. A screenshot of a social media post names its poster only when the poster is identifiable: a person's real name, or an established creator (a webcomic, a known artist or writer). A reaction image or stock photo with no credit names no one. Ignore these, they are not makers: watermarks or names of any meme maker or meme generator, app or sharing site where anyone makes or posts memes (Imgflip, Mematic, Kapwing, iFunny, 9GAG, Reddit, Imgur, Tumblr and the like), watermarks or credit lines of stock photo sites and agencies (Shutterstock, Getty Images, iStock, Adobe Stock, Alamy, Dreamstime, 123RF, Depositphotos, Unsplash, Pexels and the like, including a photographer credit that comes with one), and handles or page names of anonymous accounts that collect or repost memes (a Tumblr blog, Facebook page, Instagram or TikTok account such as "@dailymemedose" or "Sarcastic Moms Club"). When the only name in the image is one of these, there is no source. Kinds: webcomic (a comic series), artist (an illustrator or cartoonist named as a person), author (a writer or poster), historical (a quote credited to a historical figure), publication (a newspaper, magazine, show or studio), other. When nothing in the image names a maker, use name "" and kind "none".`;
+export const SOURCE_RULES = `Source: fill in source_hint only when the image itself names who made it or who is quoted: a signature, a watermark, a handle, a web address, a copyright line, a webcomic's title panel, or a quote followed by a name. Copy the name as written. Never guess a maker from drawing style, a familiar template or what you know about a comic, and never name a person the image doesn't name. A screenshot of a social media post names its poster only when the poster is identifiable: a person's real name, or an established creator (a webcomic, a known artist or writer). A reaction image or stock photo with no credit names no one. Ignore these, they are not makers: watermarks or names of any meme maker or meme generator, app or sharing site where anyone makes or posts memes (Imgflip, Mematic, Kapwing, iFunny, 9GAG, Reddit, Imgur, Tumblr and the like), watermarks or credit lines of stock photo sites and agencies (Shutterstock, Getty Images, iStock, Adobe Stock, Alamy, Dreamstime, 123RF, Depositphotos, Unsplash, Pexels and the like, including a photographer credit that comes with one), and handles or page names of anonymous accounts that collect or repost memes (a Tumblr blog, Facebook page, Instagram or TikTok account such as "@dailymemedose" or "Sarcastic Moms Club"). Usernames on a screenshot of a Tumblr, Reddit, X, Facebook, Instagram or TikTok post or comment are never makers, even when the post is the whole meme; only a notable person shown by their real name counts. When the only name in the image is one of these, there is no source. Kinds: webcomic (a comic series), artist (an illustrator or cartoonist named as a person), author (a writer or poster), historical (a quote credited to a historical figure), publication (a newspaper, magazine, show or studio), other. When nothing in the image names a maker, use name "" and kind "none".`;

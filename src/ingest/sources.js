@@ -25,6 +25,7 @@ import {
   cleanUrl,
   domainsIn,
   hostOf,
+  isSocialUsername,
   isUgcName,
   isWikipediaArticle,
   listSources,
@@ -46,6 +47,7 @@ const LINK_CHECKS_PER_DAY = 20;
 const SEARCHES_PER_LOOKUP = 3;
 
 const now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+const SOCIAL_REASON = 'A social media username, not a maker the site credits.';
 const missingTable = (err) => /no such table/i.test(String(err?.message || err));
 
 /* ---- 1. detect ------------------------------------------------------------ */
@@ -109,6 +111,14 @@ export async function recordHint(db, postId, hint, sources) {
     return Number(res.meta?.changes) ? 'none' : 'exists';
   }
   const match = matchSource(sources, hint);
+  if (!match && isSocialUsername(hint)) {
+    // A personal social media username (a Tumblr blog, a Reddit user...): never credited.
+    const res = await db
+      .prepare("INSERT OR IGNORE INTO xm_source_proposal (post_id, status, hint, name_key, name, reason) VALUES (?, 'none', ?, ?, ?, ?)")
+      .bind(Number(postId), JSON.stringify(hint), sourceKey(hint.name), hint.name, SOCIAL_REASON)
+      .run();
+    return Number(res.meta?.changes) ? 'none' : 'exists';
+  }
   const res = await db
     .prepare(
       `INSERT OR IGNORE INTO xm_source_proposal (post_id, status, hint, name_key, name, person_name, kind, url, reason, decided_at)
@@ -282,6 +292,11 @@ export async function resolvePending(env, { limit = 3, retryFailed = false, reso
       const known = matchSource(sources, hint);
       if (known) {
         summary.credited += await applyToKey(db, key, known, ['pending']);
+        continue;
+      }
+      if (isSocialUsername(hint)) {
+        await db.prepare("UPDATE xm_source_proposal SET status = 'none', reason = ? WHERE name_key = ? AND status = 'pending'").bind(SOCIAL_REASON, key).run();
+        summary.dropped++;
         continue;
       }
       summary.looked_up++;
@@ -492,6 +507,119 @@ export async function markSourceManual(db, postId) {
     )
     .bind(Number(postId))
     .run();
+}
+
+/* ---- re-check credits made under earlier rules ------------------------------ */
+
+const RULES_VERSION = 'sources:rules:2';
+const RECHECK_REASON = 'Re-checked under the current rules: no site of its own and not notable, or not an identifiable maker.';
+
+/**
+ * Bring credits made under earlier rules in line with the current ones. Runs
+ * after each Drive check (and from the Sources page) until everything has
+ * been re-checked, then costs a few cheap queries.
+ *
+ *   - Names waiting for lookup or review: social usernames, meme generators
+ *     and stock sites are dropped; once, every name-only proposal goes back
+ *     for a fresh lookup, so the notable rule applies to it.
+ *   - Known sources: generators, stock sites and social usernames are removed
+ *     (their memes lose the credit); links the site no longer shows (social,
+ *     X, stock, meme makers) are dropped; then each source left with no link
+ *     is looked up again, `limit` per run, and removed unless notable.
+ *   - Sources on a meme set by hand with the Edit button are left alone.
+ */
+export async function auditSources(env, { limit = 2, resolve = resolveSource, check = checkUrl } = {}) {
+  const db = env.DB;
+  const out = { dropped: 0, removed: 0, delinked: 0, rechecked: 0, remaining: 0 };
+  try {
+    // Waiting names.
+    const { results: waiting } = await db
+      .prepare("SELECT post_id, hint, url, status FROM xm_source_proposal WHERE status IN ('pending', 'proposed')")
+      .all();
+    const firstRun = !(await db.prepare('SELECT 1 FROM xm_state WHERE key = ?').bind(RULES_VERSION).first());
+    for (const r of waiting) {
+      const hint = normalizeHint(JSON.parse(r.hint || 'null'));
+      if (!hint || isSocialUsername(hint)) {
+        await db.prepare("UPDATE xm_source_proposal SET status = 'none', reason = ? WHERE post_id = ?").bind(hint ? SOCIAL_REASON : 'Not an identifiable maker.', r.post_id).run();
+        out.dropped++;
+      } else if (r.status === 'proposed' && (r.url ? !cleanUrl(r.url) : firstRun)) {
+        await db.prepare("UPDATE xm_source_proposal SET status = 'pending', url = NULL WHERE post_id = ?").bind(r.post_id).run();
+      }
+    }
+    if (firstRun) await db.prepare("INSERT OR REPLACE INTO xm_state (key, value) VALUES (?, '1')").bind(RULES_VERSION).run();
+
+    // Known sources.
+    const sources = await listSources(db);
+    const candidates = [];
+    for (const s of sources) {
+      const manual = await db
+        .prepare("SELECT 1 FROM xm_post_source ps JOIN xm_source_proposal r ON r.post_id = ps.post_id WHERE ps.source_id = ? AND r.status = 'manual' LIMIT 1")
+        .bind(s.id)
+        .first();
+      if (manual) continue;
+      const { results: hints } = await db
+        .prepare('SELECT r.hint FROM xm_post_source ps JOIN xm_source_proposal r ON r.post_id = ps.post_id WHERE ps.source_id = ? AND r.hint IS NOT NULL LIMIT 5')
+        .bind(s.id)
+        .all();
+      const evidence = hints.map((h) => JSON.parse(h.hint || 'null')?.evidence || '').join(' ');
+      if (isUgcName(s.name) || isSocialUsername({ name: s.name, evidence })) {
+        await removeSource(db, s.id, isUgcName(s.name) ? 'Not a maker: a meme generator, sharing or stock photo site.' : SOCIAL_REASON);
+        out.removed++;
+        continue;
+      }
+      let url = s.url;
+      if (url && !cleanUrl(url)) {
+        await db.prepare('UPDATE xm_source SET url = NULL WHERE id = ?').bind(s.id).run();
+        url = null;
+        out.delinked++;
+      }
+      if (url || s.kind === 'historical') continue;
+      const checked = await db.prepare('SELECT 1 FROM xm_source_check WHERE source_id = ?').bind(s.id).first();
+      if (!checked) candidates.push({ ...s, evidence });
+    }
+    out.remaining = Math.max(0, candidates.length - limit);
+    for (const s of candidates.slice(0, limit)) {
+      const hint = { name: s.name, kind: s.kind, evidence: s.evidence.slice(0, 300) };
+      let found;
+      try {
+        found = await resolve({ hint, altText: '', apiKey: env.ANTHROPIC_API_KEY, model: modelFor(env), onUsage: usageRecorder(db, 'sources') });
+      } catch (err) {
+        console.error('source re-check failed', s.name, err?.message || err);
+        continue; // tried again next run
+      }
+      out.rechecked++;
+      let url = found.found ? found.url : null;
+      if (url) {
+        const ok = await check(url, { kind: found.kind });
+        url = ok.ok ? ok.url : null;
+      }
+      if (!found.found || (!url && !found.notable)) {
+        await removeSource(db, s.id, RECHECK_REASON);
+        out.removed++;
+        continue;
+      }
+      if (url) await db.prepare("UPDATE xm_source SET url = ?, link_status = 'ok', link_fails = 0 WHERE id = ?").bind(url, s.id).run();
+      await db.prepare('INSERT OR REPLACE INTO xm_source_check (source_id, notable) VALUES (?, ?)').bind(s.id, found.notable ? 1 : 0).run();
+    }
+    return out;
+  } catch (err) {
+    if (missingTable(err)) return out; // before migrations 0012 / 0014
+    throw err;
+  }
+}
+
+/** Remove a source and its credits; its memes' finder rows become `none` with the reason. */
+async function removeSource(db, sourceId, reason) {
+  await db
+    .prepare(
+      `UPDATE xm_source_proposal SET status = 'none', reason = ?, decided_at = ${now}
+        WHERE status = 'applied' AND post_id IN (SELECT post_id FROM xm_post_source WHERE source_id = ?)`
+    )
+    .bind(reason, sourceId)
+    .run();
+  await db.prepare('DELETE FROM xm_post_source WHERE source_id = ?').bind(sourceId).run();
+  await db.prepare('DELETE FROM xm_source_check WHERE source_id = ?').bind(sourceId).run();
+  await db.prepare('DELETE FROM xm_source WHERE id = ?').bind(sourceId).run();
 }
 
 /* ---- daily link check -------------------------------------------------------- */

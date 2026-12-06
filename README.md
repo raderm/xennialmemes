@@ -225,7 +225,17 @@ iFunny, 9GAG, Reddit, Imgur, Tumblr and so on), stock photo watermarks and
 credit lines (Shutterstock, Getty Images, iStock, Adobe Stock, Alamy, Unsplash,
 Pexels and so on; both lists are `UGC_SITES` in `src/lib/sources.js`), and handles of anonymous meme-page accounts on Tumblr,
 Facebook, Instagram, TikTok and the like. A lookup that finds only one of
-those credits no one, and the name never reaches the review page.
+those credits no one, and the name never reaches the review page. Usernames
+from a screenshot of a social media post (a Tumblr blog name, a Reddit user, an
+Instagram or X handle) are dropped before any lookup (`isSocialUsername`); a
+watermark handle on a comic still goes to lookup like any other name.
+
+**Credits from before the current rules** are re-checked automatically after
+each Drive check (two sources per run) or with **Re-check credits under current
+rules** on the Sources page: social usernames, generators and stock sites are
+removed, social/X/stock links are dropped, and each source left without a link
+is looked up again and removed unless notable. Credits set by hand with the
+Edit button are left alone. Needs `migrations-site/0014_source_checks.sql`.
 
 - **New memes:** the caption call also reports any maker the image names. A
   maker already in the registry is credited at once. A new name is looked up

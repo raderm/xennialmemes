@@ -371,6 +371,15 @@ export async function handleSiteApi(request, env, deps) {
         });
         return json(200, { ...result, counts: await finder.sourceCounts(db) });
       }
+      // POST /api/site/admin/sources/recheck?limit=3 — bring earlier credits in line with the current rules now.
+      if (method === 'POST' && path === '/admin/sources/recheck') {
+        const result = await finder.auditSources(env, {
+          limit: Math.max(1, Math.min(Number(url.searchParams.get('limit')) || 3, finder.RESOLVE_BATCH_MAX)),
+          ...(deps.resolveSource ? { resolve: deps.resolveSource } : {}),
+          ...(deps.checkUrl ? { check: deps.checkUrl } : {})
+        });
+        return json(200, { ...result, counts: await finder.sourceCounts(db) });
+      }
       // POST /api/site/admin/sources/decide { apply: [{ post_id, name?, person_name?, kind?, url? }], skip: [post_id] }
       if (method === 'POST' && path === '/admin/sources/decide') {
         const input = await readJson(request);
