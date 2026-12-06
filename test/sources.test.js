@@ -488,3 +488,29 @@ test('a name with no link is credited only when the person is notable', async ()
   await resolvePending(broken.env, { resolve: async ({ hint }) => normalizeLookup({ found: true, name: 'Jane Doe', kind: 'author', url: 'https://broken.example', notable: false }, hint), check });
   assert.equal((await broken.env.DB.prepare('SELECT status FROM xm_source_proposal').first()).status, 'none');
 });
+
+test('stock photo watermarks are never a source or a link', async () => {
+  const { isUgcName, SOURCE_RULES } = await import('../src/lib/sources.js');
+  for (const name of ['shutterstock', 'Shutterstock.com', 'Getty Images', 'iStock', 'iStock by Getty Images', 'Adobe Stock', 'alamy', 'Alamy Stock Photo', 'Dreamstime', '123RF', 'depositphotos.com', 'Unsplash', 'Pexels', 'Pixabay', 'Freepik', 'via Getty Images']) {
+    assert.equal(isUgcName(name), true, name);
+    assert.equal(normalizeHint({ name, kind: 'other', evidence: 'watermark across the photo' }), null, name);
+  }
+  for (const url of ['https://www.shutterstock.com/image-photo/x', 'https://www.gettyimages.com/detail/x', 'https://www.istockphoto.com/photo/x', 'https://stock.adobe.com/images/x', 'https://unsplash.com/@photographer', 'https://www.pexels.com/photo/x', 'https://www.alamy.com/x']) {
+    assert.equal(cleanUrl(url), null, url);
+  }
+  assert.equal(textHint('A man shrugging. Watermark: shutterstock.com'), null);
+  assert.equal(textHint('Watermark dreamstime.com; comic signed theoatmeal.com').name, 'theoatmeal.com');
+  assert.match(SOURCE_RULES, /stock photo sites/);
+  let system;
+  await resolveSource({
+    hint: HINTS.sarah,
+    apiKey: 'k',
+    fetchImpl: async (_u, init) => {
+      const body = JSON.parse(init.body);
+      system = body.system;
+      assert.ok(body.tools[0].blocked_domains.includes('shutterstock.com'));
+      return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"found": false}' }] }));
+    }
+  });
+  assert.match(system, /stock photo site or agency/);
+});

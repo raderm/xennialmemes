@@ -75,6 +75,32 @@ export const BLOCKED_HOSTS = [
   'imgflip.io',
   'memecreator.org',
   'iloveimg.com',
+  // Stock photo sites: their watermark says where a photo was licensed, not who made the meme.
+  'shutterstock.com',
+  'gettyimages.com',
+  'istockphoto.com',
+  'stock.adobe.com',
+  'alamy.com',
+  'dreamstime.com',
+  '123rf.com',
+  'depositphotos.com',
+  'bigstockphoto.com',
+  'canstockphoto.com',
+  'pond5.com',
+  'stocksy.com',
+  'unsplash.com',
+  'pexels.com',
+  'pixabay.com',
+  'freepik.com',
+  'vecteezy.com',
+  'envato.com',
+  'storyblocks.com',
+  'westend61.de',
+  'agefotostock.com',
+  'superstock.com',
+  'fotolia.com',
+  'corbisimages.com',
+  'wirestock.io',
   // X (formerly Twitter): by choice, never linked, including its old address.
   'x.com',
   'twitter.com'
@@ -231,7 +257,42 @@ export const UGC_SITES = [
   'memebase',
   'tiktok',
   'giphy',
-  'tenor'
+  'tenor',
+  // Stock photo sites and agencies
+  'shutterstock',
+  'getty images',
+  'gettyimages',
+  'getty',
+  'istock',
+  'istockphoto',
+  'istock by getty images',
+  'adobe stock',
+  'stock.adobe',
+  'alamy',
+  'alamy stock photo',
+  'dreamstime',
+  '123rf',
+  'depositphotos',
+  'bigstock',
+  'bigstockphoto',
+  'can stock photo',
+  'canstockphoto',
+  'pond5',
+  'stocksy',
+  'unsplash',
+  'pexels',
+  'pixabay',
+  'freepik',
+  'vecteezy',
+  'envato',
+  'envato elements',
+  'storyblocks',
+  'westend61',
+  'age fotostock',
+  'superstock',
+  'fotolia',
+  'corbis',
+  'wirestock'
 ];
 
 /** Is this name a meme generator or sharing site rather than a maker? */
@@ -532,4 +593,4 @@ export const SOURCE_HINT_SCHEMA = {
   required: ['name', 'kind', 'evidence']
 };
 
-export const SOURCE_RULES = `Source: fill in source_hint only when the image itself names who made it or who is quoted: a signature, a watermark, a handle, a web address, a copyright line, a webcomic's title panel, or a quote followed by a name. Copy the name as written. Never guess a maker from drawing style, a familiar template or what you know about a comic, and never name a person the image doesn't name. A screenshot of a social media post names its poster only when the poster is identifiable: a person's real name, or an established creator (a webcomic, a known artist or writer). A reaction image or stock photo with no credit names no one. Ignore these, they are not makers: watermarks or names of any meme maker or meme generator, app or sharing site where anyone makes or posts memes (Imgflip, Mematic, Kapwing, iFunny, 9GAG, Reddit, Imgur, Tumblr and the like), and handles or page names of anonymous accounts that collect or repost memes (a Tumblr blog, Facebook page, Instagram or TikTok account such as "@dailymemedose" or "Sarcastic Moms Club"). When the only name in the image is one of these, there is no source. Kinds: webcomic (a comic series), artist (an illustrator or cartoonist named as a person), author (a writer or poster), historical (a quote credited to a historical figure), publication (a newspaper, magazine, show or studio), other. When nothing in the image names a maker, use name "" and kind "none".`;
+export const SOURCE_RULES = `Source: fill in source_hint only when the image itself names who made it or who is quoted: a signature, a watermark, a handle, a web address, a copyright line, a webcomic's title panel, or a quote followed by a name. Copy the name as written. Never guess a maker from drawing style, a familiar template or what you know about a comic, and never name a person the image doesn't name. A screenshot of a social media post names its poster only when the poster is identifiable: a person's real name, or an established creator (a webcomic, a known artist or writer). A reaction image or stock photo with no credit names no one. Ignore these, they are not makers: watermarks or names of any meme maker or meme generator, app or sharing site where anyone makes or posts memes (Imgflip, Mematic, Kapwing, iFunny, 9GAG, Reddit, Imgur, Tumblr and the like), watermarks or credit lines of stock photo sites and agencies (Shutterstock, Getty Images, iStock, Adobe Stock, Alamy, Dreamstime, 123RF, Depositphotos, Unsplash, Pexels and the like, including a photographer credit that comes with one), and handles or page names of anonymous accounts that collect or repost memes (a Tumblr blog, Facebook page, Instagram or TikTok account such as "@dailymemedose" or "Sarcastic Moms Club"). When the only name in the image is one of these, there is no source. Kinds: webcomic (a comic series), artist (an illustrator or cartoonist named as a person), author (a writer or poster), historical (a quote credited to a historical figure), publication (a newspaper, magazine, show or studio), other. When nothing in the image names a maker, use name "" and kind "none".`;
