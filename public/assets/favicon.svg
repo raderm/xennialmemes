@@ -1,5 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="6" y="6" width="34" height="34" fill="#6b2fd0"/>
-  <rect x="24" y="24" width="34" height="34" fill="#b79cf2" stroke="#15171c" stroke-width="4"/>
-  <rect x="24" y="24" width="16" height="16" fill="#15171c"/>
+  <style>
+    .shadow { fill: #15171c }
+    .square { fill: #0b2fd0 }
+    @media (prefers-color-scheme: dark) {
+      .shadow { fill: #ecece8 }
+      .square { fill: #8aa0ff }
+    }
+  </style>
+  <rect class="shadow" x="17" y="17" width="41" height="41"/>
+  <rect class="square" x="6" y="6" width="41" height="41"/>
 </svg>

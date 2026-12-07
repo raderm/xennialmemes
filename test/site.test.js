@@ -245,6 +245,10 @@ test('home page renders the mosaic with alt text, SEO tags and pagination', asyn
   assert.match(html, /<h2 class="tile-title"><a href=/, 'tile titles follow the page h1 directly');
   assert.doesNotMatch(html, /<h3/);
   assert.match(html, /href="\/tags">All topics/);
+  assert.match(html, /property="og:image" content="https:\/\/xennialmemes.com\/assets\/og-card.png"/, 'pages without a meme use the brand card');
+  assert.match(html, /property="og:image:width" content="1200"/);
+  assert.match(html, /<link rel="apple-touch-icon" href="\/apple-touch-icon.png">/);
+  assert.match(html, /<link rel="manifest" href="\/site.webmanifest">/);
 
   const feed = await (await call(e, '/api/site/posts?before=6')).json();
   assert.equal(feed.count, 5);
@@ -257,6 +261,7 @@ test('post page has meta tags, JSON-LD, and escapes user text', async () => {
   const html = await (await call(e, `/p/${slug}`)).text();
   assert.match(html, new RegExp(`<title>Meme about meme 3 \\| Xennial Memes</title>`));
   assert.match(html, /property="og:image" content="https:\/\/xennialmemes.com\/i\//);
+  assert.equal((html.match(/property="og:image:width"/g) || []).length, 1, 'the meme size alone, not the brand card size too');
   assert.match(html, /"@type":"ImageObject"/);
   assert.match(html, /rel="next"/);
   assert.match(html, /<h2 id="related-h">More like this<\/h2>[\s\S]*<h3 class="tile-title">/, 'related tiles sit one level under their heading');

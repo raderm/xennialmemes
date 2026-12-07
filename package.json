@@ -23,7 +23,8 @@
     "a11y": "node scripts/a11y-audit.mjs",
     "usage:estimate": "node scripts/usage-estimate.mjs",
     "news:check": "node scripts/news.js check",
-    "news:publish": "node scripts/news.js publish"
+    "news:publish": "node scripts/news.js publish",
+    "brand:images": "node scripts/brand-images.mjs"
   },
   "engines": {
     "node": ">=22"
