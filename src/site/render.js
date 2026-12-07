@@ -63,7 +63,7 @@ export function layout(env, { title, description, path = '/', image, imageAlt, i
   const canonical = `${site.url}${path}`;
   const fullTitle = title ? `${title} | ${site.name}` : `${site.name}: ${site.tagline}`;
   const desc = description || site.tagline;
-  const ogImage = image ? `${site.url}${image}` : `${site.url}/assets/og-default.png`;
+  const ogImage = image ? `${site.url}${image}` : `${site.url}/assets/og-card.png`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -84,8 +84,13 @@ ${imageSize?.width && imageSize?.height ? `<meta property="og:image:width" conte
 ${imageSize?.type ? `<meta property="og:image:type" content="${e(imageSize.type)}">` : ''}
 ${imageAlt ? `<meta property="og:image:alt" content="${e(imageAlt)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#1D1F2B">
+${image ? '' : '<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta property="og:image:type" content="image/png">\n<meta property="og:image:alt" content="Xennial Memes: analog childhood, digital adulthood.">'}
+<meta name="theme-color" content="#e6e5df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17181b" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
 <link rel="alternate" type="application/rss+xml" title="${e(site.name)}" href="/feed.xml">
 ${feed ? `<link rel="alternate" type="application/rss+xml" title="${e(feed.title)}" href="${e(feed.href)}">` : ''}
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -300,7 +305,7 @@ function tagRef(t) {
 export function postJsonLd(site, post, tags, url, crumbs) {
   const refs = tags.map(tagRef);
   const image = `${url}#image`;
-  const publisher = { '@type': 'Organization', name: site.name, url: `${site.url}/`, logo: { '@type': 'ImageObject', url: `${site.url}/assets/og-default.png` } };
+  const publisher = { '@type': 'Organization', name: site.name, url: `${site.url}/`, logo: { '@type': 'ImageObject', url: `${site.url}/assets/icon-512.png`, width: 512, height: 512 } };
   const description = post.description || post.alt_text.slice(0, 300);
   // A known maker is the image's creator and gets the credit (src/lib/sources.js); otherwise the site does.
   const made = creatorJsonLd(post.source);
