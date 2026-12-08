@@ -696,8 +696,8 @@ const RECHECK_REASON = 'Re-checked under the current rules: no site of its own a
 
 /**
  * Bring credits made under earlier rules in line with the current ones. Runs
- * after each Drive check (and from the Sources page) until everything has
- * been re-checked, then costs a few cheap queries.
+ * only when an admin presses the button on the Sources page (manual, to save
+ * Claude tokens); once everything has been re-checked it costs a few cheap queries.
  *
  *   - Names waiting for lookup or review: social usernames, meme generators
  *     and stock sites are dropped; once, every name-only proposal goes back

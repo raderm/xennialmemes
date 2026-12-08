@@ -230,9 +230,9 @@ from a screenshot of a social media post (a Tumblr blog name, a Reddit user, an
 Instagram or X handle) are dropped before any lookup (`isSocialUsername`); a
 watermark handle on a comic still goes to lookup like any other name.
 
-**Credits from before the current rules** are re-checked automatically after
-each Drive check (two sources per run) or with **Re-check credits under current
-rules** on the Sources page: social usernames, generators and stock sites are
+**Credits from before the current rules** are re-checked only when you press
+**Re-check credits under current rules** on the Sources page (three sources per
+press; it no longer runs after each Drive check, to save Claude tokens): social usernames, generators and stock sites are
 removed, social/X/stock links are dropped, and each source left without a link
 is looked up again and removed unless notable. Credits set by hand with the
 Edit button are left alone. Needs `migrations-site/0014_source_checks.sql`.

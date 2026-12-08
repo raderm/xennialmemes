@@ -28,7 +28,7 @@ import { PersonIdentifierDO } from '@engine9/core/id';
 import { handleSite, notFound } from './site/routes.js';
 import { runIngest } from './ingest/index.js';
 import { runTagUpkeep } from './ingest/tagUpkeep.js';
-import { auditSources, checkSourceLinks, resolvePending } from './ingest/sources.js';
+import { checkSourceLinks, resolvePending } from './ingest/sources.js';
 import { meter, routeName } from './lib/metered.js';
 import { recordJobRun } from './lib/alerts.js';
 import { withSecurityHeaders } from './lib/security.js';
@@ -107,9 +107,10 @@ export default {
     const upkeep = controller.cron === TAG_UPKEEP_CRON;
     const [name, key, run] = upkeep ? ['tag upkeep', 'tag-upkeep', runTagUpkeep] : ['ingest', 'ingest', runIngest];
     // Source work rides along with each job. It never fails the job: lookup errors wait on /admin/sources.
+    // Re-checking older credits (auditSources) is manual only, from the Sources page, to save Claude tokens.
     const extra = upkeep
       ? ['source links', checkSourceLinks]
-      : ['source lookups', async (e) => ({ lookups: await resolvePending(e), recheck: await auditSources(e) })];
+      : ['source lookups', async (e) => ({ lookups: await resolvePending(e) })];
     const { db, stats } = meter(env.DB);
     ctx.waitUntil(
       (async () => {
