@@ -4,7 +4,7 @@ import { createD1, createR2, fakePng, request } from './helpers.js';
 import { handleSite } from '../src/site/routes.js';
 import { runIngest } from '../src/ingest/index.js';
 import { normalizeCaption } from '../src/ingest/caption.js';
-import { deviceClass, referrerHost, sourceName, visitorHash } from '../src/lib/analytics.js';
+import { deviceClass, isDataCenter, kindOfPath, networkOf, referrerHost, sourceName, visitorHash } from '../src/lib/analytics.js';
 
 const caption = async ({ hint }) =>
   normalizeCaption({ title: hint, alt_text: 'Alt', description: 'plain', filename: hint, tags: [{ tag: 'vhs', label: 'VHS', category: 'tv-movies' }] });
@@ -38,7 +38,7 @@ test('page views are counted without cookies, IPs or bots', async () => {
   assert.equal(points.length, 1);
   const [point] = points;
   const [event, kind, path, ref, country, device, visitor] = point.blobs;
-  assert.deepEqual([event, kind, path, ref, device], ['view', 'post', '/p/dysentery', 'google.com', 'phone']);
+  assert.deepEqual([event, kind, path, ref, device], ['serve', 'post', '/p/dysentery', 'google.com', 'phone']);
   assert.equal(point.indexes[0], visitor);
   assert.match(visitor, /^[0-9a-f]{16}$/);
   assert.ok(!JSON.stringify(point).includes('203.0.113.9') && !JSON.stringify(point).includes('iPhone'), 'no IP or user agent is stored');
@@ -56,6 +56,49 @@ test('page views are counted without cookies, IPs or bots', async () => {
   await get(env, '/admin/stats');
   await get(env, '/feed.xml');
   assert.equal(points.length, before, 'bots, HEAD, 404s, admin pages and feeds are not counted');
+});
+
+/** A request with Cloudflare's network details attached, as the Worker sees it. */
+const withCf = (req, cf) => (Object.defineProperty(req, 'cf', { value: cf }), req);
+const viewPing = (env, body, { cf, ua = CHROME } = {}) =>
+  handleSite(withCf(request('/api/site/track/view', { method: 'POST', body, headers: { 'user-agent': ua, 'cf-connecting-ip': '203.0.113.9' } }), cf), env, deps);
+
+test('a page becomes a view only when the browser pings that it loaded', async () => {
+  const { env, points } = await site();
+  const res = await viewPing(env, { path: '/p/dysentery', referrer: 'https://bsky.app/profile/x/post/1' }, { cf: { asn: 7922, asOrganization: 'Comcast Cable', country: 'US' } });
+  assert.equal(res.status, 204);
+  assert.equal(points.length, 1);
+  const b = points[0].blobs;
+  assert.deepEqual([b[0], b[1], b[2], b[3], b[4], b[8], b[9]], ['view', 'post', '/p/dysentery', 'bsky.app', 'US', 'AS7922', '']);
+
+  await viewPing(env, { path: '/', referrer: 'https://xennialmemes.com/tags' });
+  await viewPing(env, { path: '/news/2026-11-27/' });
+  assert.deepEqual(points.slice(1).map((p) => [p.blobs[1], p.blobs[2], p.blobs[3]]), [['home', '/', 'internal'], ['news', '/news/2026-11-27', '']]);
+
+  const before = points.length;
+  for (const path of ['/admin/stats', '/feed.xml', '/p/../admin', 'https://evil.example/', '', '/p/UPPER']) await viewPing(env, { path });
+  await viewPing(env, { path: '/' }, { ua: 'python-requests/2.31' });
+  assert.equal(points.length, before, 'unknown pages and bots are not counted');
+});
+
+test('visits from hosting networks are flagged; Private Relay and home ISPs are not', () => {
+  const req = (cf) => withCf(new Request('https://xennialmemes.com/'), cf);
+  assert.equal(isDataCenter(req({ asn: 16509, asOrganization: 'Amazon.com, Inc.' })), true);
+  assert.equal(isDataCenter(req({ asn: 45102, asOrganization: 'Alibaba US Technology Co., Ltd.' })), true);
+  assert.equal(isDataCenter(req({ asn: 999999, asOrganization: 'Example Hosting Ltd' })), true, 'caught by name');
+  assert.equal(isDataCenter(req({ asn: 36183, asOrganization: 'Akamai Technologies' })), false, 'iCloud Private Relay');
+  assert.equal(isDataCenter(req({ asn: 13335, asOrganization: 'Cloudflare, Inc.' })), false, 'WARP');
+  assert.equal(isDataCenter(req({ asn: 7922, asOrganization: 'Comcast Cable Communications' })), false);
+  assert.equal(isDataCenter(req(undefined)), false, 'no network details: assume a person');
+  assert.equal(networkOf(req({ asn: 16509 })), 'AS16509');
+  assert.equal(networkOf(req(undefined)), '');
+  assert.deepEqual(['/', '/tags', '/about', '/search', '/admin/stats', '/news/feed.xml'].map(kindOfPath), ['home', 'topics', 'page', 'page', null, null]);
+});
+
+test('a data-center view is recorded with its flag so the stats can drop it', async () => {
+  const { env, points } = await site();
+  await viewPing(env, { path: '/p/dysentery' }, { cf: { asn: 14061, asOrganization: 'DigitalOcean, LLC', country: 'SG' } });
+  assert.deepEqual([points[0].blobs[8], points[0].blobs[9]], ['AS14061', 'dc']);
 });
 
 test('the visitor hash changes every day and with the visitor', async () => {
@@ -100,6 +143,7 @@ test('the stats API is admin-only, explains missing setup, and shapes the number
   const queries = [];
   const runAnalytics = async (sql) => {
     queries.push(sql);
+    if (sql.includes('AS net')) return [{ event: 'serve', net: 'ok', n: '900' }, { event: 'view', net: 'ok', n: '200' }, { event: 'serve', net: 'dc', n: '400' }, { event: 'view', net: 'dc', n: '30' }];
     if (sql.includes('toStartOfInterval')) return [{ day: '2026-11-26 00:00:00', views: '120', visitors: '50' }, { day: '2026-11-27 00:00:00', views: '80', visitors: '40' }];
     if (sql.includes("IF(")) return [{ period: 'cur', event: 'view', n: '200', visitors: '90' }, { period: 'prev', event: 'view', n: '100', visitors: '60' }, { period: 'cur', event: 'share', n: '7' }];
     if (sql.includes("blob2 = 'post'")) return [{ path: `/p/${slug.slug}`, n: '150' }, { path: '/p/deleted-meme', n: '3' }];
@@ -117,6 +161,8 @@ test('the stats API is admin-only, explains missing setup, and shapes the number
   assert.ok(queries.some((q) => q.includes("INTERVAL '7' DAY")) && queries.some((q) => q.includes("INTERVAL '14' DAY")));
   assert.deepEqual(stats.totals, { views: 200, visitors: 90, pagesPerVisit: 2.2, shares: 7, favorites: 1, comments: 0 });
   assert.equal(stats.prior.views, 100);
+  assert.deepEqual(stats.automated, { neverLoaded: 700, dataCenter: 400 });
+  assert.ok(queries.filter((q) => !q.includes('AS net')).every((q) => q.includes("blob10 != 'dc'")), 'hosting networks are left out of every number');
   assert.deepEqual(stats.daily[0], { day: '2026-11-26', views: 120, visitors: 50 });
   assert.deepEqual(stats.memes, [{ slug: slug.slug, title: 'dysentery', views: 150, shares: 7, favorites: 1 }]);
   assert.deepEqual(stats.topics, [{ slug: 'vhs', label: 'VHS', views: 60 }]);
@@ -184,7 +230,7 @@ test('News pages count as their own kind; the News feed is not counted', async (
   await get(env, '/news');
   await get(env, '/news/2026-11-27');
   await get(env, '/news/feed.xml');
-  assert.deepEqual(points.map((p) => [p.blobs[0], p.blobs[1], p.blobs[2]]), [['view', 'news', '/news'], ['view', 'news', '/news/2026-11-27']]);
+  assert.deepEqual(points.map((p) => [p.blobs[0], p.blobs[1], p.blobs[2]]), [['serve', 'news', '/news'], ['serve', 'news', '/news/2026-11-27']]);
 });
 
 test('article clicks keep the address but never the gift-link code', async () => {

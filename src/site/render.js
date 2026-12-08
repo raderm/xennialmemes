@@ -586,13 +586,13 @@ export function aboutPage(env, { page }) {
   });
 }
 
-export const PRIVACY_UPDATED = 'December 5, 2026';
+export const PRIVACY_UPDATED = 'December 8, 2026';
 
 export function privacyPage(env) {
   const site = siteConfig(env);
   const body = `<article class="policy">
   <h1 class="page-title">Privacy policy</h1>
-  <p class="policy-date">Last updated <time datetime="2026-12-05">${PRIVACY_UPDATED}</time></p>
+  <p class="policy-date">Last updated <time datetime="2026-12-08">${PRIVACY_UPDATED}</time></p>
   <p class="policy-lead">${e(site.name)} is a meme collection. Looking at it needs no account, sets no cookies and runs no tracking scripts. This page says what is counted, what is kept and who else is involved.</p>
 
   <h2>Just looking around</h2>
@@ -602,10 +602,11 @@ export function privacyPage(env) {
     <li>the site that sent you here, as a domain only (for example, bsky.app)</li>
     <li>your country, as estimated by Cloudflare</li>
     <li>whether you are on a phone, tablet or desktop</li>
+    <li>the network your connection comes from, as a network number (for example, the one your internet provider uses), and whether it belongs to a hosting or cloud company</li>
     <li>an anonymous code for estimating how many different people visited</li>
   </ul>
   <p>The anonymous code is a scrambled value made from your connection and browser details, today's date and a secret held by the site. It changes every day, so it cannot follow you from one day to the next, and it cannot be turned back into your IP address. Your IP address, your full browser details and anything else about you are not stored in these counts.</p>
-  <p>Known search engine and monitoring robots are not counted. Counts are kept for 90 days. Nothing is sold, shared or used for advertising.</p>
+  <p>A page counts once it has loaded in your browser, which sends a one-line note back to this site (nothing goes to anyone else). Known search engine and monitoring robots are not counted, and neither are visits from hosting and cloud networks, which are almost always automated. Counts are kept for 90 days. Nothing is sold, shared or used for advertising.</p>
 
   <h2>Searching</h2>
   <p>The words you search for are used to find memes while the results page is built. They are not stored or counted, and the visit is recorded like any other page view, without the words.</p>
@@ -691,16 +692,17 @@ export function statsPage(env) {
     <div data-usage-body></div>
   </section>
   <section class="privacy"><h2>How this is counted</h2>
-    <p>No cookies, no tracking scripts, no third parties. The site counts each page as the server sends it, so nothing extra runs in the visitor's browser.</p>
+    <p>No cookies, no tracking scripts, no third parties. A page counts as viewed when it has loaded in a browser: the page's own script sends a one-line ping back to this site, so scrapers that only download the HTML are left out.</p>
     <ul>
-      <li>Kept: page address, the site that linked here (domain only), country, and phone, tablet or desktop.</li>
+      <li>Kept: page address, the site that linked here (domain only), country, phone, tablet or desktop, and the visitor's network number (which internet provider or hosting company, never the address itself).</li>
       <li>Not kept: IP addresses, full browser details, or anything that follows a person across days or other sites.</li>
       <li>Visitors are estimated from a fingerprint that changes every day and is never stored, so the same person counts once per day at most.</li>
       <li>Share counts come from a one-line ping the share buttons send to this site when pressed; favorites and comments come from the site's own records.</li>
       <li>News article clicks come from the same kind of ping when a link in a weekly News post is pressed. Only the article's address is kept, without its query string, so gift-link codes are never stored.</li>
       <li>Your own visits are left out while you are logged in as an admin: the site remembers your anonymous daily code, nothing more, and drops matching visits from these numbers (including ones counted before you logged in that day).</li>
       <li>The AI usage table counts tokens only (how much work Claude and Cloudflare Workers AI did for captions, rewrites and tags), never the memes' text or anything about visitors.</li>
-      <li>Memes and pages seen from a cached copy in the visitor's browser are not counted again, and known bots are skipped.</li>
+      <li>Known bots are skipped. Visits from hosting and cloud networks (AWS, Google Cloud, Alibaba, DigitalOcean and the like) are treated as automated and left out of every number here; the note above the numbers says how many were dropped. Apple Private Relay and Cloudflare WARP users still count.</li>
+      <li>Numbers from before the browser ping started (early December 2026) were counted when the server sent the page and can't be filtered this way, so they include more bots.</li>
     </ul>
   </section>
 </div>`;
