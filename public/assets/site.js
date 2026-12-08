@@ -988,7 +988,7 @@
         else if (body.failed?.length) note = `${body.failed.length} failed: ${body.failed[0].error}`;
         else if ('scanned' in body) note = `Checked ${body.scanned} memes: ${body.found} name a maker${body.credited ? `, ${body.credited} credited to known sources` : ''}.`;
         else if ('rechecked' in body)
-          note = `Removed ${body.removed} credit source${body.removed === 1 ? '' : 's'}, dropped ${body.dropped} waiting name${body.dropped === 1 ? '' : 's'}, removed ${body.delinked} link${body.delinked === 1 ? '' : 's'}, re-checked ${body.rechecked}${body.remaining ? `; ${body.remaining} still to re-check (press again, or it continues after each Drive check)` : ''}.`;
+          note = `Removed ${body.removed} credit source${body.removed === 1 ? '' : 's'}, dropped ${body.dropped} waiting name${body.dropped === 1 ? '' : 's'}, removed ${body.delinked} link${body.delinked === 1 ? '' : 's'}, re-checked ${body.rechecked}${body.remaining ? `; ${body.remaining} still to re-check (press again to continue)` : ''}.`;
         else if ('looked_up' in body) note = `Looked up ${body.looked_up} name${body.looked_up === 1 ? '' : 's'}${body.direct ? `; ${body.direct} linked from the address in the image` : ''}${body.reused ? `; ${body.reused} already ruled out before` : ''}${body.dropped ? `; ${body.dropped} dropped (not an identifiable or notable maker, or no site of their own)` : ''}${body.credited ? `; ${body.credited} memes matched known sources` : ''}.`;
         await loadSources(note);
       } finally {
