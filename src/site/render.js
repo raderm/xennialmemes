@@ -959,7 +959,7 @@ function bskyPost(p, { name, handle, now }) {
   return `<li class="bsky-post">
   <p class="bsky-who"><strong>${e(name)}</strong> <span>@${e(handle)} · <time datetime="${e(p.createdAt)}">${e(bskyWhen(p.createdAt, now))}</time></span></p>
   ${p.runs?.length ? `<p class="bsky-text">${runsHtml(p.runs)}</p>` : ''}
-  ${q}${media}
+  ${media}${q}
   <p class="bsky-stats">${stat('replies', p.replies)}${stat('reposts', p.reposts)}${stat('likes', p.likes)}<a href="${e(p.url)}" rel="noopener">View on Bluesky</a></p>
 </li>`;
 }
