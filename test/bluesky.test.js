@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { createD1, createR2, request } from './helpers.js';
 import { handleSite } from '../src/site/routes.js';
 import { FRESH_MS, STALE_MS, bskyHandle, getBluesky, pickPosts, postUrl, textRuns } from '../src/lib/bluesky.js';
+import { thumbId } from '../src/lib/news.js';
 import { bskyWhen } from '../src/site/render.js';
 
 const DID = 'did:plc:owner';
 const AVATAR = 'https://cdn.bsky.app/img/avatar/plain/did:plc:owner/abc';
 const NOW = Date.parse('2026-12-09T23:00:00Z');
+const PIC = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:owner/pic1';
+const POSTER = 'https://video.bsky.app/watch/did:plc:owner/vid/thumbnail.jpg';
 
 const profile = (over = {}) => ({
   did: DID,
@@ -49,8 +52,16 @@ const feed = () => ({
     // a reply in a thread
     own(97, { record: { text: 'reply', createdAt: new Date(NOW).toISOString(), reply: { root: {}, parent: {} } } }),
     own(2, { embed: { $type: 'app.bsky.embed.external#view', external: { uri: 'https://www.secureclimate.org/', title: 'SecureClimate', description: 'Climate knowledge' } } }),
-    own(3, { embed: { $type: 'app.bsky.embed.images#view', images: [{ alt: 'a', thumb: 'x' }, { alt: 'b', thumb: 'y' }] } }),
-    own(4),
+    own(3, {
+      embed: {
+        $type: 'app.bsky.embed.images#view',
+        images: [
+          { alt: 'A sad <plate>', thumb: PIC, aspectRatio: { width: 1200, height: 900 } },
+          { alt: '', thumb: 'https://evil.example/x.jpg' }
+        ]
+      }
+    }),
+    own(4, { embed: { $type: 'app.bsky.embed.video#view', thumbnail: POSTER, alt: 'A clip' } }),
     own(5),
     own(6)
   ]
@@ -82,7 +93,10 @@ test('only the owner’s own top-level posts are kept, five at most', () => {
   assert.equal(posts[0].quote.name, 'Jake');
   assert.equal(posts[0].quote.url, 'https://bsky.app/profile/jake.bsky.social/post/q1');
   assert.deepEqual(posts[1].media, { kind: 'link', url: 'https://www.secureclimate.org/', title: 'SecureClimate', description: 'Climate knowledge', domain: 'secureclimate.org' });
-  assert.deepEqual(posts[2].media, { kind: 'images', count: 2 });
+  // pictures from Bluesky's own hosts only; the other is dropped but still counted
+  assert.deepEqual(posts[2].media, { kind: 'images', count: 2, images: [{ src: PIC, id: thumbId(PIC), alt: 'A sad <plate>', width: 1200, height: 900 }] });
+  assert.equal(posts[3].media.kind, 'video');
+  assert.equal(posts[3].media.images[0].src, POSTER);
   // reposts on the card count quotes too, as Bluesky's own counter does
   assert.equal(posts[0].reposts, 3);
 });
@@ -141,7 +155,11 @@ test('/news shows the profile, a follow link and the posts, escaped', async () =
   assert.match(page, /chaotic good xennial &lt;b&gt;nerd&lt;\/b&gt;/);
   assert.match(page, /<strong>1,182<\/strong> followers/);
   assert.equal((page.match(/class="bsky-post"/g) || []).length, 5);
-  assert.match(page, /2 pictures on Bluesky/);
+  // pictures are served from this site, with their alt text escaped and the extra one counted
+  assert.match(page, new RegExp(`<img src="/news/bluesky/img/${thumbId(PIC)}\\.webp" alt="A sad &lt;plate&gt;" width="1200" height="900"`));
+  assert.match(page, /\+1 more on Bluesky/);
+  assert.match(page, /class="bsky-pics bsky-pics-one bsky-pics-video"/);
+  assert.doesNotMatch(page, /evil\.example|video\.bsky\.app/);
   // the picture is served from this site, never hotlinked
   assert.doesNotMatch(page, /cdn\.bsky\.app/);
   assert.match(page, /src="\/news\/bluesky\/[0-9a-f]{16}\.webp"/);
@@ -174,4 +192,21 @@ test('a profile picture from anywhere but Bluesky’s CDN is ignored', async () 
   const data = await getBluesky(env, { fetchImpl, now: NOW });
   assert.equal(data.profile.avatar, '');
   assert.equal(data.profile.avatarId, '');
+});
+
+test('the picture address serves only pictures in the stored posts', async () => {
+  const env = { DB: createD1(), MEDIA: createR2(), BLUESKY_HANDLE: 'theoryof.games' };
+  const { fetchImpl } = fakeBsky();
+  await getBluesky(env, { fetchImpl, now: NOW });
+  const deps = { verifySession: () => null, fetchBluesky: fetchImpl };
+  assert.equal((await handleSite(request(`/news/bluesky/img/${thumbId('https://evil.example/x.jpg')}.webp`), env, deps)).status, 404);
+  assert.equal((await handleSite(request('/news/bluesky/img/0123456789abcdef.webp'), env, deps)).status, 404);
+  const res = await handleSite(request(`/news/bluesky/img/${thumbId(PIC)}.webp`), env, deps);
+  assert.equal(res.status, 200);
+  // no Images binding in tests: a placeholder, never the remote file
+  assert.equal(res.headers.get('content-type'), 'image/svg+xml');
+  // once copied to R2 it is served from there
+  await env.MEDIA.put(`bluesky/images/${thumbId(POSTER)}.webp`, new Uint8Array([1, 2, 3]));
+  const copied = await handleSite(request(`/news/bluesky/img/${thumbId(POSTER)}.webp`), env, deps);
+  assert.equal(copied.headers.get('content-type'), 'image/webp');
 });

@@ -13,7 +13,7 @@ import { isSlug } from '../lib/contact.js';
 import { getPage } from '../lib/pages.js';
 import { getNews, isNewsSlug, listNews, recentNews } from '../lib/news.js';
 import { serveNewsThumb } from '../lib/newsThumbs.js';
-import { getBluesky, serveBlueskyAvatar } from '../lib/bluesky.js';
+import { getBluesky, serveBlueskyAvatar, serveBlueskyImage } from '../lib/bluesky.js';
 import {
   favoritesPage,
   rewritesPage,
@@ -230,6 +230,10 @@ async function routeSite(request, env, deps) {
     const bskyFetch = deps.fetchBluesky ? { fetchImpl: deps.fetchBluesky } : {};
     const [posts, bluesky] = await Promise.all([listNews(db), getBluesky(env, bskyFetch)]);
     return html(newsIndexPage(env, { posts, bluesky }));
+  }
+  const bskyImageMatch = path.match(/^\/news\/bluesky\/img\/([0-9a-f]{16})\.webp$/);
+  if (bskyImageMatch && (method === 'GET' || method === 'HEAD')) {
+    return serveBlueskyImage(env, bskyImageMatch[1], deps.fetchBluesky ? { fetchImpl: deps.fetchBluesky } : {});
   }
   const avatarMatch = path.match(/^\/news\/bluesky\/([0-9a-f]{16})\.webp$/);
   if (avatarMatch && (method === 'GET' || method === 'HEAD')) {
