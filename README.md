@@ -552,3 +552,12 @@ gh workflow run "Publish news"                  # publishes the files already in
 ```
 
 The News key can only publish or remove News posts; the Action never holds the full admin key and cannot deploy.
+
+### Bluesky beside the News listing
+
+`/news` also shows the owner's Bluesky profile (with a **Follow on Bluesky** link) and their five latest posts, set by the `BLUESKY_HANDLE` var in `wrangler.jsonc` (remove it to turn the sidebar off). Code: `src/lib/bluesky.js`.
+
+- **Which posts:** the handle's own top-level posts, newest first. Reposts, replies and other people's posts are skipped. Quoted posts and link cards show as small boxes; pictures and videos show as a "1 picture on Bluesky" style link instead of being loaded.
+- **No embed script.** The Worker reads Bluesky's public API (no login or key) and renders plain HTML, so visitors' browsers never contact Bluesky and the Content Security Policy needs no change. The profile picture is copied once into R2 at 128 px and served from `/news/bluesky/<id>.webp`, like the News thumbnails; that address only serves the picture the stored profile names.
+- **Caching:** the fetched profile and posts are kept in R2 (`bluesky/feed.json`) and refreshed at most every 10 minutes, when `/news` is next opened. If Bluesky can't be reached, the last copy is shown for up to a week; after that, or with nothing stored, the page shows without the sidebar.
+- On narrow screens the sidebar moves below the list of weeks.

@@ -5,6 +5,7 @@ import { textOf } from '../lib/pages.js';
 import { SEARCH_LIMIT } from '../lib/search.js';
 import { VARIANT_WIDTHS } from '../lib/media.js';
 import { KINDS, creatorJsonLd, creditFor } from '../lib/sources.js';
+import { profileUrl } from '../lib/bluesky.js';
 
 export function siteConfig(env) {
   return {
@@ -586,13 +587,13 @@ export function aboutPage(env, { page }) {
   });
 }
 
-export const PRIVACY_UPDATED = 'December 8, 2026';
+export const PRIVACY_UPDATED = 'December 9, 2026';
 
 export function privacyPage(env) {
   const site = siteConfig(env);
   const body = `<article class="policy">
   <h1 class="page-title">Privacy policy</h1>
-  <p class="policy-date">Last updated <time datetime="2026-12-08">${PRIVACY_UPDATED}</time></p>
+  <p class="policy-date">Last updated <time datetime="2026-12-09">${PRIVACY_UPDATED}</time></p>
   <p class="policy-lead">${e(site.name)} is a meme collection. Looking at it needs no account, sets no cookies and runs no tracking scripts. This page says what is counted, what is kept and who else is involved.</p>
 
   <h2>Just looking around</h2>
@@ -613,6 +614,9 @@ export function privacyPage(env) {
 
   <h2>Share and download buttons</h2>
   <p>When you press Share to Bluesky, Share to Reddit, Share, Copy link or Download image, the site records that a share happened and which button it was, nothing more. Bluesky and Reddit only get information from you if you go on to post there, under their own policies.</p>
+
+  <h2>Bluesky posts on the News page</h2>
+  <p>The <a href="/news">News</a> page shows the site owner's latest Bluesky posts. The site fetches them, and the profile picture, from Bluesky's public service and serves them itself, so opening the page sends nothing to Bluesky. Follow on Bluesky and the other Bluesky links take you to bsky.app, where Bluesky's own policies apply.</p>
 
   <h2>If you log in</h2>
   <p>Logging in is optional. It lets you save favorites and post comments. Login is provided by engine9, which holds your email address to sign you in. Your browser keeps a login token in its local storage (similar to a cookie, but not sent with every request) so you stay logged in. It is removed when you log out or clear your site data.</p>
@@ -898,7 +902,80 @@ function newsItem(item, index) {
 </li>`;
 }
 
-export function newsIndexPage(env, { posts }) {
+/* ---- Bluesky: the owner's recent posts beside the News listing (src/lib/bluesky.js) ---- */
+
+const fmtCount = (n) => Number(n || 0).toLocaleString('en-US');
+
+/** "4m", "3h", or "Dec 5" (with the year once it isn't this year), in Eastern time. */
+export function bskyWhen(iso, now = Date.now()) {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return '';
+  const mins = Math.max(0, Math.floor((now - t) / 60000));
+  if (mins < 60) return `${Math.max(1, mins)}m`;
+  if (mins < 24 * 60) return `${Math.floor(mins / 60)}h`;
+  const sameYear = newsDay(iso, { year: 'numeric' }) === newsDay(new Date(now).toISOString(), { year: 'numeric' });
+  return newsDay(iso, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+const runsHtml = (runs = []) => runs.map((r) => (r.href ? `<a href="${e(r.href)}" rel="noopener">${e(r.text)}</a>` : e(r.text))).join('');
+
+const ICONS = {
+  replies: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+  reposts: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
+  likes: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>'
+};
+const stat = (kind, n) =>
+  `<span class="bsky-stat"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[kind]}</svg>${fmtCount(n)}<span class="visually-hidden"> ${n === 1 ? kind.slice(0, -1) : kind}</span></span>`;
+
+function bskyPost(p, { name, handle, now }) {
+  const q = p.quote
+    ? `<a class="bsky-embed" href="${e(p.quote.url)}" rel="noopener"><span class="bsky-embed-who"><strong>${e(p.quote.name)}</strong> @${e(p.quote.handle)}</span>${p.quote.text ? `<span class="bsky-embed-text">${e(p.quote.text)}</span>` : ''}</a>`
+    : '';
+  const m = p.media;
+  const media =
+    m?.kind === 'link'
+      ? `<a class="bsky-embed" href="${e(m.url)}" rel="noopener"><strong class="bsky-embed-title">${e(m.title)}</strong>${m.description ? `<span class="bsky-embed-text">${e(m.description)}</span>` : ''}<span class="bsky-embed-domain">${e(m.domain)}</span></a>`
+      : m?.kind === 'images' || m?.kind === 'video'
+        ? `<a class="bsky-media-note" href="${e(p.url)}" rel="noopener">${m.kind === 'video' ? 'Video' : m.count === 1 ? '1 picture' : `${m.count} pictures`} on Bluesky</a>`
+        : '';
+  return `<li class="bsky-post">
+  <p class="bsky-who"><strong>${e(name)}</strong> <span>@${e(handle)} · <time datetime="${e(p.createdAt)}">${e(bskyWhen(p.createdAt, now))}</time></span></p>
+  ${p.runs?.length ? `<p class="bsky-text">${runsHtml(p.runs)}</p>` : ''}
+  ${q}${media}
+  <p class="bsky-stats">${stat('replies', p.replies)}${stat('reposts', p.reposts)}${stat('likes', p.likes)}<a href="${e(p.url)}" rel="noopener">View on Bluesky</a></p>
+</li>`;
+}
+
+/** The sidebar: profile card with a follow link, then the latest posts. Empty when there is nothing to show. */
+export function blueskySide(bsky, { now = Date.now() } = {}) {
+  const pr = bsky?.profile;
+  if (!pr?.handle) return '';
+  const url = profileUrl(pr.handle);
+  const avatar = pr.avatarId
+    ? `<img class="bsky-avatar" src="/news/bluesky/${e(pr.avatarId)}.webp" alt="" width="64" height="64" loading="lazy" decoding="async">`
+    : '';
+  const posts = bsky.posts || [];
+  return `<aside class="bsky" aria-labelledby="bsky-title">
+  <section class="bsky-card">
+    <h2 id="bsky-title" class="bsky-bar">On Bluesky</h2>
+    <div class="bsky-profile">
+      <div class="bsky-id">${avatar}<p><strong>${e(pr.name)}</strong><span>@${e(pr.handle)}</span></p></div>
+      ${pr.bio ? `<p class="bsky-bio">${e(pr.bio)}</p>` : ''}
+      <p class="bsky-counts"><strong>${fmtCount(pr.followers)}</strong> followers · <strong>${fmtCount(pr.following)}</strong> following · <strong>${fmtCount(pr.posts)}</strong> posts</p>
+      <a class="button bsky-follow" href="${e(url)}" rel="noopener me"><img src="/assets/bluesky.png" alt="" width="20" height="18"> Follow on Bluesky</a>
+    </div>
+  </section>
+  ${
+    posts.length
+      ? `<h3 class="bsky-recent">Recent posts</h3>
+  <ol class="bsky-posts">${posts.map((p) => bskyPost(p, { name: pr.name, handle: pr.handle, now })).join('')}</ol>
+  <p class="bsky-more"><a href="${e(url)}" rel="noopener">More on Bluesky →</a></p>`
+      : ''
+  }
+</aside>`;
+}
+
+export function newsIndexPage(env, { posts, bluesky = null, now = Date.now() }) {
   const site = siteConfig(env);
   const list = posts.length
     ? `<ol class="news-list">${posts
@@ -912,13 +989,15 @@ export function newsIndexPage(env, { posts }) {
         )
         .join('')}</ol>`
     : '<p class="empty">The first weekly roundup lands on a Friday morning. Check back then.</p>';
-  const body = `<section class="news">
+  const side = blueskySide(bluesky, { now });
+  const section = `<section class="news">
   <header class="news-head">
     <h1 class="page-title">News</h1>
     <p class="news-lede">Every Friday, a roundup of the articles and threads we saved that week: a link and a short summary of each, and a summary of the week on top. <a href="/news/feed.xml">RSS feed</a></p>
   </header>
   ${list}
 </section>`;
+  const body = side ? `<div class="news-page">${section}\n${side}</div>` : section;
   return layout(env, {
     title: 'News',
     description: 'A weekly roundup of the articles and threads saved that week, each with a link and a short summary, plus a summary of the week.',
