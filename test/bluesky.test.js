@@ -210,3 +210,23 @@ test('the picture address serves only pictures in the stored posts', async () =>
   const copied = await handleSite(request(`/news/bluesky/img/${thumbId(POSTER)}.webp`), env, deps);
   assert.equal(copied.headers.get('content-type'), 'image/webp');
 });
+
+test('a post’s own pictures come right after its text, before the post it quotes', async () => {
+  const env = { DB: createD1(), MEDIA: createR2(), BLUESKY_HANDLE: 'theoryof.games' };
+  const quoteWithPics = {
+    feed: [
+      own(1, {
+        embed: {
+          $type: 'app.bsky.embed.recordWithMedia#view',
+          record: { record: { $type: 'app.bsky.embed.record#viewRecord', uri: 'at://did:plc:j/app.bsky.feed.post/q', author: { handle: 'j.bsky.social' }, value: { text: 'quoted' } } },
+          media: { $type: 'app.bsky.embed.images#view', images: [{ alt: 'mine', thumb: PIC }] }
+        }
+      })
+    ]
+  };
+  const fetchImpl = async (url) => new Response(JSON.stringify(String(url).includes('getProfile') ? profile() : quoteWithPics));
+  const page = await (await handleSite(request('/news'), env, { verifySession: () => null, fetchBluesky: fetchImpl })).text();
+  const post = page.slice(page.indexOf('class="bsky-post"'));
+  assert.ok(post.indexOf('class="bsky-text"') < post.indexOf('class="bsky-pics'), 'text, then pictures');
+  assert.ok(post.indexOf('class="bsky-pics') < post.indexOf('class="bsky-embed"'), 'pictures, then the quoted post');
+});
