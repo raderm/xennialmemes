@@ -124,7 +124,7 @@ test('a search counts as a page view without the words', async () => {
   const env = await site({ ANALYTICS: { writeDataPoint: (p) => points.push(p) } });
   await get(env, '/search?q=dial%20up', UA);
   assert.equal(points.length, 1);
-  assert.deepEqual(points[0].blobs.slice(0, 3), ['view', 'page', '/search']);
+  assert.deepEqual(points[0].blobs.slice(0, 3), ['serve', 'page', '/search']);
   assert.ok(!JSON.stringify(points).includes('dial'));
 });
 

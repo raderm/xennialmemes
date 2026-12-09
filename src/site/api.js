@@ -467,6 +467,15 @@ export async function handleSiteApi(request, env, deps) {
     return json(result.status, result.body, { 'cache-control': 'no-store' });
   }
 
+  // POST /api/site/track/view { path, referrer } — a page loaded in a browser. No cookie, no login.
+  if (method === 'POST' && path === '/track/view') {
+    const input = await readJson(request);
+    const target = String(input.path || '').replace(/(.)\/$/, '$1');
+    const kind = analytics.kindOfPath(target);
+    if (kind) await analytics.recordView(env, request, kind, target, String(input.referrer || '').slice(0, 500));
+    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+  }
+
   // POST /api/site/track/news { path, link } — a press on an article link in a News post. No cookie, no login.
   if (method === 'POST' && path === '/track/news') {
     const input = await readJson(request);

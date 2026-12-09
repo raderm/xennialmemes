@@ -1418,7 +1418,12 @@
       note.textContent = `Stats aren't set up yet. Missing: ${data.missing.join(', ')}. See "Stats" in the README.`;
       return;
     }
-    note.textContent = `Last ${data.days} days, compared with the ${data.days} before.`;
+    const auto = data.automated || {};
+    const dropped = [
+      auto.neverLoaded ? `${nf.format(auto.neverLoaded)} pages sent that never loaded in a browser` : '',
+      auto.dataCenter ? `${nf.format(auto.dataCenter)} from hosting networks` : ''
+    ].filter(Boolean);
+    note.textContent = `Last ${data.days} days, compared with the ${data.days} before.${dropped.length ? ` Left out as automated: ${dropped.join(', ')}.` : ''}`;
     const t = data.totals;
     const p = data.prior;
     const kpi = (value, label, change) => el('div', { class: 'kpi' }, el('b', { text: value }), el('span', { text: label }), el('em', { text: change }));
@@ -1489,6 +1494,20 @@
       )
     );
     body.hidden = false;
+  }
+
+  /* ---- Count this page as viewed (see /admin/stats) ----------------------- */
+
+  // The server counts a page only when this ping arrives, so scrapers that
+  // download the HTML without running it are left out. Older-page links
+  // (?before=) are paging, not a new visit.
+  if (!new URLSearchParams(location.search).has('before')) {
+    try {
+      const body = JSON.stringify({ path: location.pathname, referrer: document.referrer || '' });
+      navigator.sendBeacon('/api/site/track/view', new Blob([body], { type: 'application/json' }));
+    } catch {
+      // Stats are optional.
+    }
   }
 
   /* ---- News: count presses on article links (see /admin/stats) ------------ */

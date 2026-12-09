@@ -14,11 +14,21 @@
  * and comments. Analytics Engine keeps 90 days.
  *
  * Data point layout (blobs are text):
- *   index1 visitor hash   blob1 'view' | 'share' | 'click'
+ *   index1 visitor hash   blob1 'serve' | 'view' | 'share' | 'click'
  *   blob2 kind (home|post|tag|topics|news|page)
  *   blob3 path            blob4 referrer host ('' direct, 'internal')
  *   blob5 country         blob6 device            blob7 visitor hash
  *   blob8 share channel, or for a 'click' the article link (no query string)
+ *   blob9 network number ('AS16509'), blob10 'dc' when that network is a
+ *         hosting or cloud provider rather than a home or mobile ISP
+ *
+ * 'serve' is the server sending a page. 'view' is that page actually loading
+ * in a browser: the page's script sends a one-line ping (see /track/view),
+ * so scrapers that only download the HTML never become views. Views from
+ * data-center networks ('dc') are left out of the stats as automated, and
+ * counted separately so the stats page can say how many were dropped.
+ * Data points from before Dec 2026 have no 'serve' rows and no network: their
+ * 'view' rows are server-sent, and they are kept as they are.
  *
  * 'click' is a press on an article link in a News post (/news/<date>): the
  * page sends a one-line ping, like the share buttons do.
@@ -29,6 +39,61 @@ export const SHARE_CHANNELS = ['bluesky', 'reddit', 'native', 'copy', 'download'
 const BOT_RE = /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|fetch|monitor|uptime|headless|lighthouse|curl|wget|python|node-|axios|go-http|java\//i;
 
 export const isBot = (ua) => !ua || BOT_RE.test(ua);
+
+/*
+ * Hosting and cloud networks. People browse from home and mobile ISPs; a page
+ * request from one of these is almost always a script on a rented server, even
+ * when it sends a normal browser user agent. Left out on purpose: Cloudflare
+ * (13335), Akamai (36183) and Fastly (54113), which carry iCloud Private Relay
+ * and WARP users, who are real people.
+ */
+const HOSTING_ASNS = new Set([
+  16509, 14618, 8987, // Amazon / AWS
+  15169, 396982, 19527, // Google, Google Cloud
+  8075, // Microsoft / Azure
+  45102, 37963, 24429, // Alibaba Cloud
+  132203, 45090, 132591, // Tencent Cloud
+  136907, 55990, 131444, // Huawei Cloud
+  135377, // UCloud
+  138915, // Kaopu Cloud
+  14061, // DigitalOcean
+  16276, // OVH
+  24940, 213230, // Hetzner
+  63949, // Linode
+  20473, // Vultr / Choopa
+  31898, // Oracle Cloud
+  60781, 28753, // Leaseweb
+  51167, 141995, // Contabo
+  9009, // M247
+  212238, 60068, // Datacamp / CDN77
+  12876, // Scaleway
+  197540, // netcup
+  49981, // WorldStream
+  36352, // ColoCrossing
+  53667, // FranTech / BuyVM
+  62240, // Clouvider
+  396356, // Latitude.sh
+  8100, // QuadraNet
+  46606, // Unified Layer
+  26496, // GoDaddy
+  210644 // Aeza
+]);
+const HOSTING_ORG_RE =
+  /amazon|\baws\b|google cloud|microsoft|azure|alibaba|aliyun|tencent|huawei cloud|digitalocean|\bovh|hetzner|linode|vultr|choopa|oracle|leaseweb|contabo|m247|datacamp|scaleway|hosting|data ?cent(er|re)|\bvps\b|dedicated server|colocation/i;
+
+/** The request's network as 'AS12345', or '' when Cloudflare didn't say. */
+export function networkOf(request) {
+  const asn = Number(request.cf?.asn);
+  return Number.isInteger(asn) && asn > 0 ? `AS${asn}` : '';
+}
+
+/** True when the request comes from a hosting or cloud provider's network. */
+export function isDataCenter(request) {
+  const asn = Number(request.cf?.asn);
+  if (HOSTING_ASNS.has(asn)) return true;
+  if ([13335, 36183, 54113].includes(asn)) return false;
+  return HOSTING_ORG_RE.test(String(request.cf?.asOrganization || ''));
+}
 
 export function deviceClass(ua = '') {
   if (/iPad|Tablet|PlayBook|Silk/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua))) return 'tablet';
@@ -57,7 +122,7 @@ export async function visitorHash(env, request, now = new Date()) {
   return [...new Uint8Array(digest)].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function write(env, request, event, kind, path, channel = '') {
+async function write(env, request, event, kind, path, channel = '', referer = request.headers.get('referer')) {
   if (!env.ANALYTICS?.writeDataPoint) return;
   try {
     const ua = request.headers.get('user-agent') || '';
@@ -69,11 +134,13 @@ async function write(env, request, event, kind, path, channel = '') {
         event,
         kind,
         String(path).slice(0, 120),
-        referrerHost(request.headers.get('referer'), new URL(request.url).hostname),
+        referrerHost(referer, new URL(request.url).hostname),
         request.cf?.country || request.headers.get('cf-ipcountry') || '',
         deviceClass(ua),
         visitor,
-        channel
+        channel,
+        networkOf(request),
+        isDataCenter(request) ? 'dc' : ''
       ],
       doubles: [1]
     });
@@ -82,8 +149,26 @@ async function write(env, request, event, kind, path, channel = '') {
   }
 }
 
-export const recordView = (env, request, kind, path) => write(env, request, 'view', kind, path);
+/** The server sent a page. Not a view until the page's script says it loaded. */
+export const recordServe = (env, request, kind, path) => write(env, request, 'serve', kind, path);
+/** A page loaded in a browser. `referrer` is the page's document.referrer. */
+export const recordView = (env, request, kind, path, referrer = '') => write(env, request, 'view', kind, path, '', referrer);
 export const recordShare = (env, request, channel, path) => write(env, request, 'share', 'post', path, channel);
+/**
+ * What kind of page a path is, for the view ping; null for anything the
+ * server wouldn't count (admin pages, feeds, unknown shapes).
+ */
+export function kindOfPath(path) {
+  const p = String(path || '');
+  if (p === '/') return 'home';
+  if (/^\/p\/[a-z0-9-]{1,100}$/.test(p)) return 'post';
+  if (/^\/tag\/[a-z0-9-]{1,100}$/.test(p)) return 'tag';
+  if (p === '/tags') return 'topics';
+  if (p === '/news' || /^\/news\/\d{4}-\d{2}-\d{2}$/.test(p)) return 'news';
+  if (p === '/about' || p === '/search') return 'page';
+  return null;
+}
+
 export const recordNewsClick = (env, request, path, link) => write(env, request, 'click', 'news', path, link);
 
 /**
@@ -201,14 +286,16 @@ export async function buildStats(env, { days = 30, run = (sql) => queryAnalytics
   const since = (n) => `timestamp > NOW() - INTERVAL '${n}' DAY`;
   const mine = await adminHashes(env.DB);
   const notMine = mine.length ? ` AND blob7 NOT IN (${mine.map((h) => `'${h}'`).join(', ')})` : '';
-  const views = `blob1 = 'view' AND ${since(N)}${notMine}`;
-  const shareRows = `blob1 = 'share' AND ${since(N)}${notMine}`;
+  const human = `${notMine} AND blob10 != 'dc'`;
+  const views = `blob1 = 'view' AND ${since(N)}${human}`;
+  const shareRows = `blob1 = 'share' AND ${since(N)}${human}`;
 
-  const news = `blob2 = 'news' AND ${since(N)}${notMine}`;
-  const newsPrev = `blob2 = 'news' AND ${since(N * 2)} AND timestamp <= NOW() - INTERVAL '${N}' DAY${notMine}`;
-  const [daily, totals, pages, topics, referrers, countries, devices, shares, sharesByPost, newsCur, newsPrior, newsPages, newsClicks, newsRefs] = await Promise.all([
+  const news = `blob2 = 'news' AND ${since(N)}${human}`;
+  const newsPrev = `blob2 = 'news' AND ${since(N * 2)} AND timestamp <= NOW() - INTERVAL '${N}' DAY${human}`;
+  const [filtered, daily, totals, pages, topics, referrers, countries, devices, shares, sharesByPost, newsCur, newsPrior, newsPages, newsClicks, newsRefs] = await Promise.all([
+    run(`SELECT blob1 AS event, IF(blob10 = 'dc', 'dc', 'ok') AS net, SUM(_sample_interval) AS n FROM ${T} WHERE blob1 IN ('serve', 'view') AND ${since(N)}${notMine} GROUP BY event, net`),
     run(`SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, SUM(_sample_interval) AS views, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE ${views} GROUP BY day ORDER BY day`),
-    run(`SELECT IF(${since(N)}, 'cur', 'prev') AS period, blob1 AS event, SUM(_sample_interval) AS n, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE ${since(N * 2)}${notMine} GROUP BY period, event`),
+    run(`SELECT IF(${since(N)}, 'cur', 'prev') AS period, blob1 AS event, SUM(_sample_interval) AS n, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE ${since(N * 2)}${human} GROUP BY period, event`),
     run(`SELECT blob3 AS path, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} AND blob2 = 'post' GROUP BY path ORDER BY n DESC LIMIT 10`),
     run(`SELECT blob3 AS path, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} AND blob2 = 'tag' GROUP BY path ORDER BY n DESC LIMIT 8`),
     run(`SELECT blob4 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE ${views} AND blob4 != 'internal' GROUP BY name ORDER BY n DESC LIMIT 60`),
@@ -271,11 +358,17 @@ export async function buildStats(env, { days = 30, run = (sql) => queryAnalytics
 
   const newsSection = await buildNewsStats(db, { cur: newsCur, prev: newsPrior, pages: newsPages, clicks: newsClicks, refs: newsRefs });
 
+  // How much was left out as automated: pages served that never loaded in a
+  // browser, and views from hosting networks.
+  const f = (event, net) => num(filtered.find((r) => r.event === event && r.net === net)?.n);
+  const automated = { neverLoaded: Math.max(0, f('serve', 'ok') - f('view', 'ok')), dataCenter: f('serve', 'dc') };
+
   const cur = { ...period('cur'), favorites: favCur, comments: comCur };
   const prev = { ...period('prev'), favorites: favPrev, comments: comPrev };
   return {
     configured: true,
     days: N,
+    automated,
     totals: cur,
     prior: prev,
     daily: daily.map((r) => ({ day: String(r.day).slice(0, 10), views: num(r.views), visitors: num(r.visitors) })),

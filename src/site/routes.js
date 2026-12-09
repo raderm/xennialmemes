@@ -8,7 +8,7 @@ import { HIDDEN_PREFIX, VARIANT_WIDTHS, imagesAreSplit, makeShareCard, makeVaria
 import { withSecurityHeaders } from '../lib/security.js';
 import { matchingTopics, parseQuery, searchPosts } from '../lib/search.js';
 import { handleSiteApi } from './api.js';
-import { recordView } from '../lib/analytics.js';
+import { recordServe } from '../lib/analytics.js';
 import { isSlug } from '../lib/contact.js';
 import { getPage } from '../lib/pages.js';
 import { getNews, isNewsSlug, listNews, recentNews } from '../lib/news.js';
@@ -165,7 +165,7 @@ async function routeSite(request, env, deps) {
     const { words, text } = parseQuery(url.searchParams.get('q'));
     const [posts, allTags] = await Promise.all([searchPosts(db, words), tagsDb.usedTags(db, { limit: 5000 })]);
     // Only the page is counted, never the words searched for.
-    if (method === 'GET') await recordView(env, request, 'page', '/search');
+    if (method === 'GET') await recordServe(env, request, 'page', '/search');
     const res = html(searchPage(env, { text, typed: !!url.searchParams.get('q')?.trim(), words, posts, topics: matchingTopics(allTags, words), popular: allTags.slice(0, 16) }), 200, 'no-store');
     res.headers.set('x-robots-tag', 'noindex, nofollow');
     return res;
@@ -174,12 +174,12 @@ async function routeSite(request, env, deps) {
   if (path === '/') {
     const before = url.searchParams.get('before');
     const [{ posts, next }, tags] = await Promise.all([data.listPosts(db, { before }), tagsDb.usedTags(db, { limit: 16 })]);
-    if (method === 'GET' && !before) await recordView(env, request, 'home', '/');
+    if (method === 'GET' && !before) await recordServe(env, request, 'home', '/');
     return html(homePage(env, { posts, next, tags, before }));
   }
 
   if (path === '/tags' || path === '/tags/') {
-    if (method === 'GET') await recordView(env, request, 'topics', '/tags');
+    if (method === 'GET') await recordServe(env, request, 'topics', '/tags');
     return html(tagsIndexPage(env, { tags: await tagsDb.usedTags(db) }));
   }
 
@@ -199,7 +199,7 @@ async function routeSite(request, env, deps) {
       tagsDb.relatedTags(db, tag)
     ]);
     if (!posts.length && !before) return html(notFoundPage(env), 404);
-    if (method === 'GET' && !before) await recordView(env, request, 'tag', `/tag/${tag}`);
+    if (method === 'GET' && !before) await recordServe(env, request, 'tag', `/tag/${tag}`);
     return html(tagPage(env, { tag, info, posts, next, related, before }));
   }
 
@@ -213,19 +213,19 @@ async function routeSite(request, env, deps) {
       tagsDb.tagDetails(db, post.tags),
       tagsDb.relatedPosts(db, post.id)
     ]);
-    if (method === 'GET') await recordView(env, request, 'post', `/p/${post.slug}`);
+    if (method === 'GET') await recordServe(env, request, 'post', `/p/${post.slug}`);
     return html(postPage(env, { post, tags, comments, neighbours: near, related }));
   }
 
   if (path === '/privacy' || path === '/privacy/') return html(privacyPage(env));
   if (path === '/about' || path === '/about/') {
     const page = await getPage(db, 'about');
-    if (method === 'GET') await recordView(env, request, 'page', '/about');
+    if (method === 'GET') await recordServe(env, request, 'page', '/about');
     // Admins edit and save this page, so it must never be served from a stale cache.
     return html(aboutPage(env, { page }), 200, 'no-store');
   }
   if (path === '/news' || path === '/news/') {
-    if (method === 'GET') await recordView(env, request, 'news', '/news');
+    if (method === 'GET') await recordServe(env, request, 'news', '/news');
     return html(newsIndexPage(env, { posts: await listNews(db) }));
   }
   if (path === '/news/feed.xml') {
@@ -241,7 +241,7 @@ async function routeSite(request, env, deps) {
   if (newsMatch) {
     const found = isNewsSlug(newsMatch[1]) ? await getNews(db, newsMatch[1]) : null;
     if (!found) return html(notFoundPage(env), 404);
-    if (method === 'GET') await recordView(env, request, 'news', `/news/${newsMatch[1]}`);
+    if (method === 'GET') await recordServe(env, request, 'news', `/news/${newsMatch[1]}`);
     return html(newsPostPage(env, found));
   }
 
