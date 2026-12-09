@@ -4,8 +4,8 @@
  * The Worker reads Bluesky's public API (no login, no key) and keeps the
  * result in R2 for a few minutes. The page is plain server-rendered HTML:
  * no Bluesky embed script runs and visitors' browsers never contact Bluesky
- * unless they click through. The profile picture is copied into R2 and served
- * from this site, like the News thumbnails.
+ * unless they click through. The profile picture and the posts' pictures are
+ * copied into R2 and served from this site, like the News thumbnails.
  *
  * Set BLUESKY_HANDLE (a wrangler var) to show it; unset, nothing is fetched.
  */
@@ -23,6 +23,31 @@ const AVATAR_PX = 128;
 const QUOTE_CHARS = 160;
 const HANDLE = /^[a-z0-9][a-z0-9.-]{0,252}[a-z0-9]$/i;
 const AVATAR_HOST = 'cdn.bsky.app';
+/** Where Bluesky serves post pictures and video posters; nothing else is ever fetched. */
+const IMAGE_HOSTS = new Set(['cdn.bsky.app', 'video.bsky.app']);
+const imageKey = (id) => `bluesky/images/${id}.webp`;
+const IMAGE_PX = 640;
+const MAX_IMAGES = 4;
+
+/** A Bluesky image address, or '' when it isn't one of Bluesky's own https hosts. */
+export function bskyImage(url) {
+  try {
+    const u = new URL(String(url || ''));
+    return u.protocol === 'https:' && IMAGE_HOSTS.has(u.hostname) ? u.href : '';
+  } catch {
+    return '';
+  }
+}
+
+/** One picture: its source (kept server-side only), the id it is served under, alt text and shape. */
+function pictureOf(src, alt, ratio) {
+  const url = bskyImage(src);
+  if (!url) return null;
+  const w = Number(ratio?.width);
+  const h = Number(ratio?.height);
+  const ok = w > 0 && h > 0;
+  return { src: url, id: thumbId(url), alt: clip(alt, 1000), width: ok ? w : 0, height: ok ? h : 0 };
+}
 const UA = 'Mozilla/5.0 (compatible; XennialMemes/1.0; +https://xennialmemes.com/news)';
 
 export const bskyHandle = (env) => {
@@ -95,8 +120,14 @@ function mediaOf(m) {
     } catch {}
     return { kind: 'link', url: m.external.uri, title: clip(m.external.title || domain, 120), description: clip(m.external.description, 160), domain };
   }
-  if (m.$type === 'app.bsky.embed.images#view' && m.images?.length) return { kind: 'images', count: m.images.length };
-  if (m.$type === 'app.bsky.embed.video#view') return { kind: 'video', count: 1 };
+  if (m.$type === 'app.bsky.embed.images#view' && m.images?.length) {
+    const images = m.images.slice(0, MAX_IMAGES).map((i) => pictureOf(i.thumb || i.fullsize, i.alt, i.aspectRatio)).filter(Boolean);
+    return { kind: 'images', count: m.images.length, images };
+  }
+  if (m.$type === 'app.bsky.embed.video#view') {
+    const poster = pictureOf(m.thumbnail, m.alt, m.aspectRatio);
+    return { kind: 'video', count: 1, images: poster ? [poster] : [] };
+  }
   return null;
 }
 
@@ -207,6 +238,16 @@ function image(body, type, cache) {
   return new Response(body, { headers: { 'content-type': type, 'cache-control': cache, 'x-content-type-options': 'nosniff' } });
 }
 
+/** Fetch a Bluesky image, resize it to WebP, keep it in R2 and send it. Throws when it can't. */
+async function copyImage(env, src, key, transform, fetchImpl) {
+  const res = await fetchImpl(src, { headers: { 'user-agent': UA, accept: 'image/*' }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok || !res.body || !/^image\//i.test(res.headers.get('content-type') || '')) throw new Error(`HTTP ${res.status}`);
+  const out = await env.IMAGES.input(res.body).transform(transform).output({ format: 'image/webp', quality: 82 });
+  const bytes = new Uint8Array(await out.response().arrayBuffer());
+  await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: 'image/webp', cacheControl: AVATAR_FOREVER } });
+  return image(bytes, 'image/webp', AVATAR_FOREVER);
+}
+
 /**
  * /news/bluesky/<id>.webp: the profile picture, copied once into R2 at a small
  * size. Only the picture the stored profile names is fetched, so the address
@@ -220,14 +261,29 @@ export async function serveBlueskyAvatar(env, id, { fetchImpl = fetch } = {}) {
   const fallback = () => image(PLACEHOLDER, 'image/svg+xml', 'public, max-age=86400');
   if (!env.IMAGES || !env.MEDIA) return fallback();
   try {
-    const res = await fetchImpl(stored.profile.avatar, { headers: { 'user-agent': UA, accept: 'image/*' }, signal: AbortSignal.timeout(8000) });
-    if (!res.ok || !res.body || !/^image\//i.test(res.headers.get('content-type') || '')) throw new Error(`HTTP ${res.status}`);
-    const out = await env.IMAGES.input(res.body)
-      .transform({ width: AVATAR_PX, height: AVATAR_PX, fit: 'cover' })
-      .output({ format: 'image/webp', quality: 82 });
-    const bytes = new Uint8Array(await out.response().arrayBuffer());
-    await env.MEDIA.put(avatarKey(id), bytes, { httpMetadata: { contentType: 'image/webp', cacheControl: AVATAR_FOREVER } });
-    return image(bytes, 'image/webp', AVATAR_FOREVER);
+    return await copyImage(env, stored.profile.avatar, avatarKey(id), { width: AVATAR_PX, height: AVATAR_PX, fit: 'cover' }, fetchImpl);
+  } catch {
+    return fallback();
+  }
+}
+
+const PICTURE_PLACEHOLDER = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><rect width="100%" height="100%" fill="#d9d6cf"/><rect x="62" y="30" width="36" height="28" rx="2" fill="#0b4fd6" opacity=".55"/></svg>';
+
+/**
+ * /news/bluesky/img/<id>.webp: a picture from one of the shown posts (or a
+ * video's poster), copied once into R2 at up to 640 px wide. Only pictures the
+ * stored posts name are fetched.
+ */
+export async function serveBlueskyImage(env, id, { fetchImpl = fetch } = {}) {
+  const have = await env.MEDIA?.get(imageKey(id));
+  if (have) return image(have.body, 'image/webp', AVATAR_FOREVER);
+  const stored = await readStored(env);
+  const pic = (stored?.posts || []).flatMap((p) => p.media?.images || []).find((i) => i.id === id);
+  if (!pic || !bskyImage(pic.src)) return new Response('Not found', { status: 404 });
+  const fallback = () => image(PICTURE_PLACEHOLDER, 'image/svg+xml', 'public, max-age=3600');
+  if (!env.IMAGES || !env.MEDIA) return fallback();
+  try {
+    return await copyImage(env, pic.src, imageKey(id), { width: IMAGE_PX, fit: 'scale-down' }, fetchImpl);
   } catch {
     return fallback();
   }

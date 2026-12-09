@@ -616,7 +616,7 @@ export function privacyPage(env) {
   <p>When you press Share to Bluesky, Share to Reddit, Share, Copy link or Download image, the site records that a share happened and which button it was, nothing more. Bluesky and Reddit only get information from you if you go on to post there, under their own policies.</p>
 
   <h2>Bluesky posts on the News page</h2>
-  <p>The <a href="/news">News</a> page shows the site owner's latest Bluesky posts. The site fetches them, and the profile picture, from Bluesky's public service and serves them itself, so opening the page sends nothing to Bluesky. Follow on Bluesky and the other Bluesky links take you to bsky.app, where Bluesky's own policies apply.</p>
+  <p>The <a href="/news">News</a> page shows the site owner's latest Bluesky posts. The site fetches them, with their pictures and the profile picture, from Bluesky's public service and serves them itself, so opening the page sends nothing to Bluesky. Follow on Bluesky and the other Bluesky links take you to bsky.app, where Bluesky's own policies apply.</p>
 
   <h2>If you log in</h2>
   <p>Logging in is optional. It lets you save favorites and post comments. Login is provided by engine9, which holds your email address to sign you in. Your browser keeps a login token in its local storage (similar to a cookie, but not sent with every request) so you stay logged in. It is removed when you log out or clear your site data.</p>
@@ -927,13 +927,31 @@ const ICONS = {
 const stat = (kind, n) =>
   `<span class="bsky-stat"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[kind]}</svg>${fmtCount(n)}<span class="visually-hidden"> ${n === 1 ? kind.slice(0, -1) : kind}</span></span>`;
 
+/** A post's pictures (up to four) or a video's poster, served from this site. Each opens the post on Bluesky. */
+function bskyPictures(p, m, pics) {
+  const one = pics.length === 1;
+  const video = m.kind === 'video';
+  const img = (i) => {
+    const size = i.width && i.height ? ` width="${Math.round(i.width)}" height="${Math.round(i.height)}"` : ' width="640" height="360"';
+    const alt = i.alt || (video ? 'Video' : 'Picture with no description');
+    return `<img src="/news/bluesky/img/${e(i.id)}.webp" alt="${e(alt)}"${size} loading="lazy" decoding="async">`;
+  };
+  const more = m.count > pics.length ? `<span class="bsky-pics-more">+${m.count - pics.length} more on Bluesky</span>` : '';
+  // The pictures' alt text names the link, so it is kept; this only says where it goes.
+  const where = `<span class="visually-hidden">${video ? ' (play on Bluesky)' : ' (open on Bluesky)'}</span>`;
+  return `<a class="bsky-pics${one ? ' bsky-pics-one' : ''}${video ? ' bsky-pics-video' : ''}" href="${e(p.url)}" rel="noopener">${pics.map(img).join('')}${video ? '<span class="bsky-play" aria-hidden="true"></span>' : ''}${more}${where}</a>`;
+}
+
 function bskyPost(p, { name, handle, now }) {
   const q = p.quote
     ? `<a class="bsky-embed" href="${e(p.quote.url)}" rel="noopener"><span class="bsky-embed-who"><strong>${e(p.quote.name)}</strong> @${e(p.quote.handle)}</span>${p.quote.text ? `<span class="bsky-embed-text">${e(p.quote.text)}</span>` : ''}</a>`
     : '';
   const m = p.media;
+  const pics = m?.images || [];
   const media =
-    m?.kind === 'link'
+    pics.length
+      ? bskyPictures(p, m, pics)
+      : m?.kind === 'link'
       ? `<a class="bsky-embed" href="${e(m.url)}" rel="noopener"><strong class="bsky-embed-title">${e(m.title)}</strong>${m.description ? `<span class="bsky-embed-text">${e(m.description)}</span>` : ''}<span class="bsky-embed-domain">${e(m.domain)}</span></a>`
       : m?.kind === 'images' || m?.kind === 'video'
         ? `<a class="bsky-media-note" href="${e(p.url)}" rel="noopener">${m.kind === 'video' ? 'Video' : m.count === 1 ? '1 picture' : `${m.count} pictures`} on Bluesky</a>`
