@@ -1,0 +1,209 @@
+{
+  "slug": "2026-12-11",
+  "title": "Musk still counting to zero, Tidal dumps AI songs, and Uncrustables explain the AI boom",
+  "description": "22 saves from Dec 4–11: Musk and the USAID death toll, Tidal pulling AI-generated music, and a Supreme Court case built on hypothetical runaways.",
+  "week_start": "2026-12-04T11:00:00Z",
+  "week_end": "2026-12-11T11:00:00Z",
+  "summary": [
+    "The USAID saga stretched into another week, now mostly as a debate about Elon Musk's arithmetic. The New Republic's Greg Sargent argued that Musk's insistence the cuts killed zero children ignores the evidence, and the Columbia Journalism Review urged reporters to keep asking him anyway. Accountability remained the house special: Jacob Weisberg argued in The New York Times that institutions that folded to Trump are now quietly editing their résumés, Adam Bonica and Jake Grumbach proposed four anti-corruption rules House Democrats could adopt on their own, Garrett Graff tallied five scandals that the Nvidia story crowded out, and TPM covered a Minnesota Truth Council report on Operation Metro Surge.",
+    "Rights and the courts got their share. Balls & Strikes argued that the Supreme Court's conservative justices are bending standing rules for parents with hypothetical grievances, The Atlantic chronicled Newbern, Alabama's first Black elected mayor being shut out of his own town hall, and TPM linked GOP campaign rhetoric to a rise in attacks on mosques. The New Republic offered both a defense of cutting off bigoted parents and a broadside at the abundance movement.",
+    "AI was everywhere, though rarely welcome. GQ's Josh Gondelman asked people to write their own emails, Tidal began purging fully AI-generated songs, PostQuantum called quantum data centers in space an absurdity, and Snack Stack found parallels between the AI industry and Uncrustables, a sentence nobody expected to type this year. Ian Duncan and Brendan Bartanen made the more measured case that what matters is how people use the tools.",
+    "The nostalgia arrived on schedule: Ars Technica on the documentary Arcade Dreams, Rock Paper Shotgun on The Wolf Among Us surviving three attempts and skeptical bosses, and Nerdist on a new sci-fi RPG. New Scientist imagined 2096, and one newsletter suggested simply forgetting Malcolm Gladwell."
+  ],
+  "items": [
+    {
+      "title": "The Real Reason Elon Musk Keeps Insisting DOGE Cuts Killed “Zero” Kids",
+      "url": "https://newrepublic.com/article/213533/elon-musk-economist-interview-doge-cuts-killed-zero-children",
+      "source": "The New Republic",
+      "author": "Greg Sargent",
+      "published": "2026-07-27",
+      "image": "https://images.newrepublic.com/d6c579cd4671e390bdac1b57e47a049dc7a00d66.jpeg?w=1200&h=630&crop=faces&fit=crop&fm=jpg",
+      "summary": "Sargent argues that evidence contradicts Elon Musk's claim that cuts to humanitarian aid killed no children. He contends Musk's rhetoric draws on far-right ideas about race and immigration."
+    },
+    {
+      "title": "What I learned arguing about AI on Bluesky",
+      "url": "https://brendanbartanen.substack.com/p/what-i-learned-arguing-about-ai-on?utm_source=share&utm_medium=android&r=30xv5m",
+      "source": "Education professor FAFOs with AI",
+      "author": "Brendan Bartanen",
+      "published": "2026-12-04",
+      "image": "https://substackcdn.com/image/fetch/$s_!7zQI!,w_1200,h_675,c_fill,f_jpg,q_auto:good,fl_progressive:steep,g_auto/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2F443e6c4c-7998-4f33-84f2-4e66970da8ce_3752x2156.png",
+      "summary": "Education professor Bartanen argues that AI is capable, permanent and widely misunderstood. He says it can aid learning but invites shortcuts, so schools should teach careful use while keeping learning the priority."
+    },
+    {
+      "title": "The Abundance Movement Shows Its True Colors",
+      "url": "https://newrepublic.com/article/218525/abundance-movement-miller-trump-baaja",
+      "source": "The New Republic",
+      "author": "Aaron Regunberg",
+      "published": "2026-12-04",
+      "image": "https://images.newrepublic.com/e751065b39018643ef79124013be5f6fa386187a.jpeg?w=1200&h=630&crop=faces&fit=crop&fm=jpg",
+      "summary": "Regunberg argues that voters rewarded economic populism rather than the abundance agenda, whose backers then helped pass a deregulatory bill with Republicans. He says the movement serves Big Oil and Big Tech more than Democrats."
+    },
+    {
+      "title": "You Know What? Sometimes, Hateful Parents Deserve to Get Cut Off.",
+      "url": "https://newrepublic.com/article/218594/hateful-parents-no-contact-lgbtq",
+      "source": "The New Republic",
+      "author": "Brynn Tannehill",
+      "published": "2026-12-04",
+      "image": "https://images.newrepublic.com/8d2f0dd1e7f9d7810724a86398bd2e3aaac9fc3b.jpeg?w=1200&h=630&crop=faces&fit=crop&fm=jpg",
+      "summary": "Tannehill argues that adult children, especially LGBTQ people, can be justified in going no-contact with abusive or openly bigoted parents to protect themselves and their kids. She says reconciliation depends on relatives showing respect and changing."
+    },
+    {
+      "title": "The Questions We Need to Ask Elon Musk. Again and Again.",
+      "url": "https://www.cjr.org/laurels-and-darts/the-questions-we-need-to-ask-elon-musk-again-and-again.php",
+      "source": "Columbia Journalism Review",
+      "author": "Bill Grueskin",
+      "published": "2026-12-04",
+      "image": "https://www.cjr.org/wp-content/uploads/2026/12/GettyImages-2305782004-scaled.jpg",
+      "summary": "Grueskin urges journalists to keep pressing Elon Musk on the toll of his foreign-aid cuts, noting he has denied any deaths without offering solid evidence. He also calls for careful scrutiny of claims by the powerful generally."
+    },
+    {
+      "title": "Truth Council Attempts to Unravel Exactly What Happened in Operation Metro Surge",
+      "url": "https://talkingpointsmemo.com/news/minnesota-truth-council-report-operation-metro-surge",
+      "source": "TPM – Talking Points Memo",
+      "author": "Josh Kovensky",
+      "published": "2026-12-01",
+      "image": "https://talkingpointsmemo.com/wp-content/uploads/2026/01/GettyImages-2255824214.jpg?w=1200",
+      "summary": "A Minnesota Truth Council report documents a federal immigration crackdown that brought arrests, protests and two deaths, and describes harm to families, schools, businesses and health care access. The council says it wants a public record to guide future reform."
+    },
+    {
+      "title": "The Smallest Coup in the World",
+      "url": "https://www.theatlantic.com/magazine/2027/01/patrick-braxton-newbern-alabama-mayor/689403/?gift=XykDc_qyxjjKAvqueifCecBXcM4QBmmNPmv4S2S09yo",
+      "source": "The Atlantic",
+      "author": "Rowan Moore Gerety",
+      "published": "2026-12-04",
+      "image": "https://cdn.theatlantic.com/thumbor/eN6XaVI6tDxXZV67swpCy7O_ecY=/0x0:3839x2159/1440x810/media/img/2026/11/17/CamilleFarrahLenain_Newbern_FINALS_04/original.png",
+      "summary": "Patrick Braxton became the first Black elected mayor of Newbern, Alabama, but the previous mayor and his allies kept control of town hall, leading to lawsuits and discrimination claims. Braxton later lost the post on a residency challenge."
+    },
+    {
+      "title": "Five (Non-Jensen Huang) Scandals From This Week Alone",
+      "url": "https://www.doomsdayscenario.co/p/five-non-jensen-huang-scandals-from-this-week-alone",
+      "source": "doomsdayscenario.co",
+      "author": "Garrett Graff",
+      "published": "2026-12-04",
+      "image": "https://media.beehiiv.com/cdn-cgi/image/fit=scale-down,quality=80,width=1200,onerror=redirect/uploads/asset/file/8a2dddd7-e9f6-49d5-bd4f-0a2d650444d8/bafkreibufdsqhwhv47ozmqcbtcfr2g73efois3vla3vqp3nqw2is24mefq.jpg?t=1796398590",
+      "summary": "Graff lists five Trump administration controversies overshadowed by the Nvidia story, including a bid for the Red Cross headquarters, a crypto-linked bailout of Trump's media company and a restored Confederate monument. He also questions the handling of Venezuelan oil money and Qatar's gifted jet."
+    },
+    {
+      "title": "The sticky, litigious, AI-like history of Uncrustables",
+      "url": "https://snackstack.net/2026/12/05/the-sticky-litigious-ai-like-history-of-uncrustables/",
+      "source": "snackstack.net",
+      "author": "Doug Mack",
+      "published": "2026-12-05",
+      "image": "https://snackstack.net/wp-content/uploads/2026/12/image-1.png",
+      "summary": "Mack traces Uncrustables from a Minnesota family idea to a Smucker's product whose patent was later cancelled, and how crustless PB&Js went from a fancy touch to a convenience. He likens the brand to the AI industry and prefers cutting crusts by hand."
+    },
+    {
+      "title": "Smart People Who Give a Shit Use Tools",
+      "url": "https://www.iankduncan.com/engineering/2026-11-19-smart-people-who-give-a-shit-use-tools",
+      "source": "iankduncan.com",
+      "author": "Ian Duncan",
+      "published": "2026-11-19",
+      "image": "https://iankduncan.com/portrait.jpg",
+      "summary": "Duncan argues that AI tools let conscientious engineers do more careful work, while also making it easier to ship code nobody understands. He says the real question is whether companies reward ownership and accountability."
+    },
+    {
+      "title": "Tidal Is Building a Safe Haven From AI Music Slop",
+      "url": "https://www.wired.com/story/tidal-is-building-a-safe-haven-from-ai-music-slop/",
+      "source": "WIRED",
+      "author": "Reece Rogers",
+      "published": "2026-12-06",
+      "image": "https://media.wired.com/photos/6b12ed5d1894440aea0bcfeb/191:100/w_1280,c_limit/GettyImages-1245691514.jpg",
+      "summary": "Tidal plans to remove roughly 29 million tracks it identifies as fully AI-generated and to block new ones. The company says listeners and artists want a service free of AI music, setting it apart from Spotify and YouTube Music."
+    },
+    {
+      "title": "The GOP Campaigned on Islamophobia. Now Muslims Are Paying the Price.",
+      "url": "https://talkingpointsmemo.com/news/the-gop-campaigned-on-islamophobia-now-muslims-are-paying-the-price",
+      "source": "TPM – Talking Points Memo",
+      "author": "Christopher Mathias",
+      "published": "2026-12-07",
+      "image": "https://talkingpointsmemo.com/wp-content/uploads/2026/12/Screenshot-2026-12-04-at-4.42.24-PM.png?w=1200",
+      "summary": "Mathias reports on anti-Muslim messaging by Republican candidates during the midterms and argues it can fuel hate and violence. CAIR reports a sharp increase in attacks on mosques and is urging Congress to speak out."
+    },
+    {
+      "title": "Data Centers in Space Don’t Work. Quantum AI Data Centers in Space Are an Absurdity.",
+      "url": "https://postquantum.com/quantum-computing/quantum-ai-data-centers-space/",
+      "source": "PostQuantum - Quantum Computing, Quantum Security, PQC",
+      "author": "Marin Ivezic",
+      "published": "2026-09-20",
+      "image": "https://postquantum.com/wp-content/uploads/2026/09/quantum-ai-data-center-space-1170x744.jpg",
+      "summary": "Ivezic argues that orbital data centers face cooling, maintenance and cost problems that make them far pricier than ones on the ground. Adding unproven quantum computers, he says, only makes the idea less practical."
+    },
+    {
+      "title": "A love letter to arcades: How I helped make Arcade Dreams",
+      "url": "https://arstechnica.com/gaming/2026/12/how-i-helped-make-a-documentary-about-the-history-of-arcades/",
+      "source": "Ars Technica",
+      "author": "Jeremy Reimer",
+      "published": "2026-12-07",
+      "image": "https://cdn.arstechnica.net/wp-content/uploads/2026/12/ArcadeDreamslead-1152x648.png",
+      "summary": "Reimer describes helping make Arcade Dreams, a documentary on arcade history from mechanical games to the present. The film draws on the people who built, ran and played in arcades, which still bring people together."
+    },
+    {
+      "title": "EXODUS Hopes to Be the Next Great Sci-Fi RPG (Exclusive)",
+      "url": "https://nerdist.com/article/exodus-game-exclusive-look-at-making-of-sci-fi-rpg/",
+      "source": "Nerdist",
+      "published": "2026-12-07",
+      "image": "https://cdn.nerdist.com/wp-content/uploads/2026/12/04100541/exodus-game-hopes-to-be-next-great-sci-fi-rpg.webp",
+      "summary": "A look at Exodus, a sci-fi role-playing game from Wizards of the Coast-backed Archetype Entertainment in which players explore alien worlds and make galaxy-shaping choices. Its makers hope the setting grows beyond the game."
+    },
+    {
+      "title": "\"I don't think Telltale management believed\": How The Wolf Among Us survived false starts, sceptical execs and workplace \"madness\"",
+      "url": "https://www.rockpapershotgun.com/i-dont-think-telltale-management-believed-how-the-wolf-among-us-survived-false-starts-sceptical-execs-and-workplace-madness",
+      "source": "Rock Paper Shotgun",
+      "author": "James Nouch",
+      "published": "2026-12-08",
+      "image": "https://assetsio.gnwcdn.com/Telltale-History-Wolf-Shot-02.jpg?width=1200&height=630&fit=crop&enable=upscale&auto=webp",
+      "summary": "Telltale took three tries to make The Wolf Among Us, shifting from a fairytale adventure to a story-driven noir through late changes, crunch and management doubts. Released in 2013, it became a fan favorite."
+    },
+    {
+      "title": "The Clean House Compact: Four Anti-Corruption Reforms House Democrats Can Adopt on Day One",
+      "url": "https://data4democracy.substack.com/p/the-clean-house-compact-four-anti",
+      "source": "substack.com",
+      "author": "Adam Bonica, Jake Grumbach",
+      "published": "2026-11-12",
+      "image": "https://substackcdn.com/image/fetch/$s_!J9MI!,w_1200,h_675,c_fill,f_jpg,q_auto:good,fl_progressive:steep,g_auto/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2Fbe5e136b-485d-4f74-9b7e-4951e49f5f08_2400x1260.webp",
+      "summary": "Bonica and Grumbach propose that House Democrats ban members' stock trading, refuse corporate and mega-donor money, restrict post-office lobbying and end manipulative fundraising. They argue the party can do this alone and win back voter trust."
+    },
+    {
+      "title": "The Conservative Justices Keep Inventing Fake Cases to Let Their Friends Into Court",
+      "url": "https://ballsandstrikes.org/scotus/ferguson-v-international-partners-oral-argument-recap-supreme-court/",
+      "source": "Balls and Strikes",
+      "published": "2026-12-09",
+      "summary": "Balls & Strikes recaps Supreme Court arguments over a Washington law on runaway teens seeking gender-affirming care, brought by parents whose children never ran away. It argues the conservative justices are stretching standing rules to hear their speculative fears."
+    },
+    {
+      "title": "This is what the world will be like in 2096: A special report from the future",
+      "url": "https://www.newscientist.com/article/2597572-this-is-what-the-world-will-be-like-in-2096-a-special-report-from-the-future/",
+      "source": "New Scientist",
+      "author": "Jacob Aron",
+      "published": "2026-11-16",
+      "image": "https://www.newscientist.com/wp-content/uploads/2026/11/SEI_321003274.jpg",
+      "summary": "New Scientist imagines 2096, when a shrinking, much older population has closed many schools and legal personhood has been extended to animals and other entities."
+    },
+    {
+      "title": "The Great Capitulation Is Over. The Great Forgetting Has Begun.",
+      "url": "https://www.nytimes.com/2026/12/08/opinion/trump-elites-accountability.html?campaign_id=190&emc=edit_ufn_20261210&instance_id=186502&nl=from-the-times&nlt=editable_related_link_compact&regi_id=274054670&segment_id=231033&user_id=296284156c28a64dfb308dbda290423c",
+      "source": "New York Times",
+      "author": "Jacob Weisberg",
+      "published": "2026-12-08",
+      "image": "https://static01.nyt.com/images/2026/12/08/multimedia/08weisberg-jzvm/08weisberg-jzvm-articleLarge.jpg",
+      "summary": "Weisberg argues that companies, law firms and universities that accommodated Trump are now trying to obscure or rewrite that record. He calls for public pressure making them account for their choices."
+    },
+    {
+      "title": "If You Can’t Say Something Without AI, Don’t Say Anything at All",
+      "url": "https://www.gq.com/story/ai-email-correspondence",
+      "source": "GQ",
+      "author": "Josh Gondelman",
+      "published": "2026-12-08",
+      "image": "https://media.gq.com/photos/6b11a9de19f2749a8dcef450/16:9/w_1280,c_limit/2_Without%20AI.jpg",
+      "summary": "Gondelman argues that AI-drafted emails make personal correspondence feel hollow and a little rude, and that the time saved isn't worth it. He asks people to write their own messages, however short."
+    },
+    {
+      "title": "Forget Gladwell",
+      "url": "https://culture.ghost.io/forget-gladwell/",
+      "source": "Culture: An Owner's Manual",
+      "published": "2024-10-02",
+      "image": "https://storage.ghost.io/c/f6/33/f633b280-dd3b-41db-94a5-85ffefa13b11/content/images/2024/10/PXL_20241001_033203383-EDIT.jpg",
+      "summary": "The newsletter argues that Malcolm Gladwell presents shaky theories as fact and dodges accountability by saying he holds his ideas loosely. It urges readers to stop paying attention to his work."
+    }
+  ]
+}
