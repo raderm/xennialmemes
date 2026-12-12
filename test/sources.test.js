@@ -132,7 +132,7 @@ test('the caption prompt asks for evidence from the image, never a guess', async
   const out = await captionImage({ bytes: fakePng(10, 10), mimeType: 'image/png', apiKey: 'k', sources: ['xkcd'], fetchImpl });
   assert.equal(out.source_hint, null, 'kind "none" means no source');
   const system = body.system.map((b) => b.text).join('');
-  assert.match(system, /Never guess a maker from drawing style/);
+  assert.match(system, /TEST SOURCE RULES/, 'the source rules from the database are in the caption prompt');
   assert.ok(body.output_config.format.schema.required.includes('source_hint'));
   assert.match(body.messages[0].content[0].text, /Sources the site already credits.*xkcd/);
 });
@@ -391,7 +391,7 @@ test('X is never linked: refused everywhere, in lookups, review and the Edit dia
   assert.equal(out.url, null);
   assert.ok(bodies[0].tools[0].blocked_domains.includes('x.com'));
   assert.ok(bodies[0].tools[0].blocked_domains.includes('twitter.com'));
-  assert.match(bodies[0].system, /never X/);
+  assert.match(bodies[0].system, /TEST SOURCE RESOLVE/);
 
   // Admins can't set an X link by hand or in review.
   const { env } = await site(['plain-1']);
@@ -402,7 +402,7 @@ test('X is never linked: refused everywhere, in lookups, review and the Edit dia
 });
 
 test('meme generators, sharing sites and anonymous meme pages are never a source', async () => {
-  const { isUgcName, SOURCE_RULES } = await import('../src/lib/sources.js');
+  const { isUgcName } = await import('../src/lib/sources.js');
   for (const name of ['imgflip.com', 'Imgflip', 'made with Mematic', 'iFunny', '9GAG', 'makeameme.org', 'Kapwing', 'via Reddit', 'tumblr']) {
     assert.equal(isUgcName(name), true, name);
     assert.equal(normalizeHint({ name, kind: 'other', evidence: 'watermark' }), null, name);
@@ -410,7 +410,6 @@ test('meme generators, sharing sites and anonymous meme pages are never a source
   for (const name of ['xkcd', 'Sarah Andersen', 'The Oatmeal', 'imgflipper fan art']) assert.equal(isUgcName(name), false, name);
   assert.equal(textHint('A comic. imgflip.com in the corner'), null);
   assert.equal(textHint('makeameme.org watermark, signed theoatmeal.com').name, 'theoatmeal.com', 'a generator watermark does not hide the real one');
-  assert.match(SOURCE_RULES, /anonymous accounts that collect or repost memes/);
 
   // The lookup says an anonymous meme page isn't a maker: nothing is proposed or credited.
   const { env } = await site(['sarah-1']);
@@ -461,8 +460,7 @@ test('social media profiles and meme makers are never linked', async () => {
       return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"found": false}' }] }));
     }
   });
-  assert.match(system, /Never give a social media or profile link/);
-  assert.match(system, /Never give a meme maker/);
+  assert.match(system, /TEST SOURCE RESOLVE/);
 });
 
 test('a name with no link is credited only when the person is notable', async () => {
@@ -490,7 +488,7 @@ test('a name with no link is credited only when the person is notable', async ()
 });
 
 test('stock photo watermarks are never a source or a link', async () => {
-  const { isUgcName, SOURCE_RULES } = await import('../src/lib/sources.js');
+  const { isUgcName } = await import('../src/lib/sources.js');
   for (const name of ['shutterstock', 'Shutterstock.com', 'Getty Images', 'iStock', 'iStock by Getty Images', 'Adobe Stock', 'alamy', 'Alamy Stock Photo', 'Dreamstime', '123RF', 'depositphotos.com', 'Unsplash', 'Pexels', 'Pixabay', 'Freepik', 'via Getty Images']) {
     assert.equal(isUgcName(name), true, name);
     assert.equal(normalizeHint({ name, kind: 'other', evidence: 'watermark across the photo' }), null, name);
@@ -500,7 +498,6 @@ test('stock photo watermarks are never a source or a link', async () => {
   }
   assert.equal(textHint('A man shrugging. Watermark: shutterstock.com'), null);
   assert.equal(textHint('Watermark dreamstime.com; comic signed theoatmeal.com').name, 'theoatmeal.com');
-  assert.match(SOURCE_RULES, /stock photo sites/);
   let system;
   await resolveSource({
     hint: HINTS.sarah,
@@ -512,7 +509,7 @@ test('stock photo watermarks are never a source or a link', async () => {
       return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"found": false}' }] }));
     }
   });
-  assert.match(system, /stock photo site or agency/);
+  assert.match(system, /TEST SOURCE RESOLVE/);
 });
 
 test('social media usernames are never credited, Tumblr included', async () => {
@@ -548,8 +545,6 @@ test('social media usernames are never credited, Tumblr included', async () => {
   assert.deepEqual(lookups, []);
   assert.doesNotMatch(await page(env, 't-1-meme'), /post-credit/);
 
-  const { SOURCE_RULES } = await import('../src/lib/sources.js');
-  assert.match(SOURCE_RULES, /Usernames on a screenshot of a Tumblr/);
 });
 
 test('credits made under earlier rules are cleaned up', async () => {

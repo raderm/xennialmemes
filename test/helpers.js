@@ -1,6 +1,11 @@
 /** Test doubles: a D1-shaped wrapper over node:sqlite and an in-memory R2 bucket. */
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
+import { buildPrompts, setPrompts } from '../src/lib/prompts.js';
+import { TEST_PROMPT_BODIES } from './fixtures/prompts.js';
+
+// Calls that don't load prompts from a database (a direct captionImage, say) use the test set.
+setPrompts(buildPrompts(TEST_PROMPT_BODIES));
 
 class Statement {
   constructor(db, sql, args = []) {
@@ -23,11 +28,16 @@ class Statement {
   }
 }
 
-export function createD1() {
+/** A fresh database with every site migration, and the test prompts unless { prompts: false }. */
+export function createD1({ prompts = true } = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
-  for (const file of ['0001_site.sql', '0002_tags.sql', '0003_image_lookup.sql', '0004_state.sql', '0005_rewrite.sql', '0006_tag_example.sql', '0007_pages.sql', '0008_usage.sql', '0009_alerts.sql', '0010_duplicates.sql', '0011_news.sql', '0012_sources.sql', '0013_tag_embeddings.sql', '0014_source_checks.sql']) {
+  for (const file of ['0001_site.sql', '0002_tags.sql', '0003_image_lookup.sql', '0004_state.sql', '0005_rewrite.sql', '0006_tag_example.sql', '0007_pages.sql', '0008_usage.sql', '0009_alerts.sql', '0010_duplicates.sql', '0011_news.sql', '0012_sources.sql', '0013_tag_embeddings.sql', '0014_source_checks.sql', '0015_prompts.sql']) {
     db.exec(readFileSync(new URL(`../migrations-site/${file}`, import.meta.url), 'utf8'));
+  }
+  if (prompts) {
+    const insert = db.prepare('INSERT INTO xm_prompt (key, body) VALUES (?, ?)');
+    for (const [key, body] of Object.entries(TEST_PROMPT_BODIES)) insert.run(key, body);
   }
   return {
     raw: db,

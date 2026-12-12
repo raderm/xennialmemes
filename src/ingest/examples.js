@@ -8,7 +8,7 @@
  * Driven by scripts/tags-examples.js: plan -> read/edit tag-examples.json -> apply.
  */
 import { CATEGORIES, CATEGORY_IDS, vocabulary } from '../lib/tags.js';
-import { VOICE } from '../voice.js';
+import { loadPrompts } from '../lib/prompts.js';
 import { lightCaller, modelFor } from './claude.js';
 import { usageRecorder } from '../lib/usage.js';
 
@@ -37,18 +37,7 @@ const TOOL = {
   }
 };
 
-const SYSTEM = `You write the visible labels for tags on xennialmemes.com, a meme site for Xennials. Instead of describing a tag, each label is a short EXAMPLE of what is in it: something a Xennial would recognize and think "oh, that kind of meme". Examples: the tag "Inspirational quotes" becomes "Try" (as in "Do or do not. There is no try."); "Saved by the Bell" becomes "Time out!"; "Oregon Trail" becomes "Dysentery"; "VHS tapes" becomes "Be kind, rewind".
-
-Rules:
-- One to three words, as short as possible. Prefer one word or a famous two-word line. Never more than 30 characters.
-- A real thing from that tag's world: a catchphrase, an object, a sound, a line of dialogue, a product. Not a description of the tag, and not the tag's name reworded.
-- Specific beats general, and recognizable beats clever. If a visitor wouldn't recognize it, pick something else.
-- Every label must be different from every other label, including the ones already used (listed below if any).
-- If a tag has no punchy example (a generic tag like "nostalgia"), use its name in the fewest words that still work.
-- Plain text only: no emoji, no hashtags, no ALL CAPS, no quotation marks. An exclamation point only if the catchphrase has one.
-
-The site voice, for tone:
-${VOICE}`;
+// The instructions (with the site voice) are stored in D1: src/lib/prompts.js, key "tag_examples".
 
 const norm = (text) => String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -58,6 +47,7 @@ const norm = (text) => String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '
  * Returns { total, next, proposals: [{tag, label, category, n, example, previous}], problems }.
  */
 export async function planExamples(env, { ask = lightCaller(env), offset = 0, limit = EXAMPLE_BATCH, taken = [] } = {}) {
+  const prompts = await loadPrompts(env.DB);
   const all = (await vocabulary(env.DB)).filter((t) => t.n > 0).sort((a, b) => (a.tag < b.tag ? -1 : 1));
   const start = Math.max(0, Number(offset) || 0);
   const size = Math.max(1, Math.min(Number(limit) || EXAMPLE_BATCH, EXAMPLE_BATCH));
@@ -77,7 +67,7 @@ export async function planExamples(env, { ask = lightCaller(env), offset = 0, li
     // Claude model (CLAUDE_MODEL_LIGHT), with the main one as the last fallback.
     model: modelFor(env, 'light'),
     fallbackModel: modelFor(env),
-    system: SYSTEM,
+    system: prompts.system.tag_examples,
     content: [{ type: 'text', text }],
     tool: TOOL,
     maxTokens: 4000,

@@ -13,3 +13,6 @@ engine9.db
 
 tag-plan.json
 tag-examples.json
+
+# The AI instructions (src/lib/prompts.js) are kept out of the repo
+private/

@@ -1,6 +1,6 @@
 /**
  * Rewrite existing memes' titles and descriptions in the site voice
- * (src/voice.js). Nothing on the site changes until an admin approves a
+ * (stored in D1, src/lib/prompts.js). Nothing on the site changes until an admin approves a
  * proposal at /admin/rewrites.
  *
  * Each proposal is one Claude call with the meme's thumbnail plus its current
@@ -12,7 +12,8 @@
 import { bytesToBase64 } from '../lib/util.js';
 import { clearTagCaches, getPostById, updatePostText } from '../lib/db.js';
 import { tagDetails } from '../lib/tags.js';
-import { VOICE, freshnessNote, wornOutIn } from '../voice.js';
+import { freshnessNote, wornOutIn } from '../voice.js';
+import { PromptsMissingError, currentPrompts, loadPrompts } from '../lib/prompts.js';
 import { callTool, DEFAULT_MODEL, modelFor } from './claude.js';
 import { usageRecorder } from '../lib/usage.js';
 import { resize } from './index.js';
@@ -37,12 +38,7 @@ const TOOL = {
   }
 };
 
-const SYSTEM = `You rewrite the title and description of memes on xennialmemes.com so they sound like the site's voice. You get the meme image, its current title and description, its alt text (a literal description and transcription of the image) and its topic tags.
-
-Keep what the current text gets right: the reference, the facts, the point of the joke. Change how it sounds. Stay accurate to the image: never invent details, and never name a person the image doesn't name. Don't repeat the meme's own caption back as the title; add an angle of your own.
-
-The site voice:
-${VOICE}`;
+// The instructions (with the site voice) are stored in D1: src/lib/prompts.js, key "rewrite".
 
 function clip(text, max) {
   const value = String(text ?? '').replace(/\s+/g, ' ').trim();
@@ -52,8 +48,9 @@ function clip(text, max) {
 }
 
 /** One Claude call: the new title and description for one post. */
-export async function rewriteText({ bytes, mimeType, post, tags = [], fresh = '', apiKey, model = DEFAULT_MODEL, fetchImpl = fetch, onUsage }) {
+export async function rewriteText({ bytes, mimeType, post, tags = [], fresh = '', apiKey, model = DEFAULT_MODEL, fetchImpl = fetch, onUsage, prompts = currentPrompts() }) {
   const content = [];
+  const worn = wornOutIn(`${post.title} ${post.description}`, prompts.wornOut);
   if (bytes) content.push({ type: 'image', source: { type: 'base64', media_type: mimeType, data: bytesToBase64(bytes) } });
   content.push({
     type: 'text',
@@ -62,13 +59,11 @@ export async function rewriteText({ bytes, mimeType, post, tags = [], fresh = ''
       `Current description: ${post.description || '(none)'}`,
       `Alt text: ${post.alt_text}`,
       `Tags: ${tags.map((t) => t.label || t.tag).join(', ') || '(none)'}`,
-      ...(wornOutIn(`${post.title} ${post.description}`).length
-        ? [`The current text leans on ${wornOutIn(`${post.title} ${post.description}`).join('; ')}, which the site has overused. Find a different angle.`]
-        : [])
+      ...(worn.length ? [`The current text leans on ${worn.join('; ')}, which the site has overused. Find a different angle.`] : [])
     ].join('\n')
   });
   if (fresh) content.push({ type: 'text', text: fresh });
-  const out = await callTool({ apiKey, model, system: SYSTEM, content, tool: TOOL, maxTokens: 1000, fetchImpl, cache: true, onUsage });
+  const out = await callTool({ apiKey, model, system: prompts.system.rewrite, content, tool: TOOL, maxTokens: 1000, fetchImpl, cache: true, onUsage });
   const title = clip(out?.title, TITLE_MAX);
   if (!title) throw new Error('Claude returned an empty title');
   return { title, description: clip(out?.description, DESCRIPTION_MAX) };
@@ -102,11 +97,19 @@ export async function imageFor(env, post) {
 }
 
 /**
- * Published memes whose title or description uses a worn-out motif (src/voice.js WORN_OUT) and are not
+ * Published memes whose title or description uses a worn-out motif (the voice's worn-out list) and are not
  * hand-edited or already waiting for review. Reads every published meme's text, which is fine for an
  * admin button.
  */
 async function repetitive(db) {
+  let wornOut;
+  try {
+    ({ wornOut } = await loadPrompts(db));
+  } catch (err) {
+    // Before the prompts are uploaded there is no worn-out list, so nothing counts as repetitive.
+    if (err instanceof PromptsMissingError) return [];
+    throw err;
+  }
   const { results } = await db
     .prepare(
       `SELECT p.id, p.title, p.description, p.alt_text, p.tags, p.image_key, p.thumb_key FROM xm_post p
@@ -115,7 +118,7 @@ async function repetitive(db) {
         ORDER BY p.id DESC`
     )
     .all();
-  return results.filter((p) => wornOutIn(`${p.title} ${p.description}`).length);
+  return results.filter((p) => wornOutIn(`${p.title} ${p.description}`, wornOut).length);
 }
 
 /** Published memes with no rewrite row yet (not proposed, decided, hand-edited or failed), or with { manual } the hand-edited ones. */
@@ -176,6 +179,7 @@ export async function rewriteCounts(db) {
  */
 export async function generateRewrites(env, { limit = 5, rewrite = rewriteText, retryFailed = false, manual = false, repeats = false } = {}) {
   const db = env.DB;
+  await loadPrompts(db);
   if (retryFailed) await db.prepare("DELETE FROM xm_rewrite WHERE status = 'failed'").run();
   const posts = await candidates(db, Math.max(1, Math.min(Number(limit) || 5, REWRITE_BATCH_MAX)), { manual, repeats });
   // Every call sees the newest memes, so the proposals don't echo them (or each other's starting points).
