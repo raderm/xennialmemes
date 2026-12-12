@@ -30,6 +30,18 @@ test('samplePool takes from every shelf and never repeats within a call', () => 
   assert.notDeepEqual(samplePool(() => 0.1, 4), samplePool(() => 0.9, 4));
 });
 
+test('samplePool reaches every shelf, not just the first few, and favors none for its position', () => {
+  const pool = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`shelf ${i}`, Array.from({ length: i === 19 ? 30 : 3 }, (_, j) => `${i}-${j}`)]));
+  const seen = new Map();
+  for (let run = 0; run < 2000; run++) {
+    const picks = samplePool(Math.random, 5, pool);
+    assert.equal(new Set(picks.map((p) => p.split('-')[0])).size, 5, 'five different shelves');
+    for (const p of picks) seen.set(p.split('-')[0], (seen.get(p.split('-')[0]) || 0) + 1);
+  }
+  assert.equal(seen.size, 20, 'every shelf comes up');
+  assert.ok(seen.get('19') > seen.get('0') * 2, 'the last shelf, ten times bigger, comes up more often than the first');
+});
+
 test('freshnessNote lists the newest memes, flags their worn motifs, and keeps the pool optional', () => {
   const note = freshnessNote({
     recent: [

@@ -21,14 +21,24 @@ export function wornOutIn(text, wornOut = currentPrompts().wornOut) {
   return wornOut.filter((w) => w.pattern.test(value)).map((w) => w.label);
 }
 
-/** A few picks from the pool, one shelf at a time, so each call sees a different mix. */
+/**
+ * A few picks from the pool, at random across every shelf, at most one per shelf until every shelf
+ * has given one. Each item is about as likely as any other, so a big shelf comes up more often than
+ * a two-item one, and no shelf is favored for where it sits in the list.
+ */
 export function samplePool(random = Math.random, count = 5, pool = currentPrompts().pool) {
-  const shelves = Object.values(pool).map((items) => [...items]);
+  const left = Object.entries(pool).flatMap(([shelf, items]) => items.map((item) => ({ shelf, item })));
+  const shelves = new Set(left.map((e) => e.shelf));
+  const used = new Set();
   const picks = [];
-  for (let i = 0; picks.length < count && shelves.some((s) => s.length); i++) {
-    const shelf = shelves[i % shelves.length];
-    if (!shelf.length) continue;
-    picks.push(shelf.splice(Math.floor(random() * shelf.length), 1)[0]);
+  while (picks.length < count && left.length) {
+    if (used.size >= shelves.size) used.clear();
+    const open = left.filter((e) => !used.has(e.shelf));
+    const choice = open[Math.floor(random() * open.length)];
+    left.splice(left.indexOf(choice), 1);
+    if (!left.some((e) => e.shelf === choice.shelf)) shelves.delete(choice.shelf);
+    used.add(choice.shelf);
+    picks.push(choice.item);
   }
   return picks;
 }
