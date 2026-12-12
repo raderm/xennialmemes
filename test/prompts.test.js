@@ -32,7 +32,7 @@ test('a push takes effect after the cache expires, and a reload can be forced', 
 });
 
 test('missing prompts are reported by name, and nothing loads half a set', async () => {
-  await assert.rejects(loadPrompts(createD1({ prompts: false }), { fresh: true }), (err) => err instanceof PromptsMissingError && err.missing.length === PROMPT_KEYS.length && /prompts:push/.test(err.message));
+  await assert.rejects(loadPrompts(createD1({ prompts: false }), { fresh: true }), (err) => err instanceof PromptsMissingError && err.missing.length === PROMPT_KEYS.length && /voice:publish/.test(err.message));
   const db = createD1();
   db.raw.prepare("DELETE FROM xm_prompt WHERE key = 'rewrite'").run();
   await assert.rejects(loadPrompts(db, { fresh: true }), (err) => err instanceof PromptsMissingError && err.missing.join() === 'rewrite');

@@ -103,7 +103,7 @@ Login works on localhost once `localhost:8787` is allowed on delegate (step 6).
 npx wrangler r2 bucket create xennialmemes-media
 npx e9core setup --remote                                         # production D1, engine9 keys, first deploy
 npm run db:migrate:remote                                         # site tables in production
-npm run prompts:push -- --remote                                  # AI instructions from private/prompts (not in the repo)
+npm run voice:publish                                             # AI instructions from private/ (not in the repo)
 npx wrangler secret put ANTHROPIC_API_KEY
 npx wrangler secret put GOOGLE_SERVICE_ACCOUNT_JSON
 npm run deploy
@@ -514,21 +514,34 @@ If something breaks after a deploy, set `CSP_MODE` to `"report-only"` in wrangle
 
 The voice rations motifs the site has leaned on too often, and asks for outside references only when one fits a meme precisely. Three things steer variety on every caption and rewrite (`src/voice.js`):
 
-- The **worn-out list** (`voice-worn-out.json`, see [AI instructions](#ai-instructions)): the rationed motifs and the patterns that recognise them. Edit it when another motif wears thin.
-- The **reference pool** (`voice-reference-pool.json`): shelves of shared references. Each call is shown five at random as possibilities, not requirements.
+- The **worn-out list** (`references/worn-out.json` in the voice repo, see [AI instructions](#ai-instructions)): the rationed motifs and the patterns that recognise them. Edit it when another motif wears thin.
+- The **reference pool** (`references/shelf.md` in the voice repo): shelves of shared references. Each call is shown five at random as possibilities, not requirements.
 - `freshnessNote()`: each call also sees the ten newest memes (including ones captioned earlier in the same run) and is told not to echo them, and which worn motifs they already use. It is sent after the cached part of the prompt, so caching still works; it adds a few hundred input tokens per call.
 
 On `/admin/rewrites`, **Freshen repetitive** proposes new text for memes whose title or description uses a worn motif, including ones already rewritten (never hand-edited ones). Nothing changes until you apply a proposal.
 
 ## AI instructions
 
-The site voice and the system prompts for every AI job live in the `xm_prompt` table in D1 (`migrations-site/0015_prompts.sql`, `src/lib/prompts.js`), not in this repo. Keep your copy in `private/prompts/`, which git ignores:
+The site voice and the system prompts for every AI job live in the `xm_prompt` table in D1 (`migrations-site/0015_prompts.sql`, `src/lib/prompts.js`), not in this repo. They come from two private folders inside `private/`, which git ignores.
+
+**The voice** has one canonical copy: the private repo [raderm/xennial-voice](https://github.com/raderm/xennial-voice), which is also the Claude account skill `xennial-voice`. Clone it into `private/xennial-voice`:
+
+```bash
+git clone https://github.com/raderm/xennial-voice.git private/xennial-voice
+```
+
+The site builds three prompts from it (`scripts/voiceSource.js`):
+
+| Key | Built from |
+|---|---|
+| `voice` | The part of `SKILL.md` between `<!-- site-voice:start -->` and `<!-- site-voice:end -->`, placed into other prompts as `{{voice}}`. At most 10,000 characters, since it's sent with every caption |
+| `voice_worn_out` | `references/worn-out.json`: `[{ "label", "pattern", "flags" }]`. Each label must also appear in the marked section |
+| `voice_reference_pool` | `references/shelf.md`: each `##` heading is a shelf, each plain line under it a comma-separated list; lines starting with `>` are notes and are never sampled |
+
+**The system prompts** are files in `private/prompts/`:
 
 | File | Used for |
 |---|---|
-| `voice.md` | The site voice, placed into other prompts as `{{voice}}` |
-| `voice-worn-out.json` | Motifs the voice rations: `[{ "label", "pattern", "flags" }]` |
-| `voice-reference-pool.json` | Shelves of references: `{ "shelf": ["...", ...] }` |
 | `source-rules.md` | How to spot a meme's maker, placed in as `{{source_rules}}` |
 | `caption.md` | Captioning new memes |
 | `rewrite.md` | Voice rewrites |
@@ -541,10 +554,14 @@ The site voice and the system prompts for every AI job live in the `xm_prompt` t
 Prompt files can use `{{voice}}`, `{{source_rules}}`, `{{categories}}` (`id = Label; ...`) and `{{categories_list}}` (`id (Label), ...`).
 
 ```bash
-npm run prompts:check                      # are all the files there and usable?
-npm run prompts:push -- --remote           # upload to production (no deploy needed)
-npm run prompts:pull -- --remote           # download what production uses now
+npm run voice:check                        # are both folders there and usable?
+npm run voice:publish                      # upload everything to production (no deploy needed),
+                                           # then write private/xennial-voice.skill for your Claude account
+npm run prompts:pull -- --remote           # download what production uses now (the voice goes to
+                                           # private/prompts/from-site/, for comparing)
 ```
+
+To change the voice: edit the voice repo and push it, run `npm run voice:publish`, then upload `private/xennial-voice.skill` to your Claude account.
 
 A push takes effect within about five minutes. Until the prompts are uploaded, ingest stops before captioning anything (new files wait in Drive and are picked up once the prompts are there, without using up their retries), and the rewrite, tag and source jobs report what's missing. Tests use stand-ins from `test/fixtures/prompts.js`.
 

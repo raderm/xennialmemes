@@ -1,8 +1,8 @@
 /**
  * The AI instructions (the site voice and every system prompt) live in D1, in
  * the xm_prompt table (migrations-site/0015_prompts.sql), not in this repo.
- * Edit them in a private folder and upload with `npm run prompts:push`
- * (scripts/prompts.js); `npm run prompts:pull` downloads what the site uses now.
+ * The voice is built from the private xennial-voice skill repo and the system
+ * prompts from private/prompts; scripts/prompts.js checks and uploads both.
  *
  * Templates can use these placeholders, filled in when the prompts load:
  *   {{voice}}            the voice key
@@ -16,11 +16,15 @@
  */
 import { CATEGORIES } from './tags.js';
 
-/** Every key the site needs, with the file name scripts/prompts.js uses for it. */
+/**
+ * Every key the site needs, with where scripts/prompts.js reads it from. The three voice keys come
+ * from the xennial-voice skill folder (scripts/voiceSource.js); the rest from private/prompts.
+ */
+export const VOICE_KEYS = ['voice', 'voice_worn_out', 'voice_reference_pool'];
 export const PROMPT_FILES = {
-  voice: 'voice.md',
-  voice_worn_out: 'voice-worn-out.json',
-  voice_reference_pool: 'voice-reference-pool.json',
+  voice: 'SKILL.md, site-voice section',
+  voice_worn_out: 'references/worn-out.json',
+  voice_reference_pool: 'references/shelf.md',
   source_rules: 'source-rules.md',
   caption: 'caption.md',
   rewrite: 'rewrite.md',
@@ -38,7 +42,7 @@ export const CACHE_MS = 5 * 60 * 1000;
 
 export class PromptsMissingError extends Error {
   constructor(missing) {
-    super(`The AI instructions are missing from the database (${missing.join(', ')}). Upload them with \`npm run prompts:push -- --remote\`.`);
+    super(`The AI instructions are missing from the database (${missing.join(', ')}). Upload them with \`npm run voice:publish\`.`);
     this.name = 'PromptsMissingError';
     this.missing = missing;
   }

@@ -1,48 +1,62 @@
 #!/usr/bin/env node
 /*
-  Upload or download the AI instructions (the site voice and the system
-  prompts). They live in the xm_prompt table in D1, not in this repo; see
-  src/lib/prompts.js for the keys and placeholders.
+  Check, upload or download the AI instructions. They live in the xm_prompt
+  table in D1, not in this repo (src/lib/prompts.js has the keys and
+  placeholders). They come from two private folders, both gitignored:
 
-    npm run prompts:check                      # check the files in private/prompts
-    npm run prompts:push -- --remote           # upload them to production D1
-    npm run prompts:push                       # upload them to the local database (npm run dev)
-    npm run prompts:pull -- --remote           # download what production uses into private/prompts
-    npm run prompts:pull -- --remote --force   # ...replacing files that differ
+    private/xennial-voice/  the voice: a clone of the private repo
+                            raderm/xennial-voice, which is also the Claude
+                            account skill (scripts/voiceSource.js)
+    private/prompts/        the system prompts for each AI job
 
-  Add --dir <folder> to use a folder other than private/prompts (which is
-  gitignored). Pushing replaces only the keys it uploads, and checks every
-  file first: nothing is uploaded unless all of them are usable. The site
-  picks up a push within about five minutes, with no deploy.
+    npm run voice:check       check both folders
+    npm run voice:publish     upload everything to production, then write
+                              private/xennial-voice.skill for your Claude account
+    npm run prompts:push      upload to the local database (npm run dev)
+    npm run prompts:pull -- --remote   download what production uses now
+
+  Options: --remote (production; the default is the local database),
+  --dir <folder> instead of private/prompts, --voice <folder> instead of
+  private/xennial-voice, --force to let pull replace files that differ.
+  Nothing is uploaded unless every prompt is usable. The site picks up a push
+  within about five minutes, with no deploy.
 */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { PROMPT_FILES, PROMPT_KEYS, checkPrompts } from '../src/lib/prompts.js';
+import { PROMPT_FILES, PROMPT_KEYS, VOICE_KEYS, checkPrompts } from '../src/lib/prompts.js';
+import { VOICE_DIR, packageSkill, readVoiceSource } from './voiceSource.js';
 
 const args = process.argv.slice(2);
 const command = args[0];
 const where = args.includes('--remote') ? '--remote' : '--local';
 const force = args.includes('--force');
-const dirFlag = args.indexOf('--dir');
-const dir = dirFlag >= 0 ? args[dirFlag + 1] : 'private/prompts';
+const option = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
+const dir = option('--dir', 'private/prompts');
+const voiceDir = option('--voice', VOICE_DIR);
 const config = readFileSync('wrangler.jsonc', 'utf8');
 const database = config.match(/"database_name"\s*:\s*"([^"]+)"/)?.[1] || 'engine9';
 
-function readFolder() {
-  if (!existsSync(dir)) fail(`No folder ${dir}. Put the prompt files there, or pass --dir <folder>.`);
+function read() {
+  const problems = [];
   const bodies = {};
-  for (const key of PROMPT_KEYS) {
-    const file = join(dir, PROMPT_FILES[key]);
-    if (existsSync(file)) bodies[key] = readFileSync(file, 'utf8').replace(/\s+$/, '');
-  }
-  return bodies;
+  if (!existsSync(dir)) problems.push(`No folder ${dir}. Put the prompt files there, or pass --dir <folder>.`);
+  else
+    for (const key of PROMPT_KEYS) {
+      if (VOICE_KEYS.includes(key)) continue;
+      const file = join(dir, PROMPT_FILES[key]);
+      if (existsSync(file)) bodies[key] = readFileSync(file, 'utf8').replace(/\s+$/, '');
+    }
+  const voice = readVoiceSource(voiceDir);
+  problems.push(...voice.problems);
+  Object.assign(bodies, voice.bodies);
+  if (!problems.length) problems.push(...checkPrompts(bodies));
+  return { bodies, problems };
 }
 
 function check() {
-  const bodies = readFolder();
-  const problems = checkPrompts(bodies);
+  const { bodies, problems } = read();
   if (problems.length) fail(`Not usable yet:\n- ${problems.join('\n- ')}`);
   return bodies;
 }
@@ -66,12 +80,21 @@ function push() {
   const file = join(tmp, 'prompts.sql');
   try {
     writeFileSync(file, `${statements.join('\n')}\n`);
-    console.log(`Uploading ${PROMPT_KEYS.length} prompts from ${dir} to ${database} (${where.slice(2)})`);
+    console.log(`Uploading ${PROMPT_KEYS.length} prompts (voice from ${voiceDir}, the rest from ${dir}) to ${database} (${where.slice(2)})`);
     wrangler(['--file', file]);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
   console.log('Done. The site uses them within about five minutes.');
+}
+
+function packageFile() {
+  const { problems } = readVoiceSource(voiceDir);
+  if (problems.length) fail(`Not usable yet:\n- ${problems.join('\n- ')}`);
+  const out = 'private/xennial-voice.skill';
+  mkdirSync('private', { recursive: true });
+  writeFileSync(out, packageSkill(voiceDir));
+  console.log(`Wrote ${out}. Upload it to your Claude account to update the xennial-voice skill.`);
 }
 
 function pull() {
@@ -80,17 +103,21 @@ function pull() {
   if (!rows.length) fail(`No prompts in ${database} (${where.slice(2)}) yet.`);
   mkdirSync(dir, { recursive: true });
   const skipped = [];
+  let written = 0;
   for (const { key, body } of rows) {
-    const name = PROMPT_FILES[key] || `${key}.txt`;
+    // The voice's source is the skill folder; what the site has is saved beside the prompts, to compare.
+    const name = VOICE_KEYS.includes(key) ? join('from-site', `${key}.txt`) : PROMPT_FILES[key] || `${key}.txt`;
     const file = join(dir, name);
     const text = `${body}\n`;
     if (existsSync(file) && readFileSync(file, 'utf8') !== text && !force) {
       skipped.push(name);
       continue;
     }
+    mkdirSync(join(file, '..'), { recursive: true });
     writeFileSync(file, text);
+    written++;
   }
-  console.log(`Downloaded ${rows.length - skipped.length} prompts to ${dir}.`);
+  console.log(`Downloaded ${written} prompts to ${dir} (the voice to ${join(dir, 'from-site')}, for comparing with ${voiceDir}).`);
   if (skipped.length) console.log(`Kept your local copies of ${skipped.join(', ')} (they differ). Add --force to replace them.`);
 }
 
@@ -101,7 +128,8 @@ function fail(message) {
 
 if (command === 'check') {
   check();
-  console.log(`All ${PROMPT_KEYS.length} prompts in ${dir} are usable.`);
+  console.log(`All ${PROMPT_KEYS.length} prompts are usable (voice from ${voiceDir}, the rest from ${dir}).`);
 } else if (command === 'push') push();
 else if (command === 'pull') pull();
-else fail('Usage: node scripts/prompts.js check|push|pull [--remote] [--dir <folder>] [--force]');
+else if (command === 'package') packageFile();
+else fail('Usage: node scripts/prompts.js check|push|pull|package [--remote] [--dir <folder>] [--voice <folder>] [--force]');
