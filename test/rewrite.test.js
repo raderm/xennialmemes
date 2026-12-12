@@ -5,7 +5,7 @@ import { handleSite } from '../src/site/routes.js';
 import { runIngest } from '../src/ingest/index.js';
 import { normalizeCaption, captionImage } from '../src/ingest/caption.js';
 import { rewriteText } from '../src/ingest/rewrite.js';
-import { VOICE } from '../src/voice.js';
+import { TEST_PROMPT_BODIES } from './fixtures/prompts.js';
 
 const verify = (t) => (t === 'admin' ? { personId: 1, level: 3, email: 'boss@example.com' } : t === 'member' ? { personId: 2, level: 1 } : null);
 const seen = [];
@@ -30,7 +30,7 @@ async function site(names = ['one', 'two', 'three']) {
 }
 const call = (env, path, opts = {}) => handleSite(request(path, opts), env, deps);
 
-test('the voice guide reaches both the captioning and rewrite prompts', async () => {
+test('the voice from the database reaches both the captioning and rewrite prompts', async () => {
   const systems = [];
   const fetchImpl = async (_url, init) => {
     const body = JSON.parse(init.body);
@@ -44,7 +44,7 @@ test('the voice guide reaches both the captioning and rewrite prompts', async ()
   await captionImage({ bytes: fakePng(10, 10), mimeType: 'image/png', apiKey: 'k', fetchImpl });
   const out = await rewriteText({ post: { title: 'Old', description: '', alt_text: 'x' }, apiKey: 'k', fetchImpl });
   assert.equal(out.title, 'Dysentery: still undefeated');
-  for (const system of systems) assert.ok(system.includes(VOICE.slice(0, 80)));
+  for (const system of systems) assert.ok(system.includes(TEST_PROMPT_BODIES.voice));
 });
 
 test('rewrites are proposed, reviewed, and only applied ones change the site', async () => {

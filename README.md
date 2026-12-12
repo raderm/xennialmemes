@@ -103,6 +103,7 @@ Login works on localhost once `localhost:8787` is allowed on delegate (step 6).
 npx wrangler r2 bucket create xennialmemes-media
 npx e9core setup --remote                                         # production D1, engine9 keys, first deploy
 npm run db:migrate:remote                                         # site tables in production
+npm run prompts:push -- --remote                                  # AI instructions from private/prompts (not in the repo)
 npx wrangler secret put ANTHROPIC_API_KEY
 npx wrangler secret put GOOGLE_SERVICE_ACCOUNT_JSON
 npm run deploy
@@ -180,9 +181,8 @@ curl -X POST $SITE/api/site/admin/tags/upkeep -H "Authorization: Bearer $KEY"
 ## The site voice
 
 Titles and descriptions are written in a Xennial voice: dry, self-aware,
-specific, "we" not "they". The style guide is `src/voice.js`, plain text with
-example titles. Claude matches the examples more closely than the rules, so
-edit both as you like and `npm run deploy`.
+specific, "we" not "they". The voice and every other AI instruction are kept
+out of this repo, in D1: see [AI instructions](#ai-instructions).
 
 - **New memes** get the voice automatically during captioning.
 - **Existing memes:** log in as an admin and open **Admin → Voice rewrites**
@@ -512,13 +512,41 @@ If something breaks after a deploy, set `CSP_MODE` to `"report-only"` in wrangle
 
 ## Voice variety
 
-The voice guide (`src/voice.js`) now rations motifs the site leaned on too often (knees and aches, mortgages and taxes, Schoolhouse Rock and civics, bedtimes), and asks for outside references only when one fits a meme precisely: nods rather than quotes, at most one, and usually none. Three things steer variety on every caption and rewrite:
+The voice rations motifs the site has leaned on too often, and asks for outside references only when one fits a meme precisely. Three things steer variety on every caption and rewrite (`src/voice.js`):
 
-- `WORN_OUT`: the rationed motifs and the patterns that recognise them. Edit the list when another motif wears thin.
-- `REFERENCE_POOL`: a wide shelf of cult movies, video games, TV and pop culture, and everyday tech. Each call is shown five at random as possibilities, not requirements.
+- The **worn-out list** (`voice-worn-out.json`, see [AI instructions](#ai-instructions)): the rationed motifs and the patterns that recognise them. Edit it when another motif wears thin.
+- The **reference pool** (`voice-reference-pool.json`): shelves of shared references. Each call is shown five at random as possibilities, not requirements.
 - `freshnessNote()`: each call also sees the ten newest memes (including ones captioned earlier in the same run) and is told not to echo them, and which worn motifs they already use. It is sent after the cached part of the prompt, so caching still works; it adds a few hundred input tokens per call.
 
 On `/admin/rewrites`, **Freshen repetitive** proposes new text for memes whose title or description uses a worn motif, including ones already rewritten (never hand-edited ones). Nothing changes until you apply a proposal.
+
+## AI instructions
+
+The site voice and the system prompts for every AI job live in the `xm_prompt` table in D1 (`migrations-site/0015_prompts.sql`, `src/lib/prompts.js`), not in this repo. Keep your copy in `private/prompts/`, which git ignores:
+
+| File | Used for |
+|---|---|
+| `voice.md` | The site voice, placed into other prompts as `{{voice}}` |
+| `voice-worn-out.json` | Motifs the voice rations: `[{ "label", "pattern", "flags" }]` |
+| `voice-reference-pool.json` | Shelves of references: `{ "shelf": ["...", ...] }` |
+| `source-rules.md` | How to spot a meme's maker, placed in as `{{source_rules}}` |
+| `caption.md` | Captioning new memes |
+| `rewrite.md` | Voice rewrites |
+| `tag-examples.md` | Tag example labels |
+| `tag-consolidate.md` | Tag consolidation |
+| `tag-upkeep.md` | Daily tag review and tag-page intros |
+| `source-detect.md` | Looking at an image for its maker |
+| `source-resolve.md` | Looking up a maker's site |
+
+Prompt files can use `{{voice}}`, `{{source_rules}}`, `{{categories}}` (`id = Label; ...`) and `{{categories_list}}` (`id (Label), ...`).
+
+```bash
+npm run prompts:check                      # are all the files there and usable?
+npm run prompts:push -- --remote           # upload to production (no deploy needed)
+npm run prompts:pull -- --remote           # download what production uses now
+```
+
+A push takes effect within about five minutes. Until the prompts are uploaded, ingest stops before captioning anything (new files wait in Drive and are picked up once the prompts are there, without using up their retries), and the rewrite, tag and source jobs report what's missing. Tests use stand-ins from `test/fixtures/prompts.js`.
 
 ## News
 

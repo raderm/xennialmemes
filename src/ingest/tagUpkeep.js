@@ -17,6 +17,7 @@
 import { callTool, lightCaller, modelFor } from './claude.js';
 import { usageRecorder } from '../lib/usage.js';
 import { reviewShortlist, tagVectors } from '../lib/tagEmbeddings.js';
+import { loadPrompts } from '../lib/prompts.js';
 import { CATEGORIES, CATEGORY_IDS, invalidateTagCounts, mergeTag, updateTag, vocabulary } from '../lib/tags.js';
 
 const MAX_MERGES = 25;
@@ -82,7 +83,7 @@ const DESCRIBE_TOOL = {
   }
 };
 
-const SYSTEM = `You maintain the tag vocabulary of xennialmemes.com, a meme site for Xennials (born roughly 1977-1983: analog childhood, digital adulthood). Tags are how visitors browse, so the vocabulary should be small, consistent and specific. Categories: ${CATEGORIES.map((c) => `${c.id} = ${c.label}`).join('; ')}.`;
+// The instructions are stored in D1: src/lib/prompts.js, key "tag_upkeep".
 
 export async function runTagUpkeep(env, { call = callTool, log = console, vectors: getVectors = tagVectors } = {}) {
   const db = env.DB;
@@ -118,7 +119,7 @@ export async function runTagUpkeep(env, { call = callTool, log = console, vector
     const result = await call({
       apiKey: env.ANTHROPIC_API_KEY,
       model,
-      system: SYSTEM,
+      system: (await loadPrompts(db)).system.tag_upkeep,
       tool: ORGANIZE_TOOL,
       maxTokens: 4096,
       onUsage: usageRecorder(db, 'tag-review'),
@@ -180,7 +181,7 @@ export async function runTagUpkeep(env, { call = callTool, log = console, vector
       apiKey: env.ANTHROPIC_API_KEY,
       model: modelFor(env, 'light'),
       fallbackModel: model,
-      system: SYSTEM,
+      system: (await loadPrompts(db)).system.tag_upkeep,
       tool: DESCRIBE_TOOL,
       maxTokens: 4096,
       onUsage: usageRecorder(db, 'tag-intros'),

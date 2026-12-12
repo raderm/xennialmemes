@@ -9,12 +9,12 @@
  *
  * Folded tags go through mergeTag, so /tag/<old> keeps working as a redirect.
  * Labels and descriptions for new tags are written in the site voice
- * (src/voice.js). A plan is plain JSON so it can be read and edited between the
+ * (stored in D1, src/lib/prompts.js). A plan is plain JSON so it can be read and edited between the
  * two steps (scripts/tags-consolidate.js).
  */
 import { normalizeTag, parseTags } from '../lib/util.js';
 import { CATEGORIES, CATEGORY_IDS, addTags, invalidateTagCounts, mergeTag, normalizeCategory, updateTag, vocabulary } from '../lib/tags.js';
-import { VOICE } from '../voice.js';
+import { loadPrompts } from '../lib/prompts.js';
 import { callTool, modelFor } from './claude.js';
 import { usageRecorder } from '../lib/usage.js';
 import { SHORTLIST_MAX_SHARE, nearest, tagVectors } from '../lib/tagEmbeddings.js';
@@ -59,19 +59,7 @@ const TOOL = {
   }
 };
 
-const SYSTEM = `You consolidate the tag vocabulary of xennialmemes.com, a meme site for Xennials. Tags are how visitors browse and how search visitors arrive, so the set should be small and each tag should hold several memes.
-
-You get every tag with how many memes use it, and, for tags used by only one meme, that meme's title. Goal: no tag is left with a single meme.
-
-For each single-meme tag, choose one of:
-1. Fold it into an existing tag that has 2+ memes, when it truly belongs there (set existing_target).
-2. Fold it, with at least one other single-meme tag, into a NEW broader tag. A new tag must gather 2 or more single-meme tags (so 2+ memes). Be creative but findable: think "Saturday Morning Cartoons", "Dial-Up Days", "Mall Culture", "Things We Rewound". The label should still contain words a Xennial would search for, and may carry a light touch of the site voice. Don't invent a tag so broad it means nothing ("Nostalgia", "90s Stuff").
-3. Drop it, only when it fits nowhere. Prefer folding. Aim to drop fewer than 10% of the single-meme tags.
-
-Use each single-meme slug at most once, across fold and drop. Categories: ${CATEGORIES.map((c) => `${c.id} = ${c.label}`).join('; ')}.
-
-The site voice, for new labels and descriptions:
-${VOICE}`;
+// The instructions (with the site voice) are stored in D1: src/lib/prompts.js, key "tag_consolidate".
 
 /** Published memes per tag, with the single-meme tags' post titles. */
 async function singleTagPosts(db) {
@@ -99,6 +87,7 @@ export const HOMES_PER_TAG = 10;
  */
 export async function planConsolidation(env, { ask = callTool, offset = 0, limit = PLAN_BATCH, proposed = [], vectors: getVectors = tagVectors, log = console } = {}) {
   const db = env.DB;
+  const prompts = await loadPrompts(db);
   const [vocab, singlePosts] = await Promise.all([vocabulary(db), singleTagPosts(db)]);
   const bySlug = new Map(vocab.map((t) => [t.tag, t]));
   const allSingles = vocab.filter((t) => singlePosts.has(t.tag)).sort((x, y) => (x.tag < y.tag ? -1 : 1));
@@ -137,7 +126,7 @@ export async function planConsolidation(env, { ask = callTool, offset = 0, limit
   const out = await ask({
     apiKey: env.ANTHROPIC_API_KEY,
     model: modelFor(env),
-    system: SYSTEM,
+    system: prompts.system.tag_consolidate,
     content: [{ type: 'text', text }],
     tool: TOOL,
     maxTokens: 16000,

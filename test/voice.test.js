@@ -5,22 +5,16 @@ import { handleSite } from '../src/site/routes.js';
 import { runIngest } from '../src/ingest/index.js';
 import { normalizeCaption, captionImage } from '../src/ingest/caption.js';
 import { rewriteText } from '../src/ingest/rewrite.js';
-import { REFERENCE_POOL, VOICE, WORN_OUT, freshnessNote, samplePool, wornOutIn } from '../src/voice.js';
+import { freshnessNote, samplePool, wornOutIn } from '../src/voice.js';
+import { TEST_PROMPT_BODIES } from './fixtures/prompts.js';
 
-test('the voice rations the worn-out motifs instead of modelling them', () => {
-  const examples = VOICE.slice(VOICE.indexOf('Examples of the voice'));
-  for (const w of WORN_OUT) assert.doesNotMatch(examples, w.pattern, `an example still uses ${w.label}`);
-  assert.doesNotMatch(VOICE, /mortgages, bad knees/);
-  assert.match(VOICE, /Give these a long rest/);
-  assert.match(VOICE, /Most titles and descriptions need nothing else/);
-  assert.match(VOICE, /Nods, not quotes/);
-});
+const REFERENCE_POOL = JSON.parse(TEST_PROMPT_BODIES.voice_reference_pool);
 
 test('wornOutIn spots the overused motifs and leaves ordinary text alone', () => {
-  assert.deepEqual(wornOutIn('If you can hum the dial-up song, your knees make the same noise'), ['knees, backs and other aches']);
-  assert.deepEqual(wornOutIn('Zack Morris froze time; we want to freeze our property taxes'), ['mortgages, property taxes and retirement accounts']);
-  assert.deepEqual(wornOutIn('I’m just a bill on Capitol Hill'.replace('’', "'")), ['Schoolhouse Rock and civics class']);
-  assert.deepEqual(wornOutIn('Bedtime used to be a punishment'), ['bedtimes and being tired']);
+  // The list itself comes from the database (test/fixtures/prompts.js here).
+  assert.deepEqual(wornOutIn('If you can hum the dial-up song, your KNEES make the same noise'), ['aches']);
+  assert.deepEqual(wornOutIn('Zack Morris froze time; we want to freeze our property taxes'), ['money']);
+  assert.deepEqual(wornOutIn('Mortgages and bad backs'), ['aches', 'money']);
   assert.deepEqual(wornOutIn('Blowing on the NES cartridge was pure faith; back in the day'), []);
   assert.deepEqual(wornOutIn(''), []);
 });
@@ -31,6 +25,7 @@ test('samplePool takes from every shelf and never repeats within a call', () => 
   const picks = samplePool(random, 8);
   assert.equal(picks.length, 8);
   assert.equal(new Set(picks).size, 8);
+  assert.equal(samplePool(Math.random, 50).length, 10, 'never more than the pool holds');
   for (const shelf of Object.values(REFERENCE_POOL)) assert.ok(picks.some((p) => shelf.includes(p)));
   assert.notDeepEqual(samplePool(() => 0.1, 4), samplePool(() => 0.9, 4));
 });
@@ -45,7 +40,7 @@ test('freshnessNote lists the newest memes, flags their worn motifs, and keeps t
   });
   assert.match(note, /- The modem song of our people \/ Your knees make the same noise now\./);
   assert.match(note, /Don't echo their jokes/);
-  assert.match(note, /lean on knees, backs and other aches/);
+  assert.match(note, /lean on aches/);
   assert.match(note, /Only if an outside nod would fit this meme precisely/);
   assert.match(note, /Usually none will fit/);
   assert.doesNotMatch(freshnessNote({ recent: [{ title: 'Pogs', description: 'Slammers.' }] }), /lean on/);
@@ -88,7 +83,7 @@ test('each new caption sees the memes before it, including ones made earlier in 
 test('rewrites are told when the current text leans on a worn motif', async () => {
   const seen = [];
   await rewriteText({ post: { title: 'The modem song', description: 'Your knees make that noise now.', alt_text: 'a modem' }, fresh: 'NOTE', apiKey: 'k', fetchImpl: claudeFake(seen) });
-  assert.match(textOf(seen[0]), /leans on knees, backs and other aches, which the site has overused/);
+  assert.match(textOf(seen[0]), /leans on aches, which the site has overused/);
   assert.match(textOf(seen[0]), /NOTE/);
   const plain = [];
   await rewriteText({ post: { title: 'Pogs', description: 'Recess currency.', alt_text: 'pogs' }, apiKey: 'k', fetchImpl: claudeFake(plain) });

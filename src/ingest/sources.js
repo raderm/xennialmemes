@@ -23,7 +23,6 @@ import {
   BLOCKED_HOSTS,
   SHARED_HOSTS,
   SOURCE_HINT_SCHEMA,
-  SOURCE_RULES,
   checkUrl,
   cleanUrl,
   domainsIn,
@@ -45,6 +44,7 @@ import { usageRecorder } from '../lib/usage.js';
 import { ATTEMPT_TIMEOUT_MS, DEFAULT_MODEL, RETRY_STATUS, callWithFallback, modelFor, parseJson } from './claude.js';
 import { callWorkersAi } from '../lib/workersAi.js';
 import { imageFor } from './rewrite.js';
+import { currentPrompts, loadPrompts } from '../lib/prompts.js';
 
 export const SCAN_BATCH_MAX = 10;
 export const RESOLVE_BATCH_MAX = 5;
@@ -86,7 +86,7 @@ const DETECT_TOOL = {
   input_schema: { type: 'object', properties: { source_hint: SOURCE_HINT_SCHEMA }, required: ['source_hint'] }
 };
 
-const DETECT_SYSTEM = `You look at memes on xennialmemes.com and say who made each one, only when the image itself names them.\n\n${SOURCE_RULES}`;
+// The instructions for both model calls below are stored in D1: src/lib/prompts.js, keys "source_detect" and "source_resolve".
 const detectContent = (bytes, mimeType, altText) => [
   { type: 'image', source: { type: 'base64', media_type: mimeType, data: bytesToBase64(bytes) } },
   { type: 'text', text: `The meme's alt text, a transcription of its words: ${String(altText || '').slice(0, 600)}` }
@@ -98,7 +98,7 @@ export async function detectSource({ bytes, mimeType, altText, apiKey, model = D
     apiKey,
     model,
     fallbackModel,
-    system: DETECT_SYSTEM,
+    system: currentPrompts().system.source_detect,
     content: detectContent(bytes, mimeType, altText),
     tool: DETECT_TOOL,
     maxTokens: 400,
@@ -146,7 +146,7 @@ export function imageDetector(env, { workers = callWorkersAi, claude = detectSou
       const out = await workers({
         ai: env.AI,
         model,
-        system: DETECT_SYSTEM,
+        system: currentPrompts().system.source_detect,
         content: detectContent(args.bytes, args.mimeType, args.altText),
         tool: DETECT_TOOL,
         maxTokens: 400,
@@ -226,23 +226,6 @@ async function applyToKey(db, nameKey, source, from) {
 
 /* ---- 3. look up ----------------------------------------------------------- */
 
-const RESOLVE_SYSTEM = `You find the official home on the web of the maker of a meme, so a meme site can credit them with a link. You get the name the meme's image shows, where in the image it appears, and what the image says.
-
-Find the maker's OWN site:
-1. A webcomic, publication or show: its official home page (a comic's page on its publisher, such as GoComics or Webtoon, counts).
-2. An artist, cartoonist or author: their personal website.
-3. A historical figure a quote is credited to: their article on English Wikipedia (https://en.wikipedia.org/wiki/...).
-If none of these exists, give url null.
-
-Never give a social media or profile link of any kind: no Instagram, Facebook, Bluesky, Threads, Mastodon, TikTok, YouTube, LinkedIn, Tumblr, Reddit, DeviantArt, Patreon, Ko-fi, link-in-bio pages, and never X (Twitter). You may read those to find the person's own site, but if social accounts are all they have, give url null. Never give a meme maker or meme generator site, or a stock photo site. Never give a fan wiki, an aggregator or reposting site, a store or merchandise listing, a quote collection, a news article about them, or a search page. Prefer the shortest URL that is clearly theirs (the home page, not one comic). Answer found false (which means: credit no one) when the name is too common or vague to tell who is meant; when the evidence doesn't really name a maker; when it is a meme generator, app or sharing site where anyone makes or posts memes (Imgflip, Mematic, Kapwing, iFunny, 9GAG, Reddit, Imgur and the like); when it is a stock photo site or agency (Shutterstock, Getty Images, iStock, Adobe Stock, Alamy, Unsplash, Pexels and the like) or a photographer credited through one; or when it is the handle or page of an anonymous account on Tumblr, Facebook, Instagram, TikTok, Reddit or similar that collects or reposts memes rather than an identifiable creator (a person known by name, or an established webcomic, artist or writer). A creator who simply posts on those networks under their own name or a well-known creator handle is fine. Use web search to confirm; don't rely on memory alone.
-
-notable: true when the maker is widely known beyond their own followers: they have an English Wikipedia article, or are a well-known author, cartoonist, comedian, public figure, webcomic or publication. A maker with no site of their own is credited by name only when notable is true; otherwise no one is credited. Historical figures are notable.
-
-kind is one of: webcomic, artist, author, historical, publication, other. name is how the credit names the source (the comic's title for a webcomic). person_name is the person behind a webcomic or publication when known, else null.
-
-Reply with ONLY one JSON object, no other text:
-{"found": true, "name": "...", "person_name": null, "kind": "webcomic", "url": "https://...", "notable": true, "confidence": "high", "reason": "one sentence on how you know"}
-confidence is high, medium or low.`;
 
 /**
  * Ask Claude, with web search, for a source's own site. Not callTool: that
@@ -262,7 +245,7 @@ export async function resolveSource({ hint, altText = '', apiKey, model = DEFAUL
   let body;
   // A long search can pause the turn (stop_reason pause_turn): send it back to let Claude finish.
   for (let turn = 0; turn <= LOOKUP_CONTINUATIONS; turn++) {
-    body = await post({ apiKey, fetchImpl, attempts, retryDelayMs, payload: { model, max_tokens: 2000, system: RESOLVE_SYSTEM, messages, tools } });
+    body = await post({ apiKey, fetchImpl, attempts, retryDelayMs, payload: { model, max_tokens: 2000, system: currentPrompts().system.source_resolve, messages, tools } });
     try {
       await onUsage?.({ model, usage: body.usage });
     } catch {
@@ -430,6 +413,7 @@ export async function lookUpAgain(db, key) {
  */
 export async function resolvePending(env, { limit = 3, retryFailed = false, resolve = resolveSource, check = checkUrl } = {}) {
   const db = env.DB;
+  await loadPrompts(db);
   const summary = { looked_up: 0, direct: 0, reused: 0, proposed: 0, credited: 0, dropped: 0, failed: [] };
   try {
     if (retryFailed) {
@@ -545,6 +529,7 @@ export async function resolvePending(env, { limit = 3, retryFailed = false, reso
  */
 export async function scanSources(env, { limit = SCAN_BATCH_MAX, detect = imageDetector(env) } = {}) {
   const db = env.DB;
+  await loadPrompts(db);
   const { results: posts } = await db
     .prepare(
       `SELECT p.id, p.alt_text, p.thumb_key, p.image_key FROM xm_post p
@@ -710,6 +695,7 @@ const RECHECK_REASON = 'Re-checked under the current rules: no site of its own a
  */
 export async function auditSources(env, { limit = 2, resolve = resolveSource, check = checkUrl } = {}) {
   const db = env.DB;
+  await loadPrompts(db);
   const out = { dropped: 0, removed: 0, delinked: 0, rechecked: 0, remaining: 0 };
   try {
     // Waiting names.

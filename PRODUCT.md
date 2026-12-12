@@ -29,7 +29,7 @@ Every meme is explained and findable. Each one has a title and description in a 
 
 ## Brand Commitments
 - The name is "Xennial Memes", shown as a text wordmark today.
-- The site voice is defined in `src/voice.js`: dry, self-aware, specific, "we" not "they". Interface copy should keep it.
+- The site voice (dry, self-aware, specific, "we" not "they") is stored in D1 with the other AI instructions, not in this repo. Interface copy should keep it.
 - Page addresses (`/p/<slug>`) and image addresses (`/i/<file>`) must not change, so search rankings and shared links keep working.
 - Core features stay: the mosaic grid, Topics and tag pages, favorites, comments, login, the Admin tools and the share buttons.
 

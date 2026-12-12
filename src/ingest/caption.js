@@ -5,10 +5,10 @@
  */
 import { bytesToBase64, normalizeTag, slugify } from '../lib/util.js';
 import { CATEGORIES, normalizeCategory } from '../lib/tags.js';
-import { SOURCE_HINT_SCHEMA, SOURCE_RULES, normalizeHint } from '../lib/sources.js';
+import { SOURCE_HINT_SCHEMA, normalizeHint } from '../lib/sources.js';
 
 import { callTool, DEFAULT_MODEL } from './claude.js';
-import { VOICE } from '../voice.js';
+import { currentPrompts } from '../lib/prompts.js';
 
 export { DEFAULT_MODEL };
 
@@ -57,16 +57,7 @@ const TOOL = {
   }
 };
 
-const SYSTEM = `You write metadata for xennialmemes.com, a site of memes for Xennials: people born roughly 1977-1983 who had an analog childhood and a digital adulthood. For each image you get, reply with its metadata as JSON.
-
-Alt text is for blind and low-vision readers: describe the picture plainly and transcribe all visible text word for word, in reading order. Never guess at people's identities unless the image itself names them; describe them instead. The title and description are what visitors read, so write them in the site voice below, while still naming the specific cultural reference (a show, toy, game, technology, product) so the page can be found in search. The file name and tags are for search and browsing: plain words people would actually search. Everything must stay accurate to the image.
-
-Tags are how visitors browse the site, so they must be consistent. Prefer one specific tag (the exact show, toy, game or gadget) plus one or two broader themes over many near-synonyms. Never use "meme", "funny", "xennial", "nostalgia" or a bare decade by itself as a tag: every meme here is all of those. Categories: ${CATEGORIES.map((c) => `${c.id} (${c.label})`).join(', ')}.
-
-${SOURCE_RULES}
-
-The site voice, for titles and descriptions only:
-${VOICE}`;
+// The instructions (with the site voice) are stored in D1: src/lib/prompts.js, key "caption".
 
 /** Tags that would apply to every post, so they help nobody browse. */
 const BANNED_TAGS = new Set(['meme', 'memes', 'funny', 'humor', 'xennial', 'xennials', 'nostalgia', 'retro', '80s', '90s', '1980s', '1990s']);
@@ -120,8 +111,9 @@ export function normalizeCaption(input, { fallbackName = 'meme' } = {}) {
  * @param {Array}  [args.vocab]     existing tags, so Claude reuses them instead of inventing synonyms
  * @param {string[]} [args.sources] names of sources already in the registry, so Claude spells them the same way
  * @param {string} [args.fresh]     the per-call variety note from src/voice.js (newest memes, references to consider)
+ * @param {object} [args.prompts]   the AI instructions (src/lib/prompts.js); the loaded set by default
  */
-export async function captionImage({ bytes, mimeType, hint, vocab = [], added = [], sources = [], fresh = '', apiKey, model = DEFAULT_MODEL, fetchImpl = fetch, onUsage }) {
+export async function captionImage({ bytes, mimeType, hint, vocab = [], added = [], sources = [], fresh = '', apiKey, model = DEFAULT_MODEL, fetchImpl = fetch, onUsage, prompts = currentPrompts() }) {
   // The instructions and the tag list come first and are the same for every meme in a run, so
   // Claude can cache them (cache_control marks the end of the shared part); the image and note differ.
   const content = [];
@@ -140,6 +132,6 @@ export async function captionImage({ bytes, mimeType, hint, vocab = [], added = 
         : 'Describe this meme.'
     }
   );
-  const input = await callTool({ apiKey, model, system: SYSTEM, content, tool: TOOL, fetchImpl, cache: true, onUsage });
+  const input = await callTool({ apiKey, model, system: prompts.system.caption, content, tool: TOOL, fetchImpl, cache: true, onUsage });
   return normalizeCaption(input, { fallbackName: hint });
 }

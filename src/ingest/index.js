@@ -15,6 +15,7 @@ import { createDriveClient, getAccessToken, parseServiceAccount } from './drive.
 import { captionImage } from './caption.js';
 import { freshnessNote } from '../voice.js';
 import { modelFor } from './claude.js';
+import { loadPrompts } from '../lib/prompts.js';
 import { usageRecorder } from '../lib/usage.js';
 import { EXTENSION_FOR_MIME, imageSize } from '../lib/util.js';
 import {
@@ -144,6 +145,10 @@ export async function runIngest(env, { limit, drive: driveOverride, caption = ca
   );
   const batch = fresh.slice(0, Number(limit ?? env.INGEST_BATCH ?? 5));
 
+  // The instructions come from D1 (src/lib/prompts.js). Without them, stop before any meme is captioned:
+  // the files stay new and are picked up once the prompts are uploaded.
+  if (batch.length) await loadPrompts(db);
+
   // The tag vocabulary is shared with Claude and grows as this run adds tags.
   const tagging = batch.length ? await startTagging(db) : null;
   const dupes = batch.length ? { index: await loadHashIndex(db), hasher, maxDistance: Number(env.DUP_DISTANCE) || DEFAULT_DISTANCE, held } : null;
@@ -173,7 +178,7 @@ export async function runIngest(env, { limit, drive: driveOverride, caption = ca
 
 async function startTagging(db) {
   const vocab = await vocabulary(db);
-  // The newest memes, so each new caption can steer clear of what they just said (src/voice.js).
+  // The newest memes, so each new caption can steer clear of what they just said (src/voice.js freshnessNote).
   const { results: recent } = await db.prepare("SELECT title, description FROM xm_post WHERE status = 'published' ORDER BY id DESC LIMIT 10").all();
   // Known sources (src/lib/sources.js): Claude spells them consistently, and a match is credited at once.
   return { vocab, base: [...vocab], aliases: await aliasMap(db), recent, sources: await listSources(db) };
