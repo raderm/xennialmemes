@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
-import { packageSkill, poolFromShelf, readVoiceSource, siteVoiceFrom } from '../scripts/voiceSource.js';
+import { packageSkill, parseCsv, poolFromCsv, readVoiceSource, siteVoiceFrom } from '../scripts/voiceSource.js';
 import { buildPrompts, checkPrompts } from '../src/lib/prompts.js';
 import { TEST_PROMPT_BODIES } from './fixtures/prompts.js';
 
@@ -23,15 +23,12 @@ const WORN = JSON.stringify([
   { label: 'aches', pattern: '\\\\bknees?\\\\b', flags: 'i' },
   { label: 'money', pattern: '\\\\bmortgages?\\\\b', flags: 'i' }
 ]);
-const SHELF = `# The shelf
-Intro paragraph, not a shelf.
-
-## Movies (staff picks)
-Movie A, Movie B, Movie C.
-
-## News
-The Berlin Wall, Y2K.
-> Quiet context only: Something Sad.
+const SHELF = `shelf,item,sampled,note
+Movies,Movie A,yes,
+Movies,"Movie B, the sequel",yes,a note
+News,The Berlin Wall,yes,
+News,"""Y2K"" panic",yes,
+News,Something Sad,no,Quiet context only
 `;
 
 function folder(files) {
@@ -42,7 +39,7 @@ function folder(files) {
   }
   return dir;
 }
-const good = () => folder({ 'SKILL.md': SKILL, 'README.md': 'repo readme', 'references/worn-out.json': WORN, 'references/shelf.md': SHELF, 'references/extra.md': 'x' });
+const good = () => folder({ 'SKILL.md': SKILL, 'README.md': 'repo readme', 'references/worn-out.json': WORN, 'references/shelf.csv': SHELF, 'references/extra.md': 'x' });
 
 test('the site voice is only the marked section of SKILL.md', () => {
   assert.equal(siteVoiceFrom(SKILL), 'Site voice. Rest these: aches; money.');
@@ -50,8 +47,18 @@ test('the site voice is only the marked section of SKILL.md', () => {
   assert.throws(() => siteVoiceFrom(`${SKILL}\n<!-- site-voice:start -->`), /exactly one/);
 });
 
-test('the reference pool comes from shelf.md, leaving out notes and intro text', () => {
-  assert.deepEqual(poolFromShelf(SHELF), { Movies: ['Movie A', 'Movie B', 'Movie C'], News: ['The Berlin Wall', 'Y2K'] });
+test('the reference pool comes from shelf.csv, leaving out unsampled rows', () => {
+  assert.deepEqual(poolFromCsv(SHELF), { pool: { Movies: ['Movie A', 'Movie B, the sequel'], News: ['The Berlin Wall', '"Y2K" panic'] }, problems: [] });
+  // Spreadsheet apps save with CRLF, a byte-order mark and columns in their own order.
+  assert.deepEqual(poolFromCsv('\uFEFFitem,sampled,shelf\r\nMovie A,YES,Movies\r\n\r\nGame A,yes,Games\r\n').pool, { Movies: ['Movie A'], Games: ['Game A'] });
+  assert.deepEqual(parseCsv('a,"b\nc",d'), [['a', 'b\nc', 'd']]);
+});
+
+test('shelf.csv problems are reported by line', () => {
+  assert.match(poolFromCsv('shelf,item\nMovies,A\n').problems.join(), /no "sampled" column/);
+  const { problems } = poolFromCsv('shelf,item,sampled\nMovies,,yes\nMovies,B,maybe\n');
+  assert.match(problems[0], /line 2: needs both/);
+  assert.match(problems[1], /line 3 \(B\): sampled must be yes or no/);
 });
 
 test('a skill folder becomes the three voice prompts, and they load with the rest', () => {
@@ -67,9 +74,9 @@ test('a skill folder becomes the three voice prompts, and they load with the res
 
 test('the folder is checked: a missing clone, a motif the voice never names, a voice too long', () => {
   assert.match(readVoiceSource('/nonexistent/xennial-voice').problems[0], /git clone/);
-  const unnamed = folder({ 'SKILL.md': SKILL.replace('money', 'cash'), 'references/worn-out.json': WORN, 'references/shelf.md': SHELF + '\n## Games\nGame A.\n' });
+  const unnamed = folder({ 'SKILL.md': SKILL.replace('money', 'cash'), 'references/worn-out.json': WORN, 'references/shelf.csv': SHELF + 'Games,Game A,yes,\n' });
   assert.match(readVoiceSource(unnamed).problems.join(), /"money" isn't named/);
-  const long = folder({ 'SKILL.md': SKILL.replace('Site voice.', 'x'.repeat(10001)), 'references/worn-out.json': WORN, 'references/shelf.md': SHELF });
+  const long = folder({ 'SKILL.md': SKILL.replace('Site voice.', 'x'.repeat(10001)), 'references/worn-out.json': WORN, 'references/shelf.csv': SHELF });
   assert.match(readVoiceSource(long).problems.join(), /keep it under 10000/);
 });
 
@@ -85,6 +92,6 @@ test('the .skill package holds SKILL.md and references/ in one folder, without t
     files[name] = inflateRawSync(zip.subarray(at + 30 + nameLength, at + 30 + nameLength + size)).toString();
     at += 30 + nameLength + size;
   }
-  assert.deepEqual(Object.keys(files).sort(), ['xennial-voice/SKILL.md', 'xennial-voice/references/extra.md', 'xennial-voice/references/shelf.md', 'xennial-voice/references/worn-out.json']);
+  assert.deepEqual(Object.keys(files).sort(), ['xennial-voice/SKILL.md', 'xennial-voice/references/extra.md', 'xennial-voice/references/shelf.csv', 'xennial-voice/references/worn-out.json']);
   assert.equal(files['xennial-voice/SKILL.md'], SKILL);
 });
