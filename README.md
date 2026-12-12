@@ -515,7 +515,7 @@ If something breaks after a deploy, set `CSP_MODE` to `"report-only"` in wrangle
 The voice rations motifs the site has leaned on too often, and asks for outside references only when one fits a meme precisely. Three things steer variety on every caption and rewrite (`src/voice.js`):
 
 - The **worn-out list** (`references/worn-out.json` in the voice repo, see [AI instructions](#ai-instructions)): the rationed motifs and the patterns that recognise them. Edit it when another motif wears thin.
-- The **reference pool** (`references/shelf.md` in the voice repo): shelves of shared references. Each call is shown five at random as possibilities, not requirements.
+- The **reference pool** (`references/shelf.csv` in the voice repo, a spreadsheet): shelves of shared references. Each call is shown five at random as possibilities, not requirements.
 - `freshnessNote()`: each call also sees the ten newest memes (including ones captioned earlier in the same run) and is told not to echo them, and which worn motifs they already use. It is sent after the cached part of the prompt, so caching still works; it adds a few hundred input tokens per call.
 
 On `/admin/rewrites`, **Freshen repetitive** proposes new text for memes whose title or description uses a worn motif, including ones already rewritten (never hand-edited ones). Nothing changes until you apply a proposal.
@@ -536,7 +536,7 @@ The site builds three prompts from it (`scripts/voiceSource.js`):
 |---|---|
 | `voice` | The part of `SKILL.md` between `<!-- site-voice:start -->` and `<!-- site-voice:end -->`, placed into other prompts as `{{voice}}`. At most 10,000 characters, since it's sent with every caption |
 | `voice_worn_out` | `references/worn-out.json`: `[{ "label", "pattern", "flags" }]`. Each label must also appear in the marked section |
-| `voice_reference_pool` | `references/shelf.md`: each `##` heading is a shelf, each plain line under it a comma-separated list; lines starting with `>` are notes and are never sampled |
+| `voice_reference_pool` | `references/shelf.csv`: one reference per row, with columns `shelf`, `item`, `sampled` (`no` keeps an item out) and `note`. Edit it in any spreadsheet app and save as CSV |
 
 **The system prompts** are files in `private/prompts/`:
 

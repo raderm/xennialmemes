@@ -24,7 +24,7 @@ export const VOICE_KEYS = ['voice', 'voice_worn_out', 'voice_reference_pool'];
 export const PROMPT_FILES = {
   voice: 'SKILL.md, site-voice section',
   voice_worn_out: 'references/worn-out.json',
-  voice_reference_pool: 'references/shelf.md',
+  voice_reference_pool: 'references/shelf.csv',
   source_rules: 'source-rules.md',
   caption: 'caption.md',
   rewrite: 'rewrite.md',

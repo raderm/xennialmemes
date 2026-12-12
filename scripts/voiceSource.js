@@ -5,9 +5,8 @@
 
     voice                 the part of SKILL.md between the site-voice markers
     voice_worn_out        references/worn-out.json
-    voice_reference_pool  references/shelf.md: each "## " heading is a shelf,
-                          each plain line under it a comma-separated list;
-                          lines starting with ">" are notes, never sampled
+    voice_reference_pool  references/shelf.csv: one reference per row, with
+                          its shelf; rows with sampled = no are left out
 
   Also packages the folder as a .skill file to upload to a Claude account.
 */
@@ -32,25 +31,53 @@ export function siteVoiceFrom(skillMd) {
   return text.slice(from, to).trim();
 }
 
-/** { shelf: [items] } from shelf.md. */
-export function poolFromShelf(shelfMd) {
-  const pool = {};
-  let shelf = null;
-  for (const raw of String(shelfMd).split('\n')) {
-    const line = raw.trim();
-    if (line.startsWith('## ')) {
-      shelf = line.slice(3).replace(/\s*\(.*\)\s*$/, '').trim();
-      pool[shelf] = [];
-      continue;
-    }
-    if (!shelf || !line || line.startsWith('>') || line.startsWith('#')) continue;
-    for (const item of line.replace(/\.$/, '').split(/,\s+/)) {
-      const value = item.trim();
-      if (value) pool[shelf].push(value);
-    }
+/** Rows of a CSV file (RFC 4180: quoted fields may hold commas, quotes as "" and line breaks). */
+export function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let quoted = false;
+  const src = String(text).replace(/^\uFEFF/, '');
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      if (c === '"' && src[i + 1] === '"') (field += '"'), i++;
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') row.push(field), (field = '');
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && src[i + 1] === '\n') i++;
+      row.push(field), rows.push(row), (row = []), (field = '');
+    } else field += c;
   }
-  for (const key of Object.keys(pool)) if (!pool[key].length) delete pool[key];
-  return pool;
+  if (field || row.length) row.push(field), rows.push(row);
+  return rows.filter((r) => r.some((f) => f.trim()));
+}
+
+/**
+ * { pool: { shelf: [items] }, problems } from shelf.csv. Columns (by name, any order): shelf, item,
+ * sampled (yes or no; no keeps the item out of the pool), note (ignored here).
+ */
+export function poolFromCsv(csvText) {
+  const [header = [], ...rows] = parseCsv(csvText);
+  const col = Object.fromEntries(header.map((h, i) => [h.trim().toLowerCase(), i]));
+  const problems = [];
+  for (const name of ['shelf', 'item', 'sampled']) if (!(name in col)) problems.push(`references/shelf.csv has no "${name}" column`);
+  if (problems.length) return { pool: {}, problems };
+  const pool = {};
+  rows.forEach((r, i) => {
+    const line = i + 2;
+    const shelf = String(r[col.shelf] ?? '').trim();
+    const item = String(r[col.item] ?? '').trim();
+    const sampled = String(r[col.sampled] ?? '').trim().toLowerCase();
+    if (!shelf || !item) return void problems.push(`references/shelf.csv line ${line}: needs both a shelf and an item`);
+    if (!['yes', 'no'].includes(sampled)) return void problems.push(`references/shelf.csv line ${line} (${item}): sampled must be yes or no`);
+    if (sampled === 'no') return;
+    const list = (pool[shelf] ??= []);
+    if (!list.includes(item)) list.push(item);
+  });
+  return { pool, problems };
 }
 
 /**
@@ -71,7 +98,7 @@ export function readVoiceSource(dir = VOICE_DIR) {
   } catch (err) {
     problems.push(err.message);
   }
-  for (const name of ['references/worn-out.json', 'references/shelf.md']) if (!existsSync(file(name))) problems.push(`No ${file(name)}`);
+  for (const name of ['references/worn-out.json', 'references/shelf.csv']) if (!existsSync(file(name))) problems.push(`No ${file(name)}`);
   if (problems.length) return { bodies, problems };
 
   bodies.voice_worn_out = readFileSync(file('references/worn-out.json'), 'utf8').trim();
@@ -84,8 +111,10 @@ export function readVoiceSource(dir = VOICE_DIR) {
   } catch {
     // checkPrompts reports bad JSON.
   }
-  const pool = poolFromShelf(readFileSync(file('references/shelf.md'), 'utf8'));
-  if (Object.keys(pool).length < 2) problems.push('references/shelf.md has fewer than two shelves');
+  const shelf = poolFromCsv(readFileSync(file('references/shelf.csv'), 'utf8'));
+  problems.push(...shelf.problems);
+  const pool = shelf.pool;
+  if (!shelf.problems.length && Object.keys(pool).length < 2) problems.push('references/shelf.csv has fewer than two shelves with sampled items');
   bodies.voice_reference_pool = JSON.stringify(pool, null, 2);
   return { bodies, problems };
 }
