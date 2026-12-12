@@ -1539,7 +1539,11 @@
     return;
   }
 
-  state.id = window.engine9Id.mount({ core: { apiUrl: '/api', publicApiKey: cfg.publicKey } });
+  state.id = window.engine9Id.mount({
+    core: { apiUrl: '/api', publicApiKey: cfg.publicKey },
+    // Accept a Delegate sign-in up to 30 days old, so returning members aren't sent back to Google every 8 hours.
+    maxAge: 30 * 24 * 60 * 60
+  });
   state.widget = window.engine9Id.loginWidget({
     id: state.id,
     siteName: cfg.siteName,

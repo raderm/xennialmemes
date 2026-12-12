@@ -1,4 +1,4 @@
-/* @engine9/id 1.11.0 (7e2964f), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
+/* @engine9/id 1.19.0 (6169bc8), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
 export class DelegateIdentityError extends Error {
     code;
     details;
@@ -12,6 +12,18 @@ export class DelegateIdentityError extends Error {
 export const STATE_MISMATCH = 'state_mismatch';
 export function isStateMismatch(error) {
     return error instanceof DelegateIdentityError && error.code === STATE_MISMATCH;
+}
+export const SITE_KEY_REJECTED = 'site_key_rejected';
+export const LOGIN_STOPS = [
+    'login_reassigned',
+    'login_locked',
+    'sign_in_off'
+];
+export function isLoginStop(error) {
+    return error instanceof DelegateIdentityError && LOGIN_STOPS.includes(error.code);
+}
+export function isSiteKeyRejected(error) {
+    return error instanceof DelegateIdentityError && error.code === SITE_KEY_REJECTED;
 }
 const DELEGATE_ERROR_TEXT = {
     interaction_required: 'Delegate needs the User to sign in or choose what to share, and prompt=none does not allow that.',

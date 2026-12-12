@@ -1,4 +1,4 @@
-/* @engine9/id 1.11.0 (7e2964f), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
+/* @engine9/id 1.19.0 (6169bc8), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
 import { createEngine9Id } from './client.js';
 import { isStateMismatch } from './errors.js';
 import { describeLevel, meetsGate, meetsLevel } from './levels.js';
@@ -9,10 +9,12 @@ export const CONTENT_ATTRIBUTES = {
     login: 'data-e9-login',
     logout: 'data-e9-logout',
     changeDelegate: 'data-e9-change-delegate',
+    reason: 'data-e9-reason',
     fields: 'data-e9-fields',
     optionalFields: 'data-e9-optional-fields',
     prompt: 'data-e9-prompt',
     loginLevel: 'data-e9-login-level',
+    loginProviders: 'data-e9-login-providers',
     field: 'data-e9-field',
     level: 'data-e9-level',
     state: 'data-e9-state'
@@ -35,6 +37,10 @@ function parseFields(raw) {
 function parseLoginLevel(raw) {
     const n = Number(raw);
     return raw !== null && (n === 2 || n === 3 || n === 4) ? n : undefined;
+}
+function parseLoginProviders(raw) {
+    const list = parseFields(raw);
+    return list ? list.join(',') : undefined;
 }
 function parsePrompt(raw) {
     if (raw === 'none' || raw === 'select' || raw === 'consent' || raw === 'login') {
@@ -114,6 +120,7 @@ export function bindContent(id, options = {}) {
                 optionalFields,
                 prompt,
                 loginLevel: parseLoginLevel(loginEl.getAttribute(CONTENT_ATTRIBUTES.loginLevel)),
+                loginProviders: parseLoginProviders(loginEl.getAttribute(CONTENT_ATTRIBUTES.loginProviders)),
                 mode: options.mode ?? 'popup'
             }).catch(onError);
             return;
@@ -122,10 +129,12 @@ export function bindContent(id, options = {}) {
         if (changeEl) {
             event.preventDefault();
             id.changeDelegateInfo({
+                reason: changeEl.getAttribute(CONTENT_ATTRIBUTES.reason) === 'access_denied' ? 'access_denied' : undefined,
                 minLevel: parseLevel(changeEl.getAttribute(CONTENT_ATTRIBUTES.changeDelegate)),
                 fields: parseFields(changeEl.getAttribute(CONTENT_ATTRIBUTES.fields)),
                 optionalFields: parseFields(changeEl.getAttribute(CONTENT_ATTRIBUTES.optionalFields)),
                 loginLevel: parseLoginLevel(changeEl.getAttribute(CONTENT_ATTRIBUTES.loginLevel)),
+                loginProviders: parseLoginProviders(changeEl.getAttribute(CONTENT_ATTRIBUTES.loginProviders)),
                 mode: options.mode ?? 'popup'
             }).catch(onError);
             return;
@@ -187,6 +196,8 @@ export function mount(options = {}) {
         requestIdentity: (opts)=>id.requestIdentity(opts),
         handleCallback: ()=>id.handleCallback(),
         ensureLevel: (n, opts)=>id.ensureLevel(n, opts),
+        signIn: (opts)=>id.signIn(opts),
+        finishSignIn: (opts)=>id.finishSignIn(opts),
         changeDelegateInfo: (opts)=>id.changeDelegateInfo(opts),
         logout: (opts)=>id.logout(opts),
         onChange: (cb)=>id.onChange(cb),

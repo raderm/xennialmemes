@@ -1,4 +1,4 @@
-/* @engine9/id 1.11.0 (7e2964f), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
+/* @engine9/id 1.19.0 (6169bc8), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
 export function meetsRequiredAuth(requiredAuth, identity) {
     if (!requiredAuth || typeof requiredAuth !== 'object') return true;
     if (requiredAuth.twoFactor === true && !identity?.auth?.two_factor) return false;

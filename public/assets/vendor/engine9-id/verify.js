@@ -1,4 +1,4 @@
-/* @engine9/id 1.11.0 (7e2964f), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
+/* @engine9/id 1.19.0 (6169bc8), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
 import { base64UrlToBytes, decodeJson, utf8ToBytes } from './base64url.js';
 import { DelegateIdentityError } from './errors.js';
 export const CLOCK_SKEW_SECONDS = 60;

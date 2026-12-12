@@ -1,21 +1,30 @@
-/* @engine9/id 1.11.0 (7e2964f), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
+/* @engine9/id 1.19.0 (6169bc8), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
 import { createEngine9Id } from './client.js';
-import { DelegateIdentityError, insecureDomainMessage, isStateMismatch } from './errors.js';
+import { DelegateIdentityError, insecureDomainMessage, isLoginStop, isSiteKeyRejected, isStateMismatch } from './errors.js';
 import { describeLevel } from './levels.js';
 import { meetsRequiredAuth } from './roles.js';
 import { DEFAULT_DELEGATE_URL } from './types.js';
-import { isInsecureUrl, trimSlash } from './url.js';
+import { isInsecureUrl, parseDelegateCallback, trimSlash } from './url.js';
 const DEFAULT_LABELS = {
     login: 'Login',
+    loggingIn: 'Logging in…',
     title: 'Log in to {site}',
     signedInTitle: 'Signed in to {site}',
     google: 'Log in with Google',
     googleOrEmail: 'Log in with Google or email',
+    providers: 'Log in with Google or Facebook',
+    providersOrEmail: 'Log in with Google, Facebook, or email',
     switchEmail: 'Switch email',
     role: 'Role',
     chooseRole: 'Choose a role',
     logout: 'Log out',
-    logoutDelegate: 'Also sign out of Delegate in this browser'
+    logoutDelegate: 'Also sign out of Delegate in this browser',
+    loginReassigned: "This address signs in to an account here through a different Delegate account. Ask the site's administrator.",
+    loginLocked: "This sign-in is turned off. Ask the site's administrator.",
+    signInOff: "This site does not have sign-in yet. If you run it, add the login plugin: npx e9core upgrade --plugin @engine9/schemas/login",
+    differentAddress: 'Sign in with a different address',
+    addAddress: 'Add a sign-in address',
+    stopUsing: 'Stop signing in with {email}'
 };
 const FIELD_NAMES = {
     display_name: 'name',
@@ -53,6 +62,14 @@ button:disabled { cursor: default; opacity: .55; }
   background: var(--e9-bg); color: var(--e9-fg);
 }
 .trigger:hover { background: var(--e9-surface); }
+.trigger[aria-busy="true"] { cursor: progress; }
+.spin {
+  flex: none; width: .9em; height: .9em; border-radius: 50%;
+  border: 2px solid var(--e9-border); border-top-color: var(--e9-accent);
+  animation: e9-spin .8s linear infinite;
+}
+@keyframes e9-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
 .trigger .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pill {
   flex: none; font-size: .72em; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
@@ -135,13 +152,18 @@ function resolveTarget(target) {
 function defaultOnError(error) {
     if (typeof console !== 'undefined') console.warn('[engine9/id]', error);
 }
+function offersFacebook(providers) {
+    if (!providers) return false;
+    const list = Array.isArray(providers) ? providers : providers.split(',');
+    return list.some((name)=>name.trim().toLowerCase() === 'facebook');
+}
 function signInBrand(options) {
     return options.brand ?? (options.siteName ? {
         name: options.siteName
     } : undefined);
 }
 function pickConfig(options) {
-    const { provider, delegateUrl, domain, storage, core, fetchImpl, debug, loginLevel } = options;
+    const { provider, delegateUrl, domain, storage, core, fetchImpl, debug, loginLevel, loginProviders, warn } = options;
     return {
         provider,
         delegateUrl,
@@ -151,11 +173,12 @@ function pickConfig(options) {
         fetchImpl,
         debug,
         loginLevel,
+        loginProviders,
+        warn,
         brand: signInBrand(options)
     };
 }
 export function loginWidget(options = {}) {
-    const ownsClient = !options.id;
     const id = options.id ?? createEngine9Id(pickConfig(options));
     const labels = {
         ...DEFAULT_LABELS,
@@ -168,22 +191,28 @@ export function loginWidget(options = {}) {
     const siteName = options.siteName ?? (typeof location !== 'undefined' ? location.hostname : 'this site');
     const insecurePage = typeof location !== 'undefined' && isInsecureUrl(location.href) ? location.href : null;
     const minLevel = Math.max(1, options.minLevel ?? 1);
+    const redirect = options.mode !== 'popup';
     const request = {
         minLevel,
         maxLevel: options.maxLevel,
         fields: options.fields,
         optionalFields: options.optionalFields,
         loginLevel: options.loginLevel,
+        loginProviders: options.loginProviders,
         brand: signInBrand(options),
-        mode: 'popup'
+        mode: redirect ? 'redirect' : 'popup'
     };
+    const returning = typeof location !== 'undefined' && Boolean(parseDelegateCallback()?.token);
     const state = {
         user: options.user,
         role: options.role ?? options.user?.role ?? null,
-        busy: null,
+        busy: returning ? labels.loggingIn : null,
         status: null,
-        logoutDelegate: options.logoutDelegate === true
+        logoutDelegate: options.logoutDelegate === true,
+        stop: null,
+        retireOffer: null
     };
+    const coreCookie = id.core?.session === 'cookie';
     const host = document.createElement('span');
     host.className = 'e9-login-widget';
     host.dataset.theme = options.theme ?? 'auto';
@@ -220,10 +249,13 @@ export function loginWidget(options = {}) {
         });
     const site = (text)=>text.replace(/\{site\}/g, siteName);
     const renderTrigger = (v)=>{
-        host.dataset.state = v.signedIn ? 'signed-in' : 'signed-out';
+        const loggingIn = !v.signedIn && Boolean(state.busy);
+        trigger.disabled = redirect && loggingIn;
+        trigger.setAttribute('aria-busy', String(loggingIn));
+        host.dataset.state = v.signedIn ? 'signed-in' : loggingIn ? 'logging-in' : 'signed-out';
         host.dataset.role = v.signedIn ? state.role ?? '' : '';
         if (!v.signedIn) {
-            trigger.innerHTML = esc(labels.login);
+            trigger.innerHTML = loggingIn ? `<span class="spin" aria-hidden="true"></span><span>${esc(labels.loggingIn)}</span>` : esc(labels.login);
             trigger.title = '';
             return;
         }
@@ -245,8 +277,24 @@ export function loginWidget(options = {}) {
             'email'
         ]).map((f)=>FIELD_NAMES[f] ?? f);
         const level = describeLevel(minLevel);
-        const loginText = options.loginLevel === 2 ? labels.googleOrEmail : labels.google;
-        return `<p class="muted">${esc(siteName)} asks Delegate for your ${esc(listText(asked))}` + (minLevel >= 2 ? ` at Level ${minLevel} (${esc(level.name)})` : '') + `.</p>` + `<button class="btn primary" type="button" data-action="login">${options.loginLevel === 2 ? '' : GOOGLE_ICON}<span>${esc(loginText)}</span></button>` + `<p class="fine">Delegate opens a window to sign you in, then brings you back here.</p>`;
+        const withEmail = options.loginLevel === 2;
+        const withFacebook = offersFacebook(options.loginProviders);
+        const loginText = withFacebook ? withEmail ? labels.providersOrEmail : labels.providers : withEmail ? labels.googleOrEmail : labels.google;
+        return `<p class="muted">${esc(siteName)} asks Delegate for your ${esc(listText(asked))}` + (minLevel >= 2 ? ` at Level ${minLevel} (${esc(level.name)})` : '') + `.</p>` + `<button class="btn primary" type="button" data-action="login">${withEmail || withFacebook ? '' : GOOGLE_ICON}<span>${esc(loginText)}</span></button>` + `<p class="fine">${redirect ? 'Delegate signs you in, then brings you back here.' : 'Delegate opens a window to sign you in, then brings you back here.'}</p>`;
+    };
+    const stopBody = ()=>{
+        const stop = state.stop;
+        if (!stop) return '';
+        let text;
+        if (stop.code === 'login_reassigned') text = labels.loginReassigned;
+        else if (stop.code === 'sign_in_off') text = labels.signInOff;
+        else text = labels.loginLocked;
+        if (stop.code === 'sign_in_off') return `<p class="refused" role="alert">${esc(text)}</p>`;
+        return `<p class="refused" role="alert">${esc(text)}</p>` + `<button class="btn primary" type="button" data-action="different-address">${esc(labels.differentAddress)}</button>`;
+    };
+    const addressSection = ()=>{
+        if (!coreCookie) return '';
+        return `<section><h3>Sign-in addresses</h3>` + `<button class="btn" type="button" data-action="add-address">${esc(labels.addAddress)}</button>` + `<p class="fine">Sign in to another email or Delegate account; both sign you in here after that.</p>` + (state.retireOffer ? `<button class="btn" type="button" data-action="retire-address">${esc(labels.stopUsing.replace(/\{email\}/g, state.retireOffer))}</button>` : '') + `</section>`;
     };
     const rolesSection = (v)=>{
         if (!roles.length) return '';
@@ -269,7 +317,7 @@ export function loginWidget(options = {}) {
         const role = currentRole();
         const below = v.level < minLevel;
         const ask = options.logoutDelegate === 'ask';
-        return `<div class="card"><div class="email">${esc(v.email ?? 'Signed in')}</div>` + `<div class="fine">Level ${v.level} · ${esc(level.name)}${role ? ` · ${esc(role.name)}` : ''}</div></div>` + (below ? `<p class="muted">${esc(siteName)} needs Level ${minLevel} (${esc(describeLevel(minLevel).name)}).</p>` + `<button class="btn primary" type="button" data-action="login"><span>Confirm with Delegate</span></button>` : '') + `<section><h3>Email</h3>` + `<button class="btn" type="button" data-action="switch-email">${esc(labels.switchEmail)}</button>` + `<p class="fine">Pick another address, add one, or use a different Google account.</p></section>` + rolesSection(v) + `<section>` + (ask ? `<label class="check"><input type="checkbox" data-action="logout-delegate"${state.logoutDelegate ? ' checked' : ''}> ${esc(labels.logoutDelegate)}</label>` : '') + `<button class="btn" type="button" data-action="logout">${esc(labels.logout)}</button></section>`;
+        return `<div class="card"><div class="email">${esc(v.email ?? 'Signed in')}</div>` + `<div class="fine">Level ${v.level} · ${esc(level.name)}${role ? ` · ${esc(role.name)}` : ''}</div></div>` + (below ? `<p class="muted">${esc(siteName)} needs Level ${minLevel} (${esc(describeLevel(minLevel).name)}).</p>` + `<button class="btn primary" type="button" data-action="login"><span>Confirm with Delegate</span></button>` : '') + `<section><h3>Email</h3>` + `<button class="btn" type="button" data-action="switch-email">${esc(labels.switchEmail)}</button>` + `<p class="fine">Pick another address, add one, or use a different Google account.</p></section>` + addressSection() + rolesSection(v) + `<section>` + (ask ? `<label class="check"><input type="checkbox" data-action="logout-delegate"${state.logoutDelegate ? ' checked' : ''}> ${esc(labels.logoutDelegate)}</label>` : '') + `<button class="btn" type="button" data-action="logout">${esc(labels.logout)}</button></section>`;
     };
     const render = ()=>{
         const v = view();
@@ -277,7 +325,7 @@ export function loginWidget(options = {}) {
         const title = site(v.signedIn ? labels.signedInTitle : labels.title);
         const top = branding ? `<span class="brand">${DELEGATE_MARK}<span>Delegate</span></span>` : '';
         const foot = branding ? `<p class="foot">Sign-in by <a href="${esc(delegateBase)}" target="_blank" rel="noreferrer">Delegate</a></p>` : '';
-        dialog.innerHTML = `<div class="top">${top}<button class="x" type="button" data-action="close" aria-label="Close">×</button></div>` + `<h2 id="e9-title">${esc(title)}</h2>` + (v.signedIn ? signedInBody(v) : signedOutBody()) + `<p class="status${state.status?.kind === 'err' ? ' err' : ''}" role="status">${esc(state.busy ?? state.status?.text ?? '')}</p>` + foot;
+        dialog.innerHTML = `<div class="top">${top}<button class="x" type="button" data-action="close" aria-label="Close">×</button></div>` + `<h2 id="e9-title">${esc(title)}</h2>` + (state.stop ? stopBody() : v.signedIn ? signedInBody(v) : signedOutBody()) + `<p class="status${state.status?.kind === 'err' ? ' err' : ''}" role="status">${esc(state.busy ?? state.status?.text ?? '')}</p>` + foot;
         if (state.busy) {
             for (const el of Array.from(dialog.querySelectorAll('button, input'))){
                 if (el.dataset.action !== 'close') el.disabled = true;
@@ -294,6 +342,7 @@ export function loginWidget(options = {}) {
         if (code === 'level_unavailable') return `Delegate did not share what ${siteName} needs, so you are not logged in.`;
         if (code === 'invalid_domain') return `Delegate does not accept ${siteName} yet. The site operator needs to register it.`;
         if (isStateMismatch(error)) return 'That sign-in belonged to an earlier attempt. Log in again.';
+        if (isSiteKeyRejected(error)) return `${siteName} could not finish logging you in because of a problem with its setup. Logging in again will not help; the site operator needs to fix it.`;
         return error instanceof Error ? error.message : String(error);
     };
     const run = (busy, action)=>{
@@ -308,6 +357,11 @@ export function loginWidget(options = {}) {
             pending = Promise.reject(error);
         }
         return pending.catch((error)=>{
+            if (isLoginStop(error)) {
+                applyStop(error);
+                open();
+                return;
+            }
             state.status = {
                 text: describeError(error),
                 kind: 'err'
@@ -317,6 +371,14 @@ export function loginWidget(options = {}) {
             state.busy = null;
             render();
         });
+    };
+    const applyStop = (error)=>{
+        state.stop = {
+            code: error.code
+        };
+        state.user = null;
+        state.role = null;
+        state.status = null;
     };
     const afterIdentity = async (identity)=>{
         const user = await options.onLogin?.(identity, id.getToken());
@@ -332,14 +394,17 @@ export function loginWidget(options = {}) {
             };
         }
     };
-    const login = ()=>run('Waiting for Delegate…', async ()=>{
+    const login = ()=>run(redirect ? labels.loggingIn : 'Waiting for Delegate…', async ()=>{
             const identity = await id.requestIdentity(request);
             if (!identity) return;
             await afterIdentity(identity);
             if (!roles.length || state.role) close();
         });
     const switchEmail = ()=>run('Waiting for Delegate…', async ()=>{
-            const identity = await id.changeDelegateInfo(request);
+            const identity = await id.changeDelegateInfo({
+                ...request,
+                mode: 'popup'
+            });
             if (!identity) return;
             await afterIdentity(identity);
             const email = view().email;
@@ -348,6 +413,45 @@ export function loginWidget(options = {}) {
                 kind: 'ok'
             };
         });
+    const differentAddress = ()=>run('Waiting for Delegate…', async ()=>{
+            state.stop = null;
+            const identity = await id.changeDelegateInfo({
+                ...request,
+                mode: 'popup',
+                reason: 'access_denied',
+                loginLevel: request.loginLevel ?? 2
+            });
+            if (!identity) return;
+            await afterIdentity(identity);
+            if (!roles.length || state.role) close();
+        });
+    const addAddress = ()=>run('Waiting for Delegate…', async ()=>{
+            const old = view().email;
+            const identity = await id.changeDelegateInfo({
+                ...request,
+                mode: 'popup'
+            });
+            if (!identity) return;
+            await id.core.addAddress();
+            const added = identity.fields?.email ?? null;
+            state.retireOffer = old && added && old.toLowerCase() !== added.toLowerCase() ? old : null;
+            state.status = {
+                text: added ? `${added} now signs you in too.` : 'Added.',
+                kind: 'ok'
+            };
+        });
+    const retireAddress = ()=>{
+        const email = state.retireOffer;
+        if (!email) return Promise.resolve();
+        return run('Saving…', async ()=>{
+            await id.core.retireAddress(email);
+            state.retireOffer = null;
+            state.status = {
+                text: `${email} no longer signs you in.`,
+                kind: 'ok'
+            };
+        });
+    };
     const changeRole = (roleId)=>{
         if (roleId === state.role) return Promise.resolve();
         const role = roles.find((r)=>r.id === roleId);
@@ -375,6 +479,7 @@ export function loginWidget(options = {}) {
                 ended
             ]);
             close();
+            await options.onLoggedOut?.();
         });
     };
     const isOpen = ()=>dialog.open || dialog.hasAttribute('open');
@@ -394,6 +499,7 @@ export function loginWidget(options = {}) {
         if (typeof dialog.close === 'function') dialog.close();
         else dialog.removeAttribute('open');
         state.status = null;
+        state.stop = null;
     }
     const onDialogClick = (event)=>{
         if (event.target === dialog) {
@@ -420,6 +526,15 @@ export function loginWidget(options = {}) {
             case 'logout':
                 void logout();
                 break;
+            case 'different-address':
+                void differentAddress();
+                break;
+            case 'add-address':
+                void addAddress();
+                break;
+            case 'retire-address':
+                void retireAddress();
+                break;
         }
     };
     const onDialogChange = (event)=>{
@@ -428,17 +543,40 @@ export function loginWidget(options = {}) {
             state.logoutDelegate = target.checked;
         }
     };
-    trigger.addEventListener('click', open);
+    const onTrigger = ()=>{
+        if (redirect && !view().signedIn && !insecurePage) {
+            void login();
+            return;
+        }
+        open();
+    };
+    const onPageShow = (event)=>{
+        if (event.persisted && state.busy && redirect && !view().signedIn) {
+            state.busy = null;
+            render();
+        }
+    };
+    if (typeof window !== 'undefined') window.addEventListener('pageshow', onPageShow);
+    trigger.addEventListener('click', onTrigger);
     dialog.addEventListener('click', onDialogClick);
     dialog.addEventListener('change', onDialogChange);
     const unsubscribe = id.onChange(()=>{
         if (!state.busy) render();
     });
-    if (ownsClient) {
-        void id.handleCallback().then((identity)=>identity ? afterIdentity(identity) : undefined).catch((error)=>{
-            if (!isStateMismatch(error)) onError(error);
-        }).finally(render);
-    }
+    void id.handleCallback().then(async (identity)=>{
+        if (identity) await afterIdentity(identity);
+        if (identity && roles.length && !state.role && view().signedIn) open();
+    }).catch((error)=>{
+        if (isLoginStop(error)) {
+            applyStop(error);
+            open();
+            return;
+        }
+        if (!isStateMismatch(error)) onError(error);
+    }).finally(()=>{
+        if (returning) state.busy = null;
+        render();
+    });
     render();
     return {
         element: host,
@@ -455,7 +593,8 @@ export function loginWidget(options = {}) {
         },
         destroy () {
             unsubscribe();
-            trigger.removeEventListener('click', open);
+            if (typeof window !== 'undefined') window.removeEventListener('pageshow', onPageShow);
+            trigger.removeEventListener('click', onTrigger);
             dialog.removeEventListener('click', onDialogClick);
             dialog.removeEventListener('change', onDialogChange);
             host.remove();

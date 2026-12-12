@@ -9,7 +9,7 @@
  * CSP_MODE in wrangler.jsonc: "enforce" (default), "report-only" (the browser logs what it would
  * have blocked, in its console, and blocks nothing) or "off".
  */
-const DEFAULT_DELEGATE = 'https://delegate.engine9.ai';
+const DEFAULT_DELEGATE = 'https://delegate.network';
 const TURNSTILE = 'https://challenges.cloudflare.com';
 
 const originOf = (url, fallback) => {

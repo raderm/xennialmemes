@@ -1,4 +1,4 @@
-/* @engine9/id 1.11.0 (7e2964f), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
+/* @engine9/id 1.19.0 (6169bc8), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
 export function trimSlash(url) {
     return url.replace(/\/+$/, '');
 }
@@ -43,6 +43,11 @@ function fieldsParam(fields) {
     if (!fields) return undefined;
     return Array.isArray(fields) ? fields.join(',') : fields;
 }
+function providersParam(providers) {
+    if (!providers) return undefined;
+    const list = Array.isArray(providers) ? providers.join(',') : providers;
+    return list.trim() || undefined;
+}
 export function authorizeUrl(opts) {
     const base = opts.authorizeEndpoint ?? `${trimSlash(opts.delegateUrl)}/identity/authorize`;
     const url = new URL(base);
@@ -53,9 +58,13 @@ export function authorizeUrl(opts) {
     setOptional(url.searchParams, 'fields', fieldsParam(opts.fields));
     setOptional(url.searchParams, 'optional_fields', fieldsParam(opts.optionalFields));
     setOptional(url.searchParams, 'prompt', opts.prompt);
+    setOptional(url.searchParams, 'reason', opts.reason);
     setOptional(url.searchParams, 'login_level', opts.loginLevel);
+    setOptional(url.searchParams, 'login_providers', providersParam(opts.loginProviders));
     setBrand(url.searchParams, opts.brand);
+    setOptional(url.searchParams, 'login_hint', opts.loginHint?.trim());
     setOptional(url.searchParams, 'expires_in', opts.expiresIn);
+    setOptional(url.searchParams, 'max_age', opts.maxAge);
     setOptional(url.searchParams, 'nonce', opts.nonce);
     setOptional(url.searchParams, 'state', opts.state);
     setOptional(url.searchParams, 'response_mode', opts.responseMode);
@@ -70,9 +79,13 @@ export function bridgeUrl(opts) {
     setOptional(url.searchParams, 'fields', fieldsParam(opts.fields));
     setOptional(url.searchParams, 'optional_fields', fieldsParam(opts.optionalFields));
     setOptional(url.searchParams, 'prompt', opts.prompt);
+    setOptional(url.searchParams, 'reason', opts.reason);
     setOptional(url.searchParams, 'login_level', opts.loginLevel);
+    setOptional(url.searchParams, 'login_providers', providersParam(opts.loginProviders));
     setBrand(url.searchParams, opts.brand);
+    setOptional(url.searchParams, 'login_hint', opts.loginHint?.trim());
     setOptional(url.searchParams, 'expires_in', opts.expiresIn);
+    setOptional(url.searchParams, 'max_age', opts.maxAge);
     setOptional(url.searchParams, 'nonce', opts.nonce);
     setOptional(url.searchParams, 'state', opts.state);
     return url.toString();

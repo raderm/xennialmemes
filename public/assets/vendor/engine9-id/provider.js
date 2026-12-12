@@ -1,4 +1,4 @@
-/* @engine9/id 1.11.0 (7e2964f), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
+/* @engine9/id 1.19.0 (6169bc8), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
 import { defaultConfiguration, fetchDiscovery, fetchJwks } from './discovery.js';
 import { DEFAULT_DELEGATE_URL } from './types.js';
 import { authorizeUrl, bridgeUrl, logoutBridgeUrl, logoutUrl, trimSlash } from './url.js';
@@ -28,9 +28,13 @@ export function createDelegateProvider(options = {}) {
                 fields: opts.fields,
                 optionalFields: opts.optionalFields,
                 prompt: opts.prompt,
+                reason: opts.reason,
                 loginLevel: opts.loginLevel,
+                loginProviders: opts.loginProviders,
                 brand: opts.brand,
+                loginHint: opts.loginHint,
                 expiresIn: opts.expiresIn,
+                maxAge: opts.maxAge,
                 nonce: opts.nonce,
                 state: opts.state,
                 responseMode: opts.responseMode,
@@ -47,9 +51,13 @@ export function createDelegateProvider(options = {}) {
                 fields: opts.fields,
                 optionalFields: opts.optionalFields,
                 prompt: opts.prompt,
+                reason: opts.reason,
                 loginLevel: opts.loginLevel,
+                loginProviders: opts.loginProviders,
                 brand: opts.brand,
+                loginHint: opts.loginHint,
                 expiresIn: opts.expiresIn,
+                maxAge: opts.maxAge,
                 nonce: opts.nonce,
                 state: opts.state,
                 bridgeEndpoint: discovery.identity_bridge_endpoint

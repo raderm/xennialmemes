@@ -1,12 +1,13 @@
-/* @engine9/id 1.11.0 (7e2964f), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
-import { createCoreClient } from './core.js';
+/* @engine9/id 1.19.0 (6169bc8), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
+import { createCoreClient, CORE_MIN_LEVEL } from './core.js';
 import { DelegateIdentityError, delegateReturnedError, insecureDomainError, STATE_MISMATCH } from './errors.js';
 import { meetsGate, meetsLevel } from './levels.js';
 import { createDebugLog } from './log.js';
 import { defaultConfiguration } from './discovery.js';
-import { openIdentityPopup, openLogoutPopup } from './popup.js';
+import { openBlankPopup, openIdentityPopup, openLogoutPopup } from './popup.js';
 import { createDelegateProvider } from './provider.js';
 import { randomId } from './random.js';
+import { isLocalPage, skipDowngrades } from './skip.js';
 import { createStorage, isPersistentStore, STORAGE_KEYS } from './storage.js';
 import { DEFAULT_DELEGATE_URL } from './types.js';
 import { domainFromUrl, isInsecureUrl, parseDelegateCallback, stripCallbackParams, trimSlash } from './url.js';
@@ -58,6 +59,16 @@ export function createEngine9Id(config = {}) {
     const provider = resolveProvider(config, fetchImpl);
     const log = createDebugLog(config.debug);
     const listeners = new Set();
+    const warned = new Set();
+    const warnDowngrades = (reasons)=>{
+        const on = config.warn ?? (config.debug === true || isLocalPage(currentHref()));
+        if (!on || typeof console === 'undefined') return;
+        for (const reason of reasons){
+            if (warned.has(reason)) continue;
+            warned.add(reason);
+            console.warn('[engine9-id]', reason);
+        }
+    };
     const notify = (identity)=>{
         for (const cb of listeners)cb(identity);
     };
@@ -99,15 +110,25 @@ export function createEngine9Id(config = {}) {
             expected: expected ?? null,
             received: received ?? null
         });
-    const beginRequest = ()=>{
-        const nonce = randomId();
-        const state = randomId();
+    const serverNonce = Boolean(config.core && config.core.session === 'cookie');
+    const levelFloor = (n)=>config.core ? Math.max(CORE_MIN_LEVEL, n ?? 0) : n;
+    const beginRequest = async ()=>{
+        const { nonce, state } = serverNonce && core ? await core.begin() : {
+            nonce: randomId(),
+            state: randomId()
+        };
         storage.set(STORAGE_KEYS.nonce, nonce);
         storage.set(STORAGE_KEYS.state, state);
         return {
             nonce,
             state
         };
+    };
+    const finishReturn = async (token, nonce, state)=>{
+        const identity = await verifyAndStore(token, nonce);
+        if (state) storage.set(STORAGE_KEYS.loginState, state);
+        else storage.remove(STORAGE_KEYS.loginState);
+        return identity;
     };
     const requestIdentity = async (opts)=>{
         if (!domain) {
@@ -124,30 +145,57 @@ export function createEngine9Id(config = {}) {
             });
             throw insecureDomainError(insecure);
         }
-        const { nonce, state } = beginRequest();
+        const preopened = serverNonce && opts.mode !== 'redirect' && provider.buildBridgeUrl ? openBlankPopup(log) : undefined;
+        let begun;
+        try {
+            begun = await beginRequest();
+        } catch (err) {
+            preopened?.close();
+            throw err;
+        }
+        const { nonce, state } = begun;
+        const minLevel = levelFloor(opts.minLevel);
         const loginLevel = opts.loginLevel ?? config.loginLevel;
+        const loginProviders = opts.loginProviders ?? config.loginProviders;
         const brand = opts.brand ?? config.brand;
         const expiresIn = opts.expiresIn ?? config.expiresIn;
+        const maxAge = opts.maxAge ?? config.maxAge;
+        warnDowngrades(skipDowngrades({
+            mode: opts.mode,
+            brand,
+            loginProviders,
+            loginLevel,
+            minLevel,
+            prompt: opts.prompt,
+            fields: opts.fields,
+            optionalFields: opts.optionalFields
+        }));
         log('request', {
             mode: opts.mode,
             domain,
-            minLevel: opts.minLevel,
+            minLevel,
             maxLevel: opts.maxLevel,
             prompt: opts.prompt,
+            reason: opts.reason,
             loginLevel,
             expiresIn,
+            maxAge,
             fields: opts.fields
         });
         const shared = {
             domain,
-            minLevel: opts.minLevel,
+            minLevel,
             maxLevel: opts.maxLevel,
             fields: opts.fields,
             optionalFields: opts.optionalFields,
             prompt: opts.prompt,
+            reason: opts.reason,
             loginLevel,
+            loginProviders,
             brand,
+            loginHint: opts.loginHint,
             expiresIn,
+            maxAge,
             nonce,
             state
         };
@@ -188,7 +236,8 @@ export function createEngine9Id(config = {}) {
         const message = await openIdentityPopup({
             url: popupUrl,
             expectedOrigin,
-            log
+            log,
+            popup: preopened
         });
         if (!message) {
             log('popup:fallback_to_redirect', {
@@ -206,7 +255,7 @@ export function createEngine9Id(config = {}) {
         }
         storage.remove(STORAGE_KEYS.nonce);
         storage.remove(STORAGE_KEYS.state);
-        return verifyAndStore(message.token, nonce);
+        return finishReturn(message.token, nonce, state);
     };
     const handleCallback = async ()=>{
         const loc = typeof location !== 'undefined' ? {
@@ -242,7 +291,7 @@ export function createEngine9Id(config = {}) {
                 throw stateMismatch(expectedState, parsed.state);
             }
             const nonce = storage.get(STORAGE_KEYS.nonce) ?? undefined;
-            const identity = await verifyAndStore(parsed.token, nonce);
+            const identity = await finishReturn(parsed.token, nonce, expectedState ?? parsed.state ?? null);
             storage.remove(STORAGE_KEYS.nonce);
             storage.remove(STORAGE_KEYS.state);
             return identity;
@@ -251,6 +300,7 @@ export function createEngine9Id(config = {}) {
         }
     };
     const ensureLevel = async (n, opts = {})=>{
+        n = levelFloor(n);
         const current = getIdentity();
         if (meetsLevel(current, n)) return current ?? undefined;
         const mode = opts.mode ?? 'popup';
@@ -266,7 +316,9 @@ export function createEngine9Id(config = {}) {
                     responseMode: opts.responseMode,
                     prompt: 'none',
                     loginLevel: opts.loginLevel,
-                    expiresIn: opts.expiresIn
+                    loginProviders: opts.loginProviders,
+                    expiresIn: opts.expiresIn,
+                    maxAge: opts.maxAge
                 });
                 if (silent && meetsLevel(silent, n)) return silent;
             } catch (err) {
@@ -286,7 +338,9 @@ export function createEngine9Id(config = {}) {
             responseMode: opts.responseMode,
             prompt: opts.prompt,
             loginLevel: opts.loginLevel,
-            expiresIn: opts.expiresIn
+            loginProviders: opts.loginProviders,
+            expiresIn: opts.expiresIn,
+            maxAge: opts.maxAge
         });
     };
     const changeDelegateInfo = (opts = {})=>{
@@ -302,14 +356,18 @@ export function createEngine9Id(config = {}) {
             returnTo: opts.returnTo,
             responseMode: opts.responseMode,
             prompt: 'select',
+            reason: opts.reason,
             loginLevel: opts.loginLevel,
-            expiresIn: opts.expiresIn
+            loginProviders: opts.loginProviders,
+            expiresIn: opts.expiresIn,
+            maxAge: opts.maxAge
         });
     };
     const logout = async (opts = {})=>{
         storage.clearIdentity();
         notify(null);
-        if (!opts.delegate) return;
+        const coreLogout = serverNonce && core ? core.logout() : Promise.resolve();
+        if (!opts.delegate) return coreLogout;
         if (opts.mode === 'popup' && provider.buildLogoutBridgeUrl) {
             const delegateBase = trimSlash(config.delegateUrl ?? DEFAULT_DELEGATE_URL);
             const result = await openLogoutPopup({
@@ -319,14 +377,35 @@ export function createEngine9Id(config = {}) {
                 expectedOrigin: provider.messageOrigin?.(defaultConfiguration(delegateBase)) ?? new URL(delegateBase).origin,
                 log
             });
-            if (result) return;
+            if (result) return coreLogout;
             log('logout_popup:fallback_to_redirect', {});
         }
         const built = provider.buildLogoutUrl?.({
             domain,
             returnTo: currentHref()
         });
+        await coreLogout;
         if (built !== undefined) assignLocation(await built);
+    };
+    const signIn = async (opts = {})=>{
+        const minLevel = levelFloor(opts.minLevel ?? 1);
+        const current = getIdentity();
+        if (meetsLevel(current, minLevel)) return current ?? undefined;
+        return requestIdentity({
+            minLevel,
+            maxLevel: opts.maxLevel,
+            fields: opts.fields,
+            optionalFields: opts.optionalFields,
+            loginHint: opts.loginHint,
+            loginLevel: opts.loginLevel,
+            loginProviders: opts.loginProviders,
+            brand: opts.brand ?? config.brand,
+            expiresIn: opts.expiresIn,
+            maxAge: opts.maxAge,
+            returnTo: opts.returnTo,
+            responseMode: opts.responseMode,
+            mode: 'redirect'
+        });
     };
     const core = config.core ? createCoreClient({
         ...config.core,
@@ -336,8 +415,32 @@ export function createEngine9Id(config = {}) {
         setSessionToken: (token)=>{
             if (token) storage.set(STORAGE_KEYS.coreSession, token);
             else storage.remove(STORAGE_KEYS.coreSession);
-        }
+        },
+        getLoginState: ()=>storage.get(STORAGE_KEYS.loginState),
+        clearLoginState: ()=>storage.remove(STORAGE_KEYS.loginState)
     }) : undefined;
+    const finishSignIn = async (opts = {})=>{
+        const identity = await handleCallback();
+        if (!identity) return null;
+        let session;
+        if (core) {
+            try {
+                session = (await core.login()).session;
+            } catch (err) {
+                log('core_login:failed', {
+                    message: err instanceof Error ? err.message : String(err)
+                });
+                if (!opts.onCoreError) throw err;
+                await opts.onCoreError(err, identity);
+            }
+        }
+        const result = {
+            identity,
+            session
+        };
+        await opts.onSignedIn?.(result);
+        return result;
+    };
     return {
         async getDomainUnid () {
             const identity = getIdentity();
@@ -351,6 +454,8 @@ export function createEngine9Id(config = {}) {
         requestIdentity,
         handleCallback,
         ensureLevel,
+        signIn,
+        finishSignIn,
         changeDelegateInfo,
         logout,
         onChange (cb) {

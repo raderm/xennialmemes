@@ -1,4 +1,4 @@
-/* @engine9/id 1.11.0 (7e2964f), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
+/* @engine9/id 1.19.0 (6169bc8), MIT license, see LICENSE. Built by scripts/build-id.js; do not edit. */
 import { DelegateIdentityError, delegateReturnedError } from './errors.js';
 import { LOG_PREFIX } from './log.js';
 export const DELEGATE_IDENTITY_MESSAGE = 'delegate-identity';
@@ -61,9 +61,23 @@ export function listenForDelegateIdentity(opts) {
         signal?.addEventListener('abort', onAbort);
     });
 }
+export const IDENTITY_POPUP_NAME = 'engine9-identity';
+export const IDENTITY_POPUP_FEATURES = 'popup=yes,width=480,height=720';
+export function openBlankPopup(log = ()=>{}) {
+    if (typeof window === 'undefined' || typeof window.open !== 'function') return null;
+    const popup = window.open('', IDENTITY_POPUP_NAME, IDENTITY_POPUP_FEATURES);
+    log(popup ? 'popup:opened_blank' : 'popup:blocked', {});
+    return popup;
+}
 export function openIdentityPopup(opts) {
     const log = opts.log ?? (()=>{});
-    const popup = window.open(opts.url, opts.name ?? 'engine9-identity', opts.features ?? 'popup=yes,width=480,height=720');
+    let popup;
+    if (opts.popup === undefined) {
+        popup = window.open(opts.url, opts.name ?? IDENTITY_POPUP_NAME, opts.features ?? IDENTITY_POPUP_FEATURES);
+    } else {
+        popup = opts.popup && !opts.popup.closed ? opts.popup : null;
+        if (popup) popup.location.replace(opts.url);
+    }
     if (!popup) {
         log('popup:blocked', {
             url: opts.url

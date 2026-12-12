@@ -52,7 +52,7 @@ test('pages get a policy that allows scripts only from the site, and Turnstile o
   assert.doesNotMatch(home, /script-src[^;]*unsafe-inline/);
   assert.doesNotMatch(home, /challenges\.cloudflare\.com/);
   assert.match(home, /frame-src 'none'/);
-  assert.match(home, /connect-src 'self' https:\/\/delegate\.engine9\.ai/);
+  assert.match(home, /connect-src 'self' https:\/\/delegate\.network/);
   assert.match(home, /object-src 'none'/);
   assert.match(home, /frame-ancestors 'none'/);
   assert.match(home, /form-action 'self'/);
