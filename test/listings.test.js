@@ -5,6 +5,8 @@ import { patternsFor, patternProblem, slotsOf, numberSlots } from '../src/lib/li
 import { createD1, request } from './helpers.js';
 import { handleSite } from '../src/site/routes.js';
 import { normalizeListing, lintClues, fillFromSpares, utcDate, allowedDate } from '../src/lib/listings/listing.js';
+import { cluePrompt, gridWords, toListing, CLUE_TOOL } from '../src/lib/listings/clues.js';
+import { callTool } from '../src/ingest/claude.js';
 
 test('pattern libraries hold only usable shapes', () => {
   const list = patternsFor(5);
@@ -259,4 +261,31 @@ test('daily upkeep fills empty days from approved spares, oldest first', async (
   assert.deepEqual(filled.map((f) => f.id), [ids[0], ids[1]]);
   assert.equal(filled[0].date, today);
   assert.deepEqual(await fillFromSpares(e.DB), []);
+});
+
+test('clue drafting: the prompt names every word, and the answer becomes a storable grid', async () => {
+  const fill = {
+    pattern: EXAMPLE.pattern,
+    rows: EXAMPLE.solution,
+    words: EXAMPLE.clues.map((c) => ({ word: c.answer, ours: ['MTV', 'CRT', 'VHS'].includes(c.answer), from: c.answer === 'CRT' ? "carrying a CRT to a friend's house" : 'x' }))
+  };
+  const words = gridWords(fill);
+  assert.equal(words.length, 10);
+  const { system, content } = cluePrompt(fill, 'SITE VOICE');
+  assert.match(system, /^SITE VOICE/);
+  assert.match(system, /ALLUDES/);
+  assert.match(content, /7 Across: CRT \(3\) - one of our grid words, from "carrying a CRT to a friend's house"/);
+  assert.match(content, /4 Down: YEAR \(4\)\n/);
+  // A fake Claude answers with the doc's clues.
+  const reply = { title: 'Rabbit Ears and Late Fees', clues: EXAMPLE.clues, blurbs: [{ answer: 'CRT', blurb: 'Heavy.' }, { answer: 'YEAR', blurb: 'not ours' }] };
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    assert.equal(body.output_config.format.type, 'json_schema');
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(reply) }], stop_reason: 'end_turn', usage: {} }), { status: 200 });
+  };
+  const drafted = await callTool({ apiKey: 'k', system, content, tool: CLUE_TOOL, fetchImpl });
+  const { listing, error } = normalizeListing(toListing(fill, drafted, words));
+  assert.equal(error, undefined);
+  assert.equal(listing.title, 'Rabbit Ears and Late Fees');
+  assert.deepEqual(listing.blurbs, { CRT: { blurb: 'Heavy.', from: "carrying a CRT to a friend's house" } });
 });

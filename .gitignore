@@ -16,3 +16,6 @@ tag-examples.json
 
 # The AI instructions (src/lib/prompts.js) are kept out of the repo
 private/
+
+# Drafted grids for The Listings (scripts/listings.js)
+listings-draft*.json
