@@ -1201,7 +1201,7 @@ export function listingsPage(env) {
     <div>
       <p class="kicker" data-listings-date>The Listings</p>
       <h1 class="listings-title" data-listings-title>The Listings</h1>
-      <p class="listings-dek">A 5×5 in our vocabulary. Same grid for everyone, new every day at midnight Eastern.</p>
+      <p class="listings-dek">A daily mini-crossword for Xennials. No cheat codes. Same grid for everyone, new at midnight Eastern.</p>
     </div>
     <div class="listings-clock" data-listings-clock hidden>
       <span class="listings-time" data-listings-time aria-live="off">0:00</span>
