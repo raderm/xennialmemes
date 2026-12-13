@@ -17,10 +17,11 @@
   /* ---- The player's day and saved progress -------------------------------- */
 
   const pad = (n) => String(n).padStart(2, '0');
-  const now = new Date();
-  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  const dayLabel = now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
-  const shortDay = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '');
+  // The game day runs midnight to midnight in New York, wherever the player is.
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const asDay = (d, opts) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { ...opts, timeZone: 'UTC' });
+  const dayLabel = asDay(date, { weekday: 'long', month: 'short', day: 'numeric' });
+  const shortDay = asDay(date, { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '');
   const KEY = `xm-listings:${date}`;
 
   function load() {
@@ -514,12 +515,12 @@
         game.saved = true;
         save();
       }
-      const s = await api(`/listings/me?today=${date}`);
+      const s = await api('/listings/me');
       $('[data-streak-title]').textContent = s.streak === 1 ? '1-day streak' : `${s.streak}-day streak`;
       const week = $('[data-week]');
       week.innerHTML = s.week
         .map((d) => {
-          const day = new Date(`${d.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'narrow' });
+          const day = asDay(d.date, { weekday: 'narrow' });
           const kind = d.date === date && d.result === 'solved' ? 'today' : d.result === 'solved' ? 'solved' : d.result ? 'gave-up' : 'missed';
           return `<div class="week-day"><span class="week-box week-${kind}"></span><span>${day}</span></div>`;
         })

@@ -193,20 +193,34 @@ export function checkGrid(row, grid) {
   return { solved: wrong === 0, wrong };
 }
 
-/* ---- Which day ---- */
+/* ---- Which day ----
+   Everyone plays the same grid on the same day, and the day changes at
+   midnight in New York (Eastern time, EST or EDT as the season has it). */
 
-/** Today's date in UTC, YYYY-MM-DD. */
+export const GAME_TZ = 'America/New_York';
+
+/** A date as YYYY-MM-DD in UTC. For date arithmetic on YYYY-MM-DD strings. */
 export const utcDate = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
 
+const gameDay = new Intl.DateTimeFormat('en-CA', { timeZone: GAME_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** Today's game date (Eastern), YYYY-MM-DD. */
+export const gameDate = (now = Date.now()) => gameDay.format(new Date(now));
+
+/** The date `n` days after a YYYY-MM-DD date. */
+export const addDays = (date, n) => utcDate(Date.parse(`${date}T00:00:00Z`) + n * DAY_MS);
+
+/** Slack for a player's clock around midnight Eastern. */
+const CLOCK_SLACK_MS = 10 * 60 * 1000;
+
 /**
- * A date a player may ask for: their own local date, which is within a day of
- * UTC. Anything further ahead would let people peek at future grids.
+ * A date anyone may play: today's game date. A browser whose clock is a few
+ * minutes off near midnight gets either side of the changeover, but never
+ * further ahead, so nobody can peek at future grids.
  */
 export function allowedDate(date, now = Date.now()) {
   if (!isDate(date)) return false;
-  const t = Date.parse(`${date}T00:00:00Z`);
-  const today = Date.parse(`${utcDate(now)}T00:00:00Z`);
-  return t >= today - DAY_MS && t <= today + DAY_MS;
+  return date === gameDate(now) || date === gameDate(now - CLOCK_SLACK_MS) || date === gameDate(now + CLOCK_SLACK_MS);
 }
 
 /* ---- Storage ---- */
@@ -320,13 +334,13 @@ export async function updateListing(db, id, change) {
 }
 
 /**
- * Daily upkeep: any of the next `days` dates (from today, UTC) with no grid
- * gets the oldest approved spare. Returns the dates filled.
+ * Daily upkeep: any of the next `days` game dates (from today, Eastern) with
+ * no grid gets the oldest approved spare. Returns the dates filled.
  */
 export async function fillFromSpares(db, { now = Date.now(), days = 2 } = {}) {
   const filled = [];
   for (let d = 0; d < days; d++) {
-    const date = utcDate(now + d * DAY_MS);
+    const date = addDays(gameDate(now), d);
     const has = await db.prepare(`SELECT id FROM xm_listing WHERE air_date = ?`).bind(date).first();
     if (has) continue;
     const spare = await db
@@ -356,7 +370,7 @@ export async function recordPlay(db, personId, listingId, stats, solved) {
  * streak, best, week: [{ date, result: 'solved'|'gave_up'|null }] } for the
  * seven days ending `today` (the player's own date).
  */
-export async function memberStats(db, personId, today = utcDate()) {
+export async function memberStats(db, personId, today = gameDate()) {
   const { results } = await db
     .prepare(
       `SELECT l.air_date, p.solved FROM xm_listing_play p JOIN xm_listing l ON l.id = p.listing_id
@@ -415,7 +429,7 @@ export function resetSwitchCache() {
 }
 
 /** The next `days` dates from `today`, each with its grid (id, title, status) or null. */
-export async function schedule(db, today = utcDate(), days = 14) {
+export async function schedule(db, today = gameDate(), days = 14) {
   const end = utcDate(Date.parse(`${today}T00:00:00Z`) + (days - 1) * DAY_MS);
   const { results } = await db
     .prepare(`SELECT id, air_date, title, status FROM xm_listing WHERE air_date BETWEEN ? AND ? ORDER BY air_date`)

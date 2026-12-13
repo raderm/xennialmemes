@@ -1201,7 +1201,7 @@ export function listingsPage(env) {
     <div>
       <p class="kicker" data-listings-date>The Listings</p>
       <h1 class="listings-title" data-listings-title>The Listings</h1>
-      <p class="listings-dek">A 5×5 in our vocabulary. Same grid for everyone, new every day.</p>
+      <p class="listings-dek">A 5×5 in our vocabulary. Same grid for everyone, new every day at midnight Eastern.</p>
     </div>
     <div class="listings-clock" data-listings-clock hidden>
       <span class="listings-time" data-listings-time aria-live="off">0:00</span>
@@ -1273,7 +1273,7 @@ export function listingsPage(env) {
       <h3>Tonight's lineup</h3>
       <ul data-lineup-list></ul>
     </div>
-    <p class="end-next">Next grid at midnight.</p>
+    <p class="end-next">Next grid at midnight Eastern.</p>
   </section>
 </div>`;
   return layout(env, {
@@ -1309,7 +1309,7 @@ export function listingsAdminPage(env) {
     <p class="ladmin-flash" role="status" data-ladmin-flash hidden></p>
 
     <section aria-labelledby="ladmin-week-title">
-      <h2 id="ladmin-week-title">The next two weeks</h2>
+      <h2 id="ladmin-week-title">The next two weeks <small>(days change at midnight Eastern)</small></h2>
       <p class="stats-note" data-spares></p>
       <ol class="ladmin-days" data-days></ol>
     </section>

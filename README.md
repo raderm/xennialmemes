@@ -567,7 +567,7 @@ A push takes effect within about five minutes. Until the prompts are uploaded, i
 
 ## The Listings (the daily crossword)
 
-`/listings` is a 5x5 crossword every day, built from our vocabulary and clued in the voice. Everyone gets the same grid for their date; the grid changes at midnight in each player's own time zone.
+`/listings` is a 5x5 crossword every day, built from our vocabulary and clued in the voice. Everyone gets the same grid on the same day: the grid changes at midnight Eastern (New York time, so EST in winter and EDT in summer), wherever the player is.
 
 How a grid gets there:
 

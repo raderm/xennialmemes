@@ -18,10 +18,9 @@
     return node;
   }
 
-  const pad = (n) => String(n).padStart(2, '0');
-  const now = new Date();
-  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  const dayName = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  // Game days run midnight to midnight Eastern.
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const dayName = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
   async function api(path, body) {
     const init = body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined;
@@ -42,7 +41,7 @@
 
   async function load(note) {
     try {
-      data = await api(`/admin/listings?today=${today}`);
+      data = await api('/admin/listings');
     } catch (err) {
       $('[data-ladmin-msg]').textContent = `Couldn't load the grids: ${err.message}`;
       return;

@@ -470,19 +470,18 @@ export async function handleSiteApi(request, env, deps) {
   //   POST /api/site/listings/reveal { date, num, dir, index? }    -> one letter, or the word
   //   POST /api/site/listings/finish { date, grid: rows, stats, giveUp? } -> { solved, wrong } or the end card
   //   GET  /api/site/listings/me                           a member's streak and totals
-  // A date is a player's local date (within a day of UTC); members may also open any past date.
+  // A date is today's game date (midnight-to-midnight Eastern); members may also open any past date.
   if (path.startsWith('/listings/')) {
     try {
       // Off the air: only admins can play (to try grids out).
       if (!isAdmin && !(await listings.isEnabled(db))) return json(404, { error: 'The Listings is off the air.', off: true });
       if (method === 'GET' && path === '/listings/me') {
         if (!session) return needSession();
-        const day = url.searchParams.get('today');
-        return json(200, await listings.memberStats(db, session.personId, listings.allowedDate(day) ? day : listings.utcDate()));
+        return json(200, await listings.memberStats(db, session.personId, listings.gameDate()));
       }
       const body = method === 'POST' ? await readJson(request) : {};
       const date = method === 'POST' ? body.date : url.searchParams.get('date');
-      const past = listings.isDate(date) && date < listings.utcDate();
+      const past = listings.isDate(date) && date < listings.gameDate();
       if (!listings.allowedDate(date) && !(past && (session || isAdmin))) {
         return json(400, { error: listings.isDate(date) && past ? 'Log in to play past grids.' : 'Ask for today\'s date (YYYY-MM-DD).' });
       }
@@ -534,13 +533,13 @@ export async function handleSiteApi(request, env, deps) {
       }
       const idMatch = path.match(/^\/admin\/listings\/(\d+)$/);
       if (method === 'GET' && !idMatch) {
-        const today = listings.allowedDate(url.searchParams.get('today')) ? url.searchParams.get('today') : listings.utcDate();
+        const today = listings.gameDate();
         listings.resetSwitchCache();
         return json(200, {
           enabled: await listings.isEnabled(db),
           schedule: await listings.schedule(db, today),
           // Past grids drop off the page; their grid words still count as used.
-          listings: await listings.listForReview(db, { since: listings.utcDate(Date.parse(`${today}T00:00:00Z`) - 86400000) }),
+          listings: await listings.listForReview(db, { since: listings.addDays(today, -1) }),
           usedWords: await listings.usedGridWords(db)
         });
       }

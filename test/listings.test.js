@@ -4,7 +4,7 @@ import { buildLexicon, fillPattern, bestFills, rng } from '../src/lib/listings/f
 import { patternsFor, patternProblem, slotsOf, numberSlots } from '../src/lib/listings/patterns.js';
 import { createD1, request } from './helpers.js';
 import { handleSite } from '../src/site/routes.js';
-import { normalizeListing, lintClues, fillFromSpares, utcDate, allowedDate, resetSwitchCache } from '../src/lib/listings/listing.js';
+import { normalizeListing, lintClues, fillFromSpares, gameDate, addDays, allowedDate, resetSwitchCache } from '../src/lib/listings/listing.js';
 import { cluePrompt, gridWords, toListing, CLUE_TOOL } from '../src/lib/listings/clues.js';
 import { callTool } from '../src/ingest/claude.js';
 
@@ -141,7 +141,7 @@ const env = () => {
 const member = { verifySession: (t) => (t === 'member' ? { personId: 7, roles: [], level: 1 } : null) };
 const call = (e, path, opts, deps = member) => handleSite(request(path, opts), e, deps);
 const admin = (e, path, body) => call(e, path, { method: 'POST', body, headers: { authorization: `Bearer ${KEY}` } });
-const today = utcDate();
+const today = gameDate();
 
 async function airedExample(e, date = today, { on = true } = {}) {
   if (on) assert.equal((await admin(e, '/api/site/admin/listings/switch', { enabled: true })).status, 200);
@@ -226,9 +226,8 @@ test('finishing: a wrong grid gets a count, a right one gets the end card and a 
 
 test('only nearby dates for guests; members may play past grids; nobody gets the future', async () => {
   const e = env();
-  const day = 86400000;
-  const past = utcDate(Date.now() - 5 * day);
-  const future = utcDate(Date.now() + 5 * day);
+  const past = addDays(today, -5);
+  const future = addDays(today, 5);
   await airedExample(e, past);
   assert.equal(allowedDate(today), true);
   assert.equal(allowedDate(future), false);
@@ -357,4 +356,19 @@ test('the review page and its data: schedule, spares, used words; admins only', 
   const page = await (await call(e, '/admin/listings')).text();
   assert.match(page, /data-switch/);
   assert.match(page, /<script src="\/assets\/listings-admin.js" defer><\/script>/);
+});
+
+test('the game day changes at midnight Eastern, with a little slack for clocks', () => {
+  // 03:30 UTC on Jan 15 is 10:30 PM on Jan 14 in New York (EST).
+  const winter = Date.parse('2027-01-15T03:30:00Z');
+  assert.equal(gameDate(winter), '2027-01-14');
+  assert.equal(allowedDate('2027-01-14', winter), true);
+  assert.equal(allowedDate('2027-01-15', winter), false, 'tomorrow is off limits');
+  // 04:55 UTC is 11:55 PM EST: a clock running a few minutes fast may already ask for the next day.
+  assert.equal(allowedDate('2027-01-15', Date.parse('2027-01-15T04:55:00Z')), true);
+  assert.equal(allowedDate('2027-01-15', Date.parse('2027-01-15T04:40:00Z')), false);
+  // Summer: midnight EDT is 04:00 UTC.
+  assert.equal(gameDate(Date.parse('2027-07-04T03:59:00Z')), '2027-07-03');
+  assert.equal(gameDate(Date.parse('2027-07-04T04:01:00Z')), '2027-07-04');
+  assert.equal(addDays('2027-02-28', 1), '2027-03-01');
 });

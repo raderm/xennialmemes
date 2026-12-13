@@ -128,8 +128,9 @@ export default {
         } catch (err) {
           console.error(`${extra[0]} failed`, err?.message || err);
         }
-        // The Listings: today and tomorrow (UTC) each get a grid, from the approved
-        // spares if none was scheduled. Tomorrow matters: it's already today east of UTC.
+        // The Listings: today and tomorrow (Eastern) each get a grid, from the approved
+        // spares if none was scheduled. This cron runs at 3:23 or 4:23 AM Eastern, so
+        // tomorrow's grid is in place about 20 hours before it goes live.
         if (upkeep) {
           try {
             console.log('listings spares', JSON.stringify(await fillFromSpares(db)));
