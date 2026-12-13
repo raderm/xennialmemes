@@ -372,3 +372,59 @@ test('the game day changes at midnight Eastern, with a little slack for clocks',
   assert.equal(gameDate(Date.parse('2027-07-04T04:01:00Z')), '2027-07-04');
   assert.equal(addDays('2027-02-28', 1), '2027-03-01');
 });
+
+test('play stats: each action is counted once, a resent win is not counted again, admins see per-grid numbers', async () => {
+  const points = [];
+  const e = { ...env(), ANALYTICS: { writeDataPoint: (p) => points.push(p) }, SESSION_SECRET: 's' };
+  await airedExample(e);
+  const ua = { 'user-agent': 'Mozilla/5.0 (Macintosh) AppleWebKit/605 Safari/605', 'cf-connecting-ip': '203.0.113.5' };
+  const post = (path, body, session) => call(e, path, { method: 'POST', session, headers: ua, body: { date: today, ...body } });
+  await call(e, `/api/site/listings/grid?date=${today}`, { headers: ua });
+  await call(e, `/api/site/listings/straight?date=${today}&num=6&dir=A`, { headers: ua });
+  await post('/api/site/listings/check', { num: 5, dir: 'A', letters: 'BOONS' });
+  await post('/api/site/listings/reveal', { num: 4, dir: 'D', index: 0 });
+  await post('/api/site/listings/reveal', { num: 4, dir: 'D' });
+  await post('/api/site/listings/finish', { grid: ['##MTV', '#YEAH', 'BEANS', 'BONG#', 'CRT##'] });
+  await post('/api/site/listings/finish', { grid: EXAMPLE.solution, stats: { seconds: 125 } });
+  await post('/api/site/listings/finish', { grid: EXAMPLE.solution, stats: { seconds: 125 }, resend: true }, 'member');
+  const game = points.filter((p) => p.blobs[0] === 'game');
+  assert.deepEqual(game.map((p) => p.blobs[7]), ['open', 'straight', 'check', 'rewind', 'eject', 'wrong', 'solved']);
+  assert.ok(game.every((p) => p.blobs[1] === 'listings' && p.blobs[2] === `/listings/${today}`));
+  assert.deepEqual(game.at(-1).doubles, [1, 125]);
+  // The member's resend still saved their win.
+  assert.equal(e.DB.raw.prepare('SELECT COUNT(*) AS n FROM xm_listing_play').get().n, 1);
+});
+
+test('play stats: per grid against its weekday target, totals against the period before', async () => {
+  const { buildListingsStats } = await import('../src/lib/analytics.js');
+  const e = env();
+  await airedExample(e, '2027-01-12'); // a Tuesday: target 80-85%
+  const row = (path, action, n, visitors = n, secs = 0) => ({ path, action, n: String(n), visitors: String(visitors), secs: String(secs) });
+  const rows = [
+    row('/listings/2027-01-12', 'open', 40, 20),
+    row('/listings/2027-01-12', 'solved', 12, 12, 12 * 150),
+    row('/listings/2027-01-12', 'gave_up', 3),
+    row('/listings/2027-01-12', 'check', 9),
+    row('/listings/2027-01-11', 'open', 10, 10),
+    row('/listings/2027-01-11', 'solved', 10, 10, 10 * 60)
+  ];
+  const periods = [
+    { period: 'cur', action: 'open', n: '50', visitors: '30', secs: '0' },
+    { period: 'cur', action: 'solved', n: '22', visitors: '22', secs: String(12 * 150 + 10 * 60) },
+    { period: 'cur', action: 'check', n: '9', visitors: '5', secs: '0' },
+    { period: 'prev', action: 'open', n: '10', visitors: '10', secs: '0' }
+  ];
+  const s = await buildListingsStats(e.DB, { rows, periods, days: 30 });
+  assert.deepEqual(s.totals, { plays: 30, solved: 22, gaveUp: 0, solveRate: 73, avgSeconds: 109, hintsPerPlay: 0.3, members: 0 });
+  assert.equal(s.prior.plays, 10);
+  assert.deepEqual(s.grids.map((g) => g.date), ['2027-01-12', '2027-01-11']);
+  const tue = s.grids[0];
+  assert.equal(tue.title, EXAMPLE.title);
+  assert.equal(tue.plays, 20);
+  assert.equal(tue.solveRate, 60);
+  assert.deepEqual(tue.target, [80, 85]);
+  assert.equal(tue.avgSeconds, 150);
+  assert.equal(tue.hints.check, 9);
+  assert.equal(s.grids[1].title, '');
+  assert.equal(await buildListingsStats(e.DB, { rows: [], periods: [], days: 30 }), null);
+});

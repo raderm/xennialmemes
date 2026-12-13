@@ -511,7 +511,7 @@
     try {
       if (!game.saved) {
         // Solved as a guest, logged in since: send the finished grid again to record it.
-        await api('/listings/finish', { date, grid: game.result === 'solved' ? gridRows() : [], stats: stats(), giveUp: game.result !== 'solved' });
+        await api('/listings/finish', { date, grid: game.result === 'solved' ? gridRows() : [], stats: stats(), giveUp: game.result !== 'solved', resend: true });
         game.saved = true;
         save();
       }

@@ -32,6 +32,12 @@
  *
  * 'click' is a press on an article link in a News post (/news/<date>): the
  * page sends a one-line ping, like the share buttons do.
+ *
+ * 'game' is something a player did in The Listings, written by the server
+ * as the game's API answers: blob2 'listings', blob3 '/listings/<date>',
+ * blob8 the action ('open' | 'straight' | 'check' | 'rewind' | 'eject' |
+ * 'wrong' | 'solved' | 'gave_up'), double2 the seconds on the clock for
+ * 'solved' and 'gave_up'.
  */
 export const DATASET = 'xennialmemes_views';
 export const SHARE_CHANNELS = ['bluesky', 'reddit', 'native', 'copy', 'download'];
@@ -122,7 +128,7 @@ export async function visitorHash(env, request, now = new Date()) {
   return [...new Uint8Array(digest)].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function write(env, request, event, kind, path, channel = '', referer = request.headers.get('referer')) {
+async function write(env, request, event, kind, path, channel = '', referer = request.headers.get('referer'), seconds = 0) {
   if (!env.ANALYTICS?.writeDataPoint) return;
   try {
     const ua = request.headers.get('user-agent') || '';
@@ -142,7 +148,7 @@ async function write(env, request, event, kind, path, channel = '', referer = re
         networkOf(request),
         isDataCenter(request) ? 'dc' : ''
       ],
-      doubles: [1]
+      doubles: [1, Math.max(0, Math.min(86400, Number(seconds) || 0))]
     });
   } catch {
     // Analytics must never break a page.
@@ -165,11 +171,16 @@ export function kindOfPath(path) {
   if (/^\/tag\/[a-z0-9-]{1,100}$/.test(p)) return 'tag';
   if (p === '/tags') return 'topics';
   if (p === '/news' || /^\/news\/\d{4}-\d{2}-\d{2}$/.test(p)) return 'news';
-  if (p === '/about' || p === '/search') return 'page';
+  if (p === '/about' || p === '/search' || p === '/listings') return 'page';
   return null;
 }
 
 export const recordNewsClick = (env, request, path, link) => write(env, request, 'click', 'news', path, link);
+
+/** Something a player did in The Listings (see the 'game' data points above). */
+export const GAME_ACTIONS = ['open', 'straight', 'check', 'rewind', 'eject', 'wrong', 'solved', 'gave_up'];
+export const recordGame = (env, request, date, action, seconds = 0) =>
+  GAME_ACTIONS.includes(action) ? write(env, request, 'game', 'listings', `/listings/${date}`, action, request.headers.get('referer'), seconds) : undefined;
 
 /**
  * An article link as the stats keep it: scheme, host and path only. The query
@@ -292,7 +303,7 @@ export async function buildStats(env, { days = 30, run = (sql) => queryAnalytics
 
   const news = `blob2 = 'news' AND ${since(N)}${human}`;
   const newsPrev = `blob2 = 'news' AND ${since(N * 2)} AND timestamp <= NOW() - INTERVAL '${N}' DAY${human}`;
-  const [filtered, daily, totals, pages, topics, referrers, countries, devices, shares, sharesByPost, newsCur, newsPrior, newsPages, newsClicks, newsRefs] = await Promise.all([
+  const [filtered, daily, totals, pages, topics, referrers, countries, devices, shares, sharesByPost, newsCur, newsPrior, newsPages, newsClicks, newsRefs, gameRows, gamePeriods] = await Promise.all([
     run(`SELECT blob1 AS event, IF(blob10 = 'dc', 'dc', 'ok') AS net, SUM(_sample_interval) AS n FROM ${T} WHERE blob1 IN ('serve', 'view') AND ${since(N)}${notMine} GROUP BY event, net`),
     run(`SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, SUM(_sample_interval) AS views, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE ${views} GROUP BY day ORDER BY day`),
     run(`SELECT IF(${since(N)}, 'cur', 'prev') AS period, blob1 AS event, SUM(_sample_interval) AS n, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE ${since(N * 2)}${human} GROUP BY period, event`),
@@ -307,7 +318,9 @@ export async function buildStats(env, { days = 30, run = (sql) => queryAnalytics
     run(`SELECT blob1 AS event, SUM(_sample_interval) AS n, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE ${newsPrev} GROUP BY event`),
     run(`SELECT blob3 AS path, SUM(_sample_interval) AS n, COUNT(DISTINCT blob7) AS visitors FROM ${T} WHERE blob1 = 'view' AND ${news} GROUP BY path ORDER BY n DESC LIMIT 60`),
     run(`SELECT blob3 AS path, blob8 AS link, SUM(_sample_interval) AS n FROM ${T} WHERE blob1 = 'click' AND ${news} GROUP BY path, link ORDER BY n DESC LIMIT 300`),
-    run(`SELECT blob4 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE blob1 = 'view' AND ${news} AND blob4 != 'internal' GROUP BY name ORDER BY n DESC LIMIT 40`)
+    run(`SELECT blob4 AS name, SUM(_sample_interval) AS n FROM ${T} WHERE blob1 = 'view' AND ${news} AND blob4 != 'internal' GROUP BY name ORDER BY n DESC LIMIT 40`),
+    run(`SELECT blob3 AS path, blob8 AS action, SUM(_sample_interval) AS n, COUNT(DISTINCT blob7) AS visitors, SUM(_sample_interval * double2) AS secs FROM ${T} WHERE blob1 = 'game' AND ${since(N)}${human} GROUP BY path, action ORDER BY path DESC LIMIT 2000`),
+    run(`SELECT IF(${since(N)}, 'cur', 'prev') AS period, blob8 AS action, SUM(_sample_interval) AS n, COUNT(DISTINCT blob7) AS visitors, SUM(_sample_interval * double2) AS secs FROM ${T} WHERE blob1 = 'game' AND ${since(N * 2)}${human} GROUP BY period, action`)
   ]);
 
   const pick = (period, event, field = 'n') => num(totals.find((r) => r.period === period && r.event === event)?.[field]);
@@ -357,6 +370,7 @@ export async function buildStats(env, { days = 30, run = (sql) => queryAnalytics
   const topicList = topics.map((r) => ({ slug: slugOf(r.path), label: tagRows.find((t) => t.tag === slugOf(r.path))?.label || slugOf(r.path).replace(/-/g, ' '), views: num(r.n) }));
 
   const newsSection = await buildNewsStats(db, { cur: newsCur, prev: newsPrior, pages: newsPages, clicks: newsClicks, refs: newsRefs });
+  const listingsSection = await buildListingsStats(db, { rows: gameRows || [], periods: gamePeriods || [], days: N });
 
   // How much was left out as automated: pages served that never loaded in a
   // browser, and views from hosting networks.
@@ -378,8 +392,65 @@ export async function buildStats(env, { days = 30, run = (sql) => queryAnalytics
     shares: group(shares, (r) => CHANNEL_NAMES[r.name] || r.name).filter((r) => r.name),
     devices: percentages(group(devices, (r) => (r.name || 'desktop')[0].toUpperCase() + (r.name || 'desktop').slice(1)), 3),
     countries: percentages(group(countries, (r) => (r.name ? regionName(r.name) : 'Unknown')), 4),
-    news: newsSection
+    news: newsSection,
+    listings: listingsSection
   };
+}
+
+/** Solve-rate targets by weekday, from The Listings' design (Sunday: the themed grids, later). */
+export const SOLVE_TARGETS = { 1: [90, 90], 2: [80, 85], 3: [80, 85], 4: [70, 75], 5: [70, 75], 6: [60, 70], 0: [70, 80] };
+
+/**
+ * The Listings part of the stats: per grid (by air date) how many played,
+ * solved or gave up, the average solving time and the hints used; and the
+ * totals against the period before. Titles come from xm_listing.
+ */
+export async function buildListingsStats(db, { rows, periods, days }) {
+  const sum = (list, action, field = 'n') => list.filter((r) => r.action === action).reduce((t, r) => t + num(r[field]), 0);
+  const summary = (list) => {
+    const plays = sum(list, 'open', 'visitors');
+    const solved = sum(list, 'solved');
+    const hints = ['straight', 'check', 'rewind', 'eject'].reduce((t, a) => t + sum(list, a), 0);
+    return {
+      plays,
+      solved,
+      gaveUp: sum(list, 'gave_up'),
+      solveRate: plays ? Math.round((solved / plays) * 100) : 0,
+      avgSeconds: solved ? Math.round(sum(list, 'solved', 'secs') / solved) : 0,
+      hintsPerPlay: plays ? Math.round((hints / plays) * 10) / 10 : 0
+    };
+  };
+  const cur = summary(periods.filter((r) => r.period === 'cur'));
+  const prev = summary(periods.filter((r) => r.period === 'prev'));
+  const dateOf = (path) => (String(path).match(/^\/listings\/(\d{4}-\d{2}-\d{2})$/) || [])[1];
+  const dates = [...new Set(rows.map((r) => dateOf(r.path)).filter(Boolean))].sort().reverse();
+  let titles = new Map();
+  let members = { cur: 0 };
+  try {
+    if (dates.length) {
+      const found = (await db.prepare(`SELECT air_date, title FROM xm_listing WHERE air_date IN (${dates.map(() => '?').join(',')})`).bind(...dates).all()).results;
+      titles = new Map(found.map((r) => [r.air_date, r.title]));
+    }
+    const since = new Date(Date.now() - days * 86400000).toISOString();
+    members.cur = num((await db.prepare(`SELECT COUNT(DISTINCT person_id) AS n FROM xm_listing_play WHERE finished_at >= ?`).bind(since).first())?.n);
+  } catch {
+    // The Listings tables aren't migrated yet.
+  }
+  const grids = dates.map((date) => {
+    const list = rows.filter((r) => dateOf(r.path) === date);
+    const s = summary(list);
+    const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+    return {
+      date,
+      title: titles.get(date) || '',
+      ...s,
+      target: SOLVE_TARGETS[weekday],
+      hints: { straight: sum(list, 'straight'), check: sum(list, 'check'), rewind: sum(list, 'rewind'), eject: sum(list, 'eject') },
+      wrong: sum(list, 'wrong')
+    };
+  });
+  if (!grids.length && !cur.plays && !prev.plays) return null;
+  return { totals: { ...cur, members: members.cur }, prior: prev, grids };
 }
 
 /**

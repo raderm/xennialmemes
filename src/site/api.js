@@ -488,26 +488,41 @@ export async function handleSiteApi(request, env, deps) {
       const row = await listings.getByDate(db, date);
       if (!row) return json(404, { error: 'No grid for that day yet.' });
       const q = method === 'POST' ? body : Object.fromEntries(url.searchParams);
+      // Each answer below also counts toward the play stats on /admin/stats.
+      const count = (action, seconds = 0) => analytics.recordGame(env, request, date, action, seconds);
       if (method === 'GET' && path === '/listings/grid') {
-        return json(200, listings.publicView(row), { 'cache-control': 'public, max-age=300' });
+        await count('open');
+        return json(200, listings.publicView(row), { 'cache-control': 'private, max-age=300' });
       }
       if (method === 'GET' && path === '/listings/straight') {
         const clue = listings.straightClue(row, q.num, q.dir);
-        return clue ? json(200, { clue }, { 'cache-control': 'public, max-age=300' }) : json(404, { error: 'No such clue.' });
+        if (!clue) return json(404, { error: 'No such clue.' });
+        await count('straight');
+        return json(200, { clue }, { 'cache-control': 'private, max-age=300' });
       }
       if (method === 'POST' && path === '/listings/check') {
         const result = listings.checkWord(row, q.num, q.dir, q.letters);
-        return result ? json(200, result) : json(404, { error: 'No such clue.' });
+        if (!result) return json(404, { error: 'No such clue.' });
+        await count('check');
+        return json(200, result);
       }
       if (method === 'POST' && path === '/listings/reveal') {
         const result = listings.reveal(row, q.num, q.dir, q.index);
-        return result ? json(200, result) : json(404, { error: 'No such clue or square.' });
+        if (!result) return json(404, { error: 'No such clue or square.' });
+        await count(result.letters ? 'eject' : 'rewind');
+        return json(200, result);
       }
       if (method === 'POST' && path === '/listings/finish') {
         const giveUp = body.giveUp === true;
+        // resend: a guest who solved, then logged in, saving the win. Already counted.
+        const resend = body.resend === true;
         const result = listings.checkGrid(row, body.grid);
-        if (!result.solved && !giveUp) return json(200, result);
+        if (!result.solved && !giveUp) {
+          if (!resend) await count('wrong');
+          return json(200, result);
+        }
         if (session) await listings.recordPlay(db, session.personId, row.id, body.stats, result.solved);
+        if (!resend) await count(result.solved ? 'solved' : 'gave_up', body.stats?.seconds);
         return json(200, { ...result, ...listings.endCard(row) });
       }
     } catch (err) {

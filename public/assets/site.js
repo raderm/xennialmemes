@@ -1412,6 +1412,70 @@
     );
   }
 
+  /** The Listings section: plays, solves and hints per grid, each beside its day's solve-rate target. */
+  function listingsStats(game, empty) {
+    if (!game) return '';
+    const t = game.totals;
+    const p = game.prior;
+    const small = (value, label, change) => el('div', { class: 'kpi' }, el('b', { text: value }), el('span', { text: label }), el('em', { text: change }));
+    const clock = (s) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '–');
+    const day = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const vsTarget = (g) => {
+      if (!g.plays || !g.target) return '';
+      const [lo, hi] = g.target;
+      return g.solveRate < lo ? 'harder than planned' : g.solveRate > hi ? 'easier than planned' : 'on target';
+    };
+    return el(
+      'section',
+      { class: 'news-stats listings-stats' },
+      el('h2', {}, 'The Listings ', el('small', { text: 'the daily crossword' })),
+      el(
+        'div',
+        { class: 'kpis' },
+        small(nf.format(t.plays), 'Plays', delta(t.plays, p.plays)),
+        small(nf.format(t.solved), 'Solved', delta(t.solved, p.solved)),
+        small(`${t.solveRate}%`, 'Solve rate', delta(t.solveRate, p.solveRate, { points: true })),
+        small(clock(t.avgSeconds), 'Average solve time', ''),
+        small(String(t.hintsPerPlay), 'Hints per play', delta(t.hintsPerPlay, p.hintsPerPlay, { points: true })),
+        small(nf.format(t.members), 'Members who finished', '')
+      ),
+      game.grids.length
+        ? el(
+            'div',
+            { class: 'scroll' },
+            el(
+              'table',
+              {},
+              el('thead', {}, el('tr', {}, ...['Day', 'Grid', 'Plays', 'Solved', 'Rate', 'Target', 'Avg time', 'Gave up', 'Straight', 'Tracking', 'Rewinds', 'Ejects'].map((h) => el('th', { text: h })))),
+              el(
+                'tbody',
+                {},
+                ...game.grids.map((g) =>
+                  el(
+                    'tr',
+                    {},
+                    el('td', { text: day(g.date) }),
+                    el('td', { text: g.title || '(retired)' }),
+                    el('td', { text: nf.format(g.plays) }),
+                    el('td', { text: nf.format(g.solved) }),
+                    el('td', { text: g.plays ? `${g.solveRate}%` : '–' }),
+                    el('td', { title: vsTarget(g), text: g.target ? `${g.target[0] === g.target[1] ? g.target[0] : g.target.join('–')}%${vsTarget(g) && vsTarget(g) !== 'on target' ? (g.solveRate < g.target[0] ? ' ▲' : ' ▼') : ''}` : '' }),
+                    el('td', { text: clock(g.avgSeconds) }),
+                    el('td', { text: nf.format(g.gaveUp) }),
+                    el('td', { text: nf.format(g.hints.straight) }),
+                    el('td', { text: nf.format(g.hints.check) }),
+                    el('td', { text: nf.format(g.hints.rewind) }),
+                    el('td', { text: nf.format(g.hints.eject) })
+                  )
+                )
+              )
+            )
+          )
+        : empty('No plays yet.'),
+      el('p', { class: 'stats-note', text: 'A play is one visitor opening that day’s grid. ▲ played harder than its day’s target solve rate, ▼ easier; both are worth a look when you review the next batch. Your own plays are left out.' })
+    );
+  }
+
   async function loadStats() {
     const note = $('[data-stats-note]');
     const body = $('[data-stats-body]');
@@ -1490,6 +1554,7 @@
         el('div', {}, el('h2', {}, 'Top topics ', el('small', { text: 'tag page views' })), data.topics.length ? barList(data.topics.map((r) => ({ name: r.label, n: r.views }))) : empty('No topic views yet.'))
       ),
       newsStats(data.news, empty),
+      listingsStats(data.listings, empty),
       el(
         'section',
         { class: 'stat-cols' },
