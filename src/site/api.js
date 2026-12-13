@@ -475,7 +475,8 @@ export async function handleSiteApi(request, env, deps) {
     try {
       if (method === 'GET' && path === '/listings/me') {
         if (!session) return needSession();
-        return json(200, await listings.memberStats(db, session.personId));
+        const day = url.searchParams.get('today');
+        return json(200, await listings.memberStats(db, session.personId, listings.allowedDate(day) ? day : listings.utcDate()));
       }
       const body = method === 'POST' ? await readJson(request) : {};
       const date = method === 'POST' ? body.date : url.searchParams.get('date');

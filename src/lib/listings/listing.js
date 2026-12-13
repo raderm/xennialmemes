@@ -344,20 +344,39 @@ export async function recordPlay(db, personId, listingId, stats, solved) {
     .run();
 }
 
-/** A member's streak and totals, from their finished grids. */
+/**
+ * A member's streak and totals, from their finished grids: { played, solved,
+ * streak, best, week: [{ date, result: 'solved'|'gave_up'|null }] } for the
+ * seven days ending `today` (the player's own date).
+ */
 export async function memberStats(db, personId, today = utcDate()) {
   const { results } = await db
     .prepare(
       `SELECT l.air_date, p.solved FROM xm_listing_play p JOIN xm_listing l ON l.id = p.listing_id
-        WHERE p.person_id = ? AND l.air_date IS NOT NULL ORDER BY l.air_date DESC LIMIT 400`
+        WHERE p.person_id = ? AND l.air_date IS NOT NULL ORDER BY l.air_date DESC LIMIT 1000`
     )
     .bind(personId)
     .all();
-  const solvedDates = new Set(results.filter((r) => r.solved).map((r) => r.air_date));
+  const byDate = new Map(results.map((r) => [r.air_date, r.solved ? 'solved' : 'gave_up']));
+  const solvedDates = [...byDate].filter(([, v]) => v === 'solved').map(([d]) => d).sort();
+  const todayMs = Date.parse(`${today}T00:00:00Z`);
+  // Current streak: consecutive solved days ending today, or yesterday if today isn't done yet.
   let streak = 0;
-  let t = Date.parse(`${today}T00:00:00Z`);
-  // A streak still counts if today isn't done yet.
-  if (!solvedDates.has(utcDate(t))) t -= DAY_MS;
-  while (solvedDates.has(utcDate(t))) streak++, (t -= DAY_MS);
-  return { played: results.length, solved: solvedDates.size, streak };
+  let t = byDate.get(today) === 'solved' ? todayMs : todayMs - DAY_MS;
+  while (byDate.get(utcDate(t)) === 'solved') streak++, (t -= DAY_MS);
+  // Best streak over everything played.
+  let best = 0;
+  let run = 0;
+  let prev = null;
+  for (const d of solvedDates) {
+    const ms = Date.parse(`${d}T00:00:00Z`);
+    run = prev !== null && ms - prev === DAY_MS ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = ms;
+  }
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const date = utcDate(todayMs - (6 - i) * DAY_MS);
+    return { date, result: byDate.get(date) || null };
+  });
+  return { played: byDate.size, solved: solvedDates.length, streak, best: Math.max(best, streak), week };
 }

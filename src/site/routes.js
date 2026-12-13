@@ -27,6 +27,7 @@ import {
   privacyPage,
   contactPage,
   aboutPage,
+  listingsPage,
   newsIndexPage,
   newsPostPage,
   newsRssXml,
@@ -224,6 +225,10 @@ async function routeSite(request, env, deps) {
     if (method === 'GET') await recordServe(env, request, 'page', '/about');
     // Admins edit and save this page, so it must never be served from a stale cache.
     return html(aboutPage(env, { page }), 200, 'no-store');
+  }
+  if (path === '/listings' || path === '/listings/') {
+    if (method === 'GET') await recordServe(env, request, 'page', '/listings');
+    return html(listingsPage(env));
   }
   if (path === '/news' || path === '/news/') {
     if (method === 'GET') await recordServe(env, request, 'news', '/news');

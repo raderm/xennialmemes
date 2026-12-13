@@ -298,7 +298,7 @@ test('privacy page is public, linked from every footer, and states no cookies', 
 test('sitemap, robots, feed, images, tag pages, www redirect', async () => {
   const e = await seeded();
   const sitemap = await (await call(e, '/sitemap.xml')).text();
-  assert.equal((sitemap.match(/<url>/g) || []).length, 1 + 1 + 2 + 35);
+  assert.equal((sitemap.match(/<url>/g) || []).length, 1 + 1 + 1 + 2 + 35); // home, /tags, /listings, 2 tags, 35 memes
   assert.match(sitemap, /<image:loc>https:\/\/xennialmemes.com\/i\/dial-up-modem-noise/);
   assert.match(await (await call(e, '/robots.txt')).text(), /Sitemap: https:\/\/xennialmemes.com\/sitemap.xml/);
   assert.match(await (await call(e, '/feed.xml')).text(), /<rss version="2.0">/);

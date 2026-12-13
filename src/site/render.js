@@ -59,7 +59,7 @@ export function postCard(post, { level = 2, eager = false, priority = false } = 
 }
 
 /** The page shell: head, masthead, footer, scripts. */
-export function layout(env, { title, description, path = '/', image, imageAlt, imageSize, jsonLd, body, noindex = false, page = '', searchValue = '', ogType, published, feed }) {
+export function layout(env, { title, description, path = '/', image, imageAlt, imageSize, jsonLd, body, noindex = false, page = '', searchValue = '', ogType, published, feed, scripts = [] }) {
   const site = siteConfig(env);
   const canonical = `${site.url}${path}`;
   const fullTitle = title ? `${title} | ${site.name}` : `${site.name}: ${site.tagline}`;
@@ -113,6 +113,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
     <nav class="nav" aria-label="Site">
       <a href="/tags">Topics</a>
       <a href="/news"${page.startsWith('news') ? ' aria-current="page"' : ''}>News</a>
+      <a href="/listings"${page === 'listings' ? ' aria-current="page"' : ''}>The Listings</a>
       <a href="/about">About</a>
       <a href="/favorites" class="nav-favs" hidden>Your favorites</a>
       <a href="/admin/stats" class="admin-badge" data-admin-badge hidden title="Admin: stats, voice rewrites and alerts">Admin<span class="badge-count" data-alert-badge hidden></span></a>
@@ -130,6 +131,7 @@ ${body}
 <script type="application/json" id="xm-config">${JSON.stringify({ publicKey: site.publicKey, siteName: site.name }).replace(/</g, '\\u003c')}</script>
 <script type="module" src="/assets/vendor/engine9-id/iife.js"></script>
 <script src="/assets/site.js" defer></script>
+${scripts.map((src) => `<script src="${e(src)}" defer></script>`).join('\n')}
 </body>
 </html>`;
 }
@@ -1133,6 +1135,7 @@ export function sitemapXml(env, rows, tags, { about = null, news = [] } = {}) {
   const urls = [
     `<url><loc>${site.url}/</loc><changefreq>hourly</changefreq></url>`,
     `<url><loc>${site.url}/tags</loc><changefreq>daily</changefreq></url>`,
+    `<url><loc>${site.url}/listings</loc><changefreq>daily</changefreq></url>`,
     ...(news.length ? [`<url><loc>${site.url}/news</loc><lastmod>${xml(String(news[0].updated_at || news[0].published_at).slice(0, 10))}</lastmod></url>`] : []),
     ...news.map((n) => `<url><loc>${site.url}/news/${xml(n.slug)}</loc><lastmod>${xml(String(n.updated_at || n.published_at).slice(0, 10))}</lastmod></url>`),
     ...(about ? [`<url><loc>${site.url}/about</loc><lastmod>${xml(String(about.updated_at).slice(0, 10))}</lastmod></url>`] : []),
@@ -1182,4 +1185,103 @@ export function rssXml(env, posts) {
 ${items}
 </channel>
 </rss>`;
+}
+
+/* ---- The Listings: the daily crossword ------------------------------------
+   The page is a shell: /assets/listings.js asks the API for the grid for the
+   player's own date, so the page itself carries no answers and can be cached. */
+
+const KEYBOARD_ROWS = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+
+export function listingsPage(env) {
+  const hint = (name, step, label, short, help, dashed = false) =>
+    `<button type="button" class="hint${dashed ? ' hint-last' : ''}" data-hint="${name}" aria-label="${label}: ${help}"><span class="hint-label"><span class="hint-long">${step}. ${label}</span><span class="hint-short" aria-hidden="true">${short}</span></span><span class="hint-help">${help}</span></button>`;
+  const body = `<div class="listings" data-listings>
+  <header class="listings-head">
+    <div>
+      <p class="kicker" data-listings-date>The Listings</p>
+      <h1 class="listings-title" data-listings-title>The Listings</h1>
+      <p class="listings-dek">A 5×5 in our vocabulary. Same grid for everyone, new every day.</p>
+    </div>
+    <div class="listings-clock" data-listings-clock hidden>
+      <span class="listings-time" data-listings-time aria-live="off">0:00</span>
+      <button type="button" class="button-quiet" data-listings-pause aria-pressed="false">Pause</button>
+    </div>
+  </header>
+
+  <p class="listings-status" role="status" data-listings-status>Loading today's grid…</p>
+  <noscript><p class="listings-status">The Listings needs JavaScript to play.</p></noscript>
+
+  <div class="listings-play" data-listings-play hidden>
+    <section class="listings-board" aria-label="Puzzle">
+      <div class="clue-bar" data-clue-bar><span class="clue-bar-num" data-clue-bar-num></span><span class="clue-bar-text" data-clue-bar-text></span></div>
+      <div class="grid-wrap">
+        <div class="grid" role="grid" tabindex="0" data-grid aria-describedby="grid-help"></div>
+        <div class="grid-paused" data-grid-paused hidden><p>Commercial break.</p><button type="button" class="button" data-listings-resume>Back to the show</button></div>
+      </div>
+      <p class="visually-hidden" id="grid-help">Type letters to fill the grid. Arrow keys move, space switches between across and down, Tab goes to the next clue.</p>
+      <p class="visually-hidden" aria-live="polite" data-listings-announce></p>
+      <div class="hints" data-hints>
+        <p class="hints-head">Stuck on <span data-hints-for>this one</span>?</p>
+        <div class="hint-grid">
+          ${hint('straight', 1, 'Straight clue', 'Straight', 'Swap in a plain clue')}
+          ${hint('tracking', 2, 'Adjust the tracking', 'Tracking', 'Check this word')}
+          ${hint('rewind', 3, 'Rewind a letter', 'Rewind', 'Reveal this square')}
+          ${hint('eject', 4, 'Eject', 'Eject', 'Reveal the word', true)}
+        </div>
+        <p class="hints-used" data-hints-used>Hints show up in your share text, and that's the whole penalty.</p>
+      </div>
+      <div class="keyboard" data-keyboard aria-label="Keyboard">
+        ${KEYBOARD_ROWS.map(
+          (row, i) =>
+            `<div class="keyboard-row">${[...row].map((ch) => `<button type="button" data-key="${ch}">${ch}</button>`).join('')}${i === 2 ? '<button type="button" class="key-wide" data-key="Backspace" aria-label="Delete">⌫</button>' : ''}</div>`
+        ).join('')}
+      </div>
+    </section>
+
+    <section class="listings-clues" aria-label="Clues">
+      <div class="clue-list"><h2>Across</h2><ol data-clues="A"></ol></div>
+      <div class="clue-list"><h2>Down</h2><ol data-clues="D"></ol></div>
+      <p class="listings-links"><button type="button" class="link-button" data-listings-giveup>Reveal the whole grid</button></p>
+    </section>
+  </div>
+
+  <section class="listings-end" data-listings-end hidden aria-labelledby="listings-end-title">
+    <h2 class="listings-end-title" id="listings-end-title" tabindex="-1" data-end-title>Solved.</h2>
+    <div class="end-summary">
+      <div class="mini-grid" role="img" data-end-grid></div>
+      <div class="end-stats">
+        <span class="end-time" data-end-time></span>
+        <span class="end-hints" data-end-hints></span>
+      </div>
+    </div>
+    <div class="end-save" data-end-save hidden>
+      <p class="end-save-title">This win isn't saved yet.</p>
+      <p>Log in to keep it. Members get a streak that follows them to every device, plus the back catalog of past grids.</p>
+      <button type="button" class="end-save-button" data-end-login>Log in to save this win</button>
+    </div>
+    <div class="end-streak" data-end-streak hidden>
+      <div class="end-streak-head"><p class="end-streak-title" data-streak-title></p><span>Saved</span></div>
+      <div class="week" role="img" data-week></div>
+      <p data-streak-totals></p>
+    </div>
+    <div class="end-share">
+      <pre data-share-text></pre>
+      <div class="end-share-buttons"><button type="button" class="button" data-share-copy>Copy</button><button type="button" class="button-quiet" data-share-native hidden>Share</button></div>
+    </div>
+    <div class="lineup" data-lineup hidden>
+      <h3>Tonight's lineup</h3>
+      <ul data-lineup-list></ul>
+    </div>
+    <p class="end-next">Next grid at midnight.</p>
+  </section>
+</div>`;
+  return layout(env, {
+    title: 'The Listings: a daily Xennial crossword',
+    description: 'A 5×5 crossword every day, built from our vocabulary and clued in the Xennial voice. Same grid for everyone.',
+    path: '/listings',
+    page: 'listings',
+    body,
+    scripts: ['/assets/listings.js']
+  });
 }

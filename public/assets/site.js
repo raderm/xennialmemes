@@ -217,6 +217,16 @@
     else $('[data-e9-login-widget] button, [data-e9-login-widget]')?.click();
   }
 
+  // For page scripts loaded after this one (The Listings: /assets/listings.js): call the
+  // site API with the member's session when there is one, open the login, and hear about
+  // logins and logouts through the xm:me event.
+  window.xmSite = {
+    fetch: (path, init) => (state.id ? siteFetch(path, init) : fetch(`/api/site${path}`, init)),
+    me: () => state.me,
+    promptLogin,
+    loginAvailable: () => !!state.id
+  };
+
   function render() {
     const me = state.me;
     $$('.nav-favs').forEach((a) => (a.hidden = !me));
@@ -230,6 +240,7 @@
     if (page === 'duplicates') renderDuplicates(me);
     else if (me?.isAdmin) loadAlertCount();
     if (page === 'about') renderAbout(me);
+    document.dispatchEvent(new CustomEvent('xm:me', { detail: me }));
   }
 
   /** About page: an admin edits the page in place, with a small formatting toolbar. */

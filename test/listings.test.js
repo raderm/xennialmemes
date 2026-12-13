@@ -209,7 +209,11 @@ test('finishing: a wrong grid gets a count, a right one gets the end card and a 
   assert.equal(play.listing_id, id);
   assert.equal(play.seconds, 95);
   const stats = await (await call(e, '/api/site/listings/me', { session: 'member' })).json();
-  assert.deepEqual(stats, { played: 1, solved: 1, streak: 1 });
+  assert.equal(stats.played, 1);
+  assert.equal(stats.streak, 1);
+  assert.equal(stats.best, 1);
+  assert.deepEqual(stats.week.at(-1), { date: today, result: 'solved' });
+  assert.equal(stats.week.length, 7);
   // Giving up shows the answers too.
   const gaveUp = await (await finish({ grid: [], giveUp: true })).json();
   assert.equal(gaveUp.solved, false);
@@ -288,4 +292,20 @@ test('clue drafting: the prompt names every word, and the answer becomes a stora
   assert.equal(error, undefined);
   assert.equal(listing.title, 'Rabbit Ears and Late Fees');
   assert.deepEqual(listing.blurbs, { CRT: { blurb: 'Heavy.', from: "carrying a CRT to a friend's house" } });
+});
+
+test('the /listings page is a shell: nav link, script, no answers, in the sitemap', async () => {
+  const e = env();
+  await airedExample(e);
+  const res = await call(e, '/listings');
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /<a href="\/listings" aria-current="page">The Listings<\/a>/);
+  assert.match(html, /<script src="\/assets\/listings.js" defer><\/script>/);
+  assert.match(html, /data-grid/);
+  for (const answer of ['BEANS', 'MEANT', 'Spilled at a sleepover']) assert.ok(!html.includes(answer), `${answer} not in the page`);
+  const home = await (await call(e, '/')).text();
+  assert.match(home, /<a href="\/listings">The Listings<\/a>/);
+  const sitemap = await (await call(e, '/sitemap.xml')).text();
+  assert.match(sitemap, /\/listings<\/loc>/);
 });

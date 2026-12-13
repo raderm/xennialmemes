@@ -565,6 +565,29 @@ To change the voice: edit the voice repo and push it, run `npm run voice:publish
 
 A push takes effect within about five minutes. Until the prompts are uploaded, ingest stops before captioning anything (new files wait in Drive and are picked up once the prompts are there, without using up their retries), and the rewrite, tag and source jobs report what's missing. Tests use stand-ins from `test/fixtures/prompts.js`.
 
+## The Listings (the daily crossword)
+
+`/listings` is a 5x5 crossword every day, built from our vocabulary and clued in the voice. Everyone gets the same grid for their date; the grid changes at midnight in each player's own time zone.
+
+How a grid gets there:
+
+1. **Draft.** `node scripts/listings.js draft --count 30 --site https://xennialmemes.com` fills 30 grids from the word lists in `private/xennial-voice` (`references/grid-words.csv` and `listings/everyday-words.csv`), has Claude write a title, voice and straight clues and blurbs for each, checks them, and writes `listings-draft.json`. `--site` leaves out grid words already used on the site. `node scripts/listings.js fill --count 5` shows fills only, at no cost.
+2. **Upload.** `node scripts/listings.js upload listings-draft.json --site https://xennialmemes.com` adds them as proposed.
+3. **Review.** Approve each grid and give it an air date with `POST /api/site/admin/listings/:id { "status": "approved", "air_date": "YYYY-MM-DD" }` (the `/admin/listings` page is next). Approved grids with no date are spares: the daily cron gives today and tomorrow a spare if either has no grid.
+
+How it works:
+
+| Path | What it is |
+| --- | --- |
+| `src/lib/listings/patterns.js` | The usable 5x5 shapes (symmetric, every square checked, words of 3+ letters) |
+| `src/lib/listings/fill.js` | The fill engine: at least three grid words per grid; two grid words cross only if both are easy |
+| `src/lib/listings/clues.js` | The clue-writing prompt (allude, don't define) and its output format |
+| `src/lib/listings/listing.js` | Checking, storing and serving grids; member streaks |
+| `migrations-site/0016_listings.sql` | `xm_listing` (one grid per air date) and `xm_listing_play` (members' finished grids) |
+| `public/assets/listings.js` | The game in the browser |
+
+The answers never reach the browser until a grid is finished: the page asks `/api/site/listings/*` to check a word, reveal a square or word, and check the finished grid. Guests keep progress in their browser; members' wins and streaks are saved, and a guest who logs in after solving has the win saved then. Members can also play past grids.
+
 ## News
 
 `/news` lists weekly roundups of what the owner saved to [Readwise Reader](https://readwise.io/read); each week has its own page at `/news/<YYYY-MM-DD>` (the Friday it ends on) and the feed is `/news/feed.xml`. A post is an executive summary of the week plus a link and a short summary for each saved article or thread. Anything tagged `private` in Reader is left out.
