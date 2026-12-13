@@ -23,6 +23,7 @@ import { decideDuplicate, listDuplicates, unhashedCount } from '../lib/dupes.js'
 import { collectAlerts, recordJobRun, retryStuckFiles, summarize } from '../lib/alerts.js';
 import { MAX_CLEAN, MAX_RAW, sanitizeHtml, savePage } from '../lib/pages.js';
 import { deleteNews, isNewsSlug, normalizeNews, saveNews } from '../lib/news.js';
+import * as listings from '../lib/listings/listing.js';
 import { json, safeEqual } from '../lib/util.js';
 import { postCard } from './render.js';
 
@@ -459,6 +460,93 @@ export async function handleSiteApi(request, env, deps) {
       return json(500, { error: /no such table/i.test(err?.message || '') ? 'The News table is missing. Run npm run db:migrate:remote, then try again.' : 'Could not save the post.' });
     }
     return json(405, { error: 'Use POST to publish or DELETE to remove.' });
+  }
+
+  /* ---- The Listings: the daily crossword (src/lib/listings/) ---- */
+  // Players: the answers stay here; the browser asks to check, reveal or finish.
+  //   GET  /api/site/listings/grid?date=YYYY-MM-DD        the grid and voice clues (no answers)
+  //   GET  /api/site/listings/straight?date=&num=&dir=     one straight clue
+  //   POST /api/site/listings/check  { date, num, dir, letters }   -> { wrong: [indexes] }
+  //   POST /api/site/listings/reveal { date, num, dir, index? }    -> one letter, or the word
+  //   POST /api/site/listings/finish { date, grid: rows, stats, giveUp? } -> { solved, wrong } or the end card
+  //   GET  /api/site/listings/me                           a member's streak and totals
+  // A date is a player's local date (within a day of UTC); members may also open any past date.
+  if (path.startsWith('/listings/')) {
+    try {
+      if (method === 'GET' && path === '/listings/me') {
+        if (!session) return needSession();
+        return json(200, await listings.memberStats(db, session.personId));
+      }
+      const body = method === 'POST' ? await readJson(request) : {};
+      const date = method === 'POST' ? body.date : url.searchParams.get('date');
+      const past = listings.isDate(date) && date < listings.utcDate();
+      if (!listings.allowedDate(date) && !(past && (session || isAdmin))) {
+        return json(400, { error: listings.isDate(date) && past ? 'Log in to play past grids.' : 'Ask for today\'s date (YYYY-MM-DD).' });
+      }
+      const row = await listings.getByDate(db, date);
+      if (!row) return json(404, { error: 'No grid for that day yet.' });
+      const q = method === 'POST' ? body : Object.fromEntries(url.searchParams);
+      if (method === 'GET' && path === '/listings/grid') {
+        return json(200, listings.publicView(row), { 'cache-control': 'public, max-age=300' });
+      }
+      if (method === 'GET' && path === '/listings/straight') {
+        const clue = listings.straightClue(row, q.num, q.dir);
+        return clue ? json(200, { clue }, { 'cache-control': 'public, max-age=300' }) : json(404, { error: 'No such clue.' });
+      }
+      if (method === 'POST' && path === '/listings/check') {
+        const result = listings.checkWord(row, q.num, q.dir, q.letters);
+        return result ? json(200, result) : json(404, { error: 'No such clue.' });
+      }
+      if (method === 'POST' && path === '/listings/reveal') {
+        const result = listings.reveal(row, q.num, q.dir, q.index);
+        return result ? json(200, result) : json(404, { error: 'No such clue or square.' });
+      }
+      if (method === 'POST' && path === '/listings/finish') {
+        const giveUp = body.giveUp === true;
+        const result = listings.checkGrid(row, body.grid);
+        if (!result.solved && !giveUp) return json(200, result);
+        if (session) await listings.recordPlay(db, session.personId, row.id, body.stats, result.solved);
+        return json(200, { ...result, ...listings.endCard(row) });
+      }
+    } catch (err) {
+      return json(500, { error: /no such table/i.test(err?.message || '') ? 'The Listings tables are missing. Run npm run db:migrate:remote, then try again.' : 'Something went wrong with the grid.' });
+    }
+    return json(404, { error: 'Not found' });
+  }
+
+  // Review (admins, or the admin key for scripts/listings.js):
+  //   GET  /api/site/admin/listings                 proposed, scheduled and spare grids
+  //   POST /api/site/admin/listings { listings: [grid, ...] }  add grids as proposed
+  //   POST /api/site/admin/listings/:id { status?, air_date?, title?, clues? }  review decisions
+  if (path === '/admin/listings' || /^\/admin\/listings\/\d+$/.test(path)) {
+    if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
+    try {
+      const idMatch = path.match(/^\/admin\/listings\/(\d+)$/);
+      if (method === 'GET' && !idMatch) return json(200, { listings: await listings.listForReview(db) });
+      if (method === 'POST' && !idMatch) {
+        const body = await readJson(request);
+        const items = Array.isArray(body.listings) ? body.listings : [body];
+        const saved = [];
+        const refused = [];
+        for (const [i, item] of items.entries()) {
+          const result = listings.normalizeListing(item);
+          if (result.error) {
+            refused.push({ index: i, error: result.error });
+            continue;
+          }
+          const notes = [...(Array.isArray(item.notes) ? item.notes.map(String) : []), ...listings.lintClues(result.listing)];
+          saved.push({ index: i, id: await listings.saveProposed(db, result.listing, notes), notes });
+        }
+        return json(refused.length && !saved.length ? 400 : 200, { saved, refused });
+      }
+      if (method === 'POST' && idMatch) {
+        const result = await listings.updateListing(db, idMatch[1], await readJson(request));
+        return result.error ? json(result.status, { error: result.error }) : json(200, { id: result.listing.id, status: result.listing.status, air_date: result.listing.air_date });
+      }
+    } catch (err) {
+      return json(500, { error: /no such table/i.test(err?.message || '') ? 'The Listings tables are missing. Run npm run db:migrate:remote, then try again.' : err?.message || String(err) });
+    }
+    return json(405, { error: 'Use GET or POST.' });
   }
 
   // POST /api/site/contact { name, email, message, about?, token, website } — the contact form. No login.

@@ -28,6 +28,7 @@ import { PersonIdentifierDO } from '@engine9/core/id';
 import { handleSite, notFound } from './site/routes.js';
 import { runIngest } from './ingest/index.js';
 import { runTagUpkeep } from './ingest/tagUpkeep.js';
+import { fillFromSpares } from './lib/listings/listing.js';
 import { checkSourceLinks, resolvePending } from './ingest/sources.js';
 import { meter, routeName } from './lib/metered.js';
 import { recordJobRun } from './lib/alerts.js';
@@ -126,6 +127,15 @@ export default {
           console.log(extra[0], JSON.stringify(await extra[1]({ ...env, DB: db })));
         } catch (err) {
           console.error(`${extra[0]} failed`, err?.message || err);
+        }
+        // The Listings: today and tomorrow (UTC) each get a grid, from the approved
+        // spares if none was scheduled. Tomorrow matters: it's already today east of UTC.
+        if (upkeep) {
+          try {
+            console.log('listings spares', JSON.stringify(await fillFromSpares(db)));
+          } catch (err) {
+            console.error('listings spares failed', err?.message || err);
+          }
         }
       })()
     );

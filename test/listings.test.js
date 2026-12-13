@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLexicon, fillPattern, bestFills, rng } from '../src/lib/listings/fill.js';
 import { patternsFor, patternProblem, slotsOf, numberSlots } from '../src/lib/listings/patterns.js';
+import { createD1, request } from './helpers.js';
+import { handleSite } from '../src/site/routes.js';
+import { normalizeListing, lintClues, fillFromSpares, utcDate, allowedDate } from '../src/lib/listings/listing.js';
 
 test('pattern libraries hold only usable shapes', () => {
   const list = patternsFor(5);
@@ -104,4 +107,156 @@ test('the same seed gives the same grid', () => {
   const a = bestFills(lexicon, { patterns: [SQUARE], seed: 9, attempts: 3, minOurs: 0 });
   const b = bestFills(lexicon, { patterns: [SQUARE], seed: 9, attempts: 3, minOurs: 0 });
   assert.deepEqual(a.map((f) => f.rows), b.map((f) => f.rows));
+});
+
+/* ---- Storing, checking and serving grids ---- */
+
+// The example puzzle from the design doc.
+const EXAMPLE = {
+  title: 'Tuesday: Rabbit Ears and Late Fees',
+  pattern: ['##...', '#....', '.....', '....#', '...##'],
+  solution: ['##MTV', '#YEAH', 'BEANS', 'BANG#', 'CRT##'],
+  clues: [
+    { num: 1, dir: 'A', answer: 'MTV', voice: 'Network whose first letter became ancient history', straight: 'Cable music network', difficulty: 2 },
+    { num: 4, dir: 'A', answer: 'YEAH', voice: 'Add "right" for the decade\'s favorite way to say no', straight: 'Casual "yes"', difficulty: 2 },
+    { num: 5, dir: 'A', answer: 'BEANS', voice: 'Spilled at a sleepover?', straight: 'Legumes', difficulty: 3 },
+    { num: 6, dir: 'A', answer: 'BANG', voice: 'Technical support, as practiced on the Zenith', straight: 'Loud noise', difficulty: 3 },
+    { num: 7, dir: 'A', answer: 'CRT', voice: 'Reason the LAN party needed a hand truck, briefly', straight: 'Old screen type, briefly', difficulty: 3 },
+    { num: 1, dir: 'D', answer: 'MEANT', voice: 'Intended, like track seven on a mix for a crush', straight: 'Intended', difficulty: 2 },
+    { num: 2, dir: 'D', answer: 'TANG', voice: 'Breakfast of astronauts, per the commercials', straight: 'Sharp flavor', difficulty: 2 },
+    { num: 3, dir: 'D', answer: 'VHS', voice: "Beta's conqueror", straight: 'Tape format', difficulty: 3 },
+    { num: 4, dir: 'D', answer: 'YEAR', voice: 'Unit we feared the computers would misread', straight: 'Twelve months', difficulty: 3 },
+    { num: 5, dir: 'D', answer: 'BBC', voice: "Tinky Winky's original network", straight: 'British broadcaster', difficulty: 3 }
+  ],
+  blurbs: { MTV: { blurb: 'Music videos, all day, once.', from: 'MTV videos all day' }, CRT: { blurb: 'Heavy.', from: "carrying a CRT to a friend's house" } }
+};
+
+const KEY = 'admin-key-789';
+const env = () => ({ DB: createD1(), E9_ADMIN_API_KEY: KEY });
+const member = { verifySession: (t) => (t === 'member' ? { personId: 7, roles: [], level: 1 } : null) };
+const call = (e, path, opts, deps = member) => handleSite(request(path, opts), e, deps);
+const admin = (e, path, body) => call(e, path, { method: 'POST', body, headers: { authorization: `Bearer ${KEY}` } });
+const today = utcDate();
+
+async function airedExample(e, date = today) {
+  const saved = await (await admin(e, '/api/site/admin/listings', { listings: [EXAMPLE] })).json();
+  const id = saved.saved[0].id;
+  const res = await admin(e, `/api/site/admin/listings/${id}`, { status: 'approved', air_date: date });
+  assert.equal(res.status, 200);
+  return id;
+}
+
+test('a grid is checked before it is stored', () => {
+  assert.ok(normalizeListing(EXAMPLE).listing);
+  assert.match(normalizeListing({ ...EXAMPLE, solution: ['##MTV', '#YEAH', 'BEANS', 'BANG#', 'CRX##'] }).error, /7 Across: the clue is for CRT/);
+  assert.match(normalizeListing({ ...EXAMPLE, clues: EXAMPLE.clues.slice(1) }).error, /1 Across has no clue/);
+  assert.match(normalizeListing({ ...EXAMPLE, pattern: ['#....', '.....', '.....', '.....', '.....'] }).error, /not symmetric/);
+});
+
+test('clue notes catch giveaways, long clues and worn-out motifs', () => {
+  const { listing } = normalizeListing(EXAMPLE);
+  assert.deepEqual(lintClues(listing), []);
+  listing.clues[2].voice = 'What a Beanie Baby was full of, according to its BEANS label tag thing';
+  listing.clues[3].voice = 'My knees make this sound';
+  const notes = lintClues(listing, [{ label: 'knees', pattern: '\\bknees?\\b', flags: 'i' }]);
+  assert.ok(notes.some((n) => /5 Across \(BEANS\): the clue gives away its own answer/.test(n)));
+  assert.ok(notes.some((n) => /5 Across \(BEANS\): the voice clue is over 12 words/.test(n)));
+  assert.ok(notes.some((n) => /6 Across \(BANG\): leans on a worn-out motif \(knees\)/.test(n)));
+});
+
+test('the grid is served without its answers', async () => {
+  const e = env();
+  await airedExample(e);
+  const res = await call(e, `/api/site/listings/grid?date=${today}`);
+  assert.equal(res.status, 200);
+  const text = await res.text();
+  for (const answer of ['MTV', 'BEANS', 'MEANT', 'YEAR']) assert.ok(!text.includes(`"${answer}"`), `${answer} not in the response`);
+  assert.ok(!/solution|straight|answer/.test(text));
+  const grid = JSON.parse(text);
+  assert.equal(grid.clues.length, 10);
+  assert.deepEqual(grid.clues[0], { num: 1, dir: 'A', length: 3, clue: 'Network whose first letter became ancient history' });
+});
+
+test('players can check a word, reveal a square or a word, and see a straight clue', async () => {
+  const e = env();
+  await airedExample(e);
+  const post = (path, body) => call(e, path, { method: 'POST', body: { date: today, ...body } });
+  assert.deepEqual(await (await post('/api/site/listings/check', { num: 5, dir: 'A', letters: 'BEA S' })).json(), { wrong: [] });
+  assert.deepEqual(await (await post('/api/site/listings/check', { num: 5, dir: 'A', letters: 'BOONS' })).json(), { wrong: [1, 2] });
+  assert.deepEqual(await (await post('/api/site/listings/reveal', { num: 4, dir: 'D', index: 3 })).json(), { index: 3, letter: 'R' });
+  assert.deepEqual(await (await post('/api/site/listings/reveal', { num: 4, dir: 'D' })).json(), { letters: 'YEAR' });
+  assert.equal((await post('/api/site/listings/reveal', { num: 9, dir: 'D' })).status, 404);
+  const straight = await call(e, `/api/site/listings/straight?date=${today}&num=6&dir=A`);
+  assert.deepEqual(await straight.json(), { clue: 'Loud noise' });
+});
+
+test('finishing: a wrong grid gets a count, a right one gets the end card and a member play', async () => {
+  const e = env();
+  const id = await airedExample(e);
+  const finish = (body, session) => call(e, '/api/site/listings/finish', { method: 'POST', session, body: { date: today, ...body } });
+  const wrong = await (await finish({ grid: ['##MTV', '#YEAH', 'BEANS', 'BONG#', 'CRT##'] })).json();
+  assert.deepEqual(wrong, { solved: false, wrong: 1 });
+  assert.ok(!('solution' in wrong));
+  const right = await (await finish({ grid: EXAMPLE.solution, stats: { seconds: 95, checks: 1 } }, 'member')).json();
+  assert.equal(right.solved, true);
+  assert.deepEqual(right.solution, EXAMPLE.solution);
+  assert.deepEqual(right.gridWords.map((g) => g.answer).sort(), ['CRT', 'MTV']);
+  assert.equal(right.gridWords.find((g) => g.answer === 'MTV').search, '/search?q=MTV%20videos%20all%20day');
+  const play = e.DB.raw.prepare('SELECT * FROM xm_listing_play').get();
+  assert.equal(play.person_id, 7);
+  assert.equal(play.listing_id, id);
+  assert.equal(play.seconds, 95);
+  const stats = await (await call(e, '/api/site/listings/me', { session: 'member' })).json();
+  assert.deepEqual(stats, { played: 1, solved: 1, streak: 1 });
+  // Giving up shows the answers too.
+  const gaveUp = await (await finish({ grid: [], giveUp: true })).json();
+  assert.equal(gaveUp.solved, false);
+  assert.deepEqual(gaveUp.solution, EXAMPLE.solution);
+});
+
+test('only nearby dates for guests; members may play past grids; nobody gets the future', async () => {
+  const e = env();
+  const day = 86400000;
+  const past = utcDate(Date.now() - 5 * day);
+  const future = utcDate(Date.now() + 5 * day);
+  await airedExample(e, past);
+  assert.equal(allowedDate(today), true);
+  assert.equal(allowedDate(future), false);
+  assert.match((await (await call(e, `/api/site/listings/grid?date=${past}`)).json()).error, /Log in/);
+  assert.equal((await call(e, `/api/site/listings/grid?date=${past}`, { session: 'member' })).status, 200);
+  assert.equal((await call(e, `/api/site/listings/grid?date=${future}`, { session: 'member' })).status, 400);
+  assert.equal((await call(e, `/api/site/listings/grid?date=${today}`)).status, 404);
+});
+
+test('review: only admins, approve before scheduling, one grid per date, retire unschedules', async () => {
+  const e = env();
+  assert.equal((await call(e, '/api/site/admin/listings', { method: 'POST', body: { listings: [EXAMPLE] } })).status, 403);
+  const saved = await (await admin(e, '/api/site/admin/listings', { listings: [EXAMPLE, { ...EXAMPLE, title: '' }] })).json();
+  assert.equal(saved.saved.length, 1);
+  assert.match(saved.refused[0].error, /title/);
+  const id = saved.saved[0].id;
+  assert.match((await (await admin(e, `/api/site/admin/listings/${id}`, { air_date: today })).json()).error, /Approve/);
+  assert.equal((await admin(e, `/api/site/admin/listings/${id}`, { status: 'approved', air_date: today })).status, 200);
+  const second = (await (await admin(e, '/api/site/admin/listings', { listings: [EXAMPLE] })).json()).saved[0].id;
+  assert.equal((await admin(e, `/api/site/admin/listings/${second}`, { status: 'approved', air_date: today })).status, 409);
+  // Edit a clue in review.
+  assert.equal((await admin(e, `/api/site/admin/listings/${id}`, { clues: [{ num: 6, dir: 'A', voice: 'The TV repair manual, abridged' }] })).status, 200);
+  const grid = await (await call(e, `/api/site/listings/grid?date=${today}`)).json();
+  assert.equal(grid.clues.find((c) => c.num === 6 && c.dir === 'A').clue, 'The TV repair manual, abridged');
+  await admin(e, `/api/site/admin/listings/${id}`, { status: 'retired' });
+  assert.equal((await call(e, `/api/site/listings/grid?date=${today}`)).status, 404);
+});
+
+test('daily upkeep fills empty days from approved spares, oldest first', async () => {
+  const e = env();
+  const ids = [];
+  for (let i = 0; i < 3; i++) {
+    const id = (await (await admin(e, '/api/site/admin/listings', { listings: [EXAMPLE] })).json()).saved[0].id;
+    await admin(e, `/api/site/admin/listings/${id}`, { status: 'approved' });
+    ids.push(id);
+  }
+  const filled = await fillFromSpares(e.DB);
+  assert.deepEqual(filled.map((f) => f.id), [ids[0], ids[1]]);
+  assert.equal(filled[0].date, today);
+  assert.deepEqual(await fillFromSpares(e.DB), []);
 });

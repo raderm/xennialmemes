@@ -1,0 +1,363 @@
+/**
+ * The Listings: storing, checking and serving a day's grid.
+ *
+ * The answers never leave the server until a grid is finished or given up:
+ * the browser gets the shape and the clues, and asks here to check a word,
+ * reveal a square or a word, or finish.
+ *
+ * Grids arrive from scripts/listings.js (fill engine + Claude clues) through
+ * POST /api/site/admin/listings and are checked by normalizeListing(), which
+ * refuses anything structurally wrong. Softer problems with the clues come
+ * from lintClues() and are kept as notes for review.
+ */
+import { numberSlots, patternProblem } from './patterns.js';
+
+export const LIMITS = {
+  title: 80,
+  voice: 120, // characters
+  voiceWords: 12,
+  straight: 80,
+  blurb: 200,
+  theme: 80
+};
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86400000;
+
+export const isDate = (s) => DATE.test(String(s || '')) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+
+function clean(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return String(value)
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const rowsOf = (value) => (Array.isArray(value) ? value.map(String) : String(value || '').split('/'));
+
+/**
+ * { listing } ready to store, or { error }. Input:
+ * { title, pattern: rows, solution: rows, clues: [{ num, dir, answer, voice, straight, difficulty }],
+ *   blurbs?: { ANSWER: { blurb, from } }, theme? }
+ */
+export function normalizeListing(input) {
+  if (!input || typeof input !== 'object') return { error: 'Send a grid as a JSON object.' };
+  const title = clean(input.title);
+  if (!title || title.length > LIMITS.title) return { error: `title is required, ${LIMITS.title} characters or fewer.` };
+  const pattern = rowsOf(input.pattern);
+  const size = pattern.length;
+  if (size !== 5) return { error: 'Only 5x5 grids for now.' };
+  const problem = patternProblem(pattern);
+  if (problem) return { error: `pattern ${problem}.` };
+  const solution = rowsOf(input.solution).map((r) => r.toUpperCase());
+  if (solution.length !== size || solution.some((r, i) => r.length !== size || [...r].some((ch, j) => (ch === '#') !== (pattern[i][j] === '#') || (ch !== '#' && !/[A-Z]/.test(ch))))) {
+    return { error: 'solution must match the pattern: letters A-Z in white squares, # in black ones.' };
+  }
+  const { slots } = numberSlots(pattern);
+  const given = Array.isArray(input.clues) ? input.clues : [];
+  const clues = [];
+  for (const s of slots) {
+    const answer = s.cells.map(([r, c]) => solution[r][c]).join('');
+    const c = given.find((g) => Number(g?.num) === s.num && String(g?.dir).toUpperCase() === s.dir);
+    const label = `${s.num} ${s.dir === 'A' ? 'Across' : 'Down'}`;
+    if (!c) return { error: `${label} has no clue.` };
+    if (c.answer && String(c.answer).toUpperCase() !== answer) return { error: `${label}: the clue is for ${c.answer}, but the grid says ${answer}.` };
+    const voice = clean(c.voice);
+    const straight = clean(c.straight);
+    if (!voice || voice.length > LIMITS.voice) return { error: `${label} needs a voice clue of ${LIMITS.voice} characters or fewer.` };
+    if (!straight || straight.length > LIMITS.straight) return { error: `${label} needs a straight clue of ${LIMITS.straight} characters or fewer.` };
+    const difficulty = Math.min(5, Math.max(1, Math.round(Number(c.difficulty) || 3)));
+    clues.push({ num: s.num, dir: s.dir, answer, voice, straight, difficulty });
+  }
+  if (given.length !== slots.length) return { error: `The grid has ${slots.length} words but ${given.length} clues were sent.` };
+  const blurbs = {};
+  for (const [word, b] of Object.entries(input.blurbs && typeof input.blurbs === 'object' ? input.blurbs : {})) {
+    const answer = String(word).toUpperCase();
+    if (!clues.some((c) => c.answer === answer)) continue;
+    const blurb = clean(b?.blurb ?? b);
+    if (blurb) blurbs[answer] = { blurb: blurb.slice(0, LIMITS.blurb), from: clean(b?.from).slice(0, 200) };
+  }
+  const theme = clean(input.theme).slice(0, LIMITS.theme) || null;
+  return {
+    listing: { title, size, pattern: pattern.join('/'), solution: solution.join('/'), clues, blurbs, theme }
+  };
+}
+
+const EMOJI = /\p{Extended_Pictographic}/u;
+
+/**
+ * Soft problems with a grid's clues, for review (not refusals):
+ * an answer word in its own clue, a voice clue over 12 words, emoji,
+ * more than one exclamation point, or a worn-out motif.
+ * wornOut: [{ label, pattern, flags }] from the voice's worn-out.json.
+ */
+export function lintClues(listing, wornOut = []) {
+  const notes = [];
+  const worn = wornOut.map((w) => ({ label: w.label, re: new RegExp(w.pattern, w.flags || 'i') }));
+  const answers = listing.clues.map((c) => c.answer);
+  for (const c of listing.clues) {
+    const label = `${c.num} ${c.dir === 'A' ? 'Across' : 'Down'} (${c.answer})`;
+    for (const text of [c.voice, c.straight]) {
+      const letters = text.toUpperCase().replace(/[^A-Z]/g, '');
+      const words = text.toUpperCase().split(/[^A-Z]+/).filter(Boolean);
+      if (words.includes(c.answer) || (c.answer.length >= 5 && letters.includes(c.answer))) {
+        notes.push(`${label}: the clue gives away its own answer.`);
+        break;
+      }
+      // Another answer in the same grid, in this clue, is a giveaway too.
+      const other = answers.find((a) => a !== c.answer && a.length >= 4 && words.includes(a));
+      if (other) notes.push(`${label}: the clue contains ${other}, another answer in this grid.`);
+    }
+    if (c.voice.split(/\s+/).length > LIMITS.voiceWords) notes.push(`${label}: the voice clue is over ${LIMITS.voiceWords} words.`);
+    if (EMOJI.test(c.voice) || EMOJI.test(c.straight)) notes.push(`${label}: no emoji in clues.`);
+    if ((c.voice.match(/!/g) || []).length > 1) notes.push(`${label}: more than one exclamation point.`);
+    for (const w of worn) if (w.re.test(c.voice)) notes.push(`${label}: leans on a worn-out motif (${w.label}).`);
+  }
+  return notes;
+}
+
+/* ---- What the player sees (no answers) ---- */
+
+export function publicView(row) {
+  const clues = JSON.parse(row.clues);
+  return {
+    date: row.air_date,
+    title: row.title,
+    size: row.size,
+    pattern: row.pattern.split('/'),
+    theme: row.theme || null,
+    clues: clues.map(({ num, dir, answer, voice }) => ({ num, dir, length: answer.length, clue: voice }))
+  };
+}
+
+function clueFor(row, num, dir) {
+  return JSON.parse(row.clues).find((c) => c.num === Number(num) && c.dir === String(dir).toUpperCase()) || null;
+}
+
+export function straightClue(row, num, dir) {
+  const c = clueFor(row, num, dir);
+  return c ? c.straight : null;
+}
+
+/** Which letters of a word are wrong: { wrong: [indexes] } (blanks are not wrong). */
+export function checkWord(row, num, dir, letters) {
+  const c = clueFor(row, num, dir);
+  if (!c) return null;
+  const guess = String(letters || '').toUpperCase();
+  const wrong = [];
+  for (let i = 0; i < c.answer.length; i++) {
+    const ch = guess[i] || ' ';
+    if (/[A-Z]/.test(ch) && ch !== c.answer[i]) wrong.push(i);
+  }
+  return { wrong };
+}
+
+/** One letter of a word (index given) or the whole word. */
+export function reveal(row, num, dir, index = null) {
+  const c = clueFor(row, num, dir);
+  if (!c) return null;
+  if (index === null || index === undefined || index === '') return { letters: c.answer };
+  const i = Number(index);
+  if (!Number.isInteger(i) || i < 0 || i >= c.answer.length) return null;
+  return { index: i, letter: c.answer[i] };
+}
+
+/** The end card: the solution, the grid words' blurbs and where to find memes about them. */
+export function endCard(row) {
+  const blurbs = JSON.parse(row.blurbs || '{}');
+  return {
+    solution: row.solution.split('/'),
+    gridWords: Object.entries(blurbs).map(([answer, b]) => ({
+      answer,
+      blurb: b.blurb,
+      from: b.from || '',
+      search: `/search?q=${encodeURIComponent(b.from || answer)}`
+    }))
+  };
+}
+
+/**
+ * Check a finished grid. grid: rows (letters, with # or anything in black
+ * squares). Returns { solved, wrong } where wrong counts white squares that
+ * are blank or wrong.
+ */
+export function checkGrid(row, grid) {
+  const solution = row.solution.split('/');
+  const rows = Array.isArray(grid) ? grid.map((r) => String(r).toUpperCase()) : [];
+  let wrong = 0;
+  solution.forEach((line, r) => {
+    for (let c = 0; c < line.length; c++) if (line[c] !== '#' && (rows[r]?.[c] || '') !== line[c]) wrong++;
+  });
+  return { solved: wrong === 0, wrong };
+}
+
+/* ---- Which day ---- */
+
+/** Today's date in UTC, YYYY-MM-DD. */
+export const utcDate = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+
+/**
+ * A date a player may ask for: their own local date, which is within a day of
+ * UTC. Anything further ahead would let people peek at future grids.
+ */
+export function allowedDate(date, now = Date.now()) {
+  if (!isDate(date)) return false;
+  const t = Date.parse(`${date}T00:00:00Z`);
+  const today = Date.parse(`${utcDate(now)}T00:00:00Z`);
+  return t >= today - DAY_MS && t <= today + DAY_MS;
+}
+
+/* ---- Storage ---- */
+
+const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+
+/** The approved grid airing on a date, or null. */
+export async function getByDate(db, date) {
+  return db.prepare(`SELECT * FROM xm_listing WHERE air_date = ? AND status = 'approved'`).bind(date).first();
+}
+
+export async function getById(db, id) {
+  return db.prepare(`SELECT * FROM xm_listing WHERE id = ?`).bind(Number(id)).first();
+}
+
+/** Store a checked grid as proposed. Returns its id. */
+export async function saveProposed(db, listing, notes = []) {
+  const res = await db
+    .prepare(
+      `INSERT INTO xm_listing (title, size, pattern, solution, clues, blurbs, theme, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      listing.title,
+      listing.size,
+      listing.pattern,
+      listing.solution,
+      JSON.stringify(listing.clues),
+      JSON.stringify(listing.blurbs),
+      listing.theme,
+      notes.length ? notes.join('\n') : null
+    )
+    .run();
+  return res.meta.last_row_id;
+}
+
+/** Grids for review: proposed first, then scheduled and spare. */
+export async function listForReview(db, { limit = 100 } = {}) {
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM xm_listing WHERE status != 'retired'
+        ORDER BY CASE status WHEN 'proposed' THEN 0 ELSE 1 END, air_date IS NULL, air_date, id LIMIT ?`
+    )
+    .bind(limit)
+    .all();
+  return results.map((r) => ({ ...r, clues: JSON.parse(r.clues), blurbs: JSON.parse(r.blurbs || '{}') }));
+}
+
+/**
+ * Review decisions: { status?, air_date? (YYYY-MM-DD or null), title?, clues?: [{ num, dir, voice?, straight? }] }.
+ * A grid can only air once approved, and only one grid per date.
+ */
+export async function updateListing(db, id, change) {
+  const row = await getById(db, id);
+  if (!row) return { status: 404, error: 'No such grid.' };
+  const sets = [];
+  const args = [];
+  if (change.status !== undefined) {
+    if (!['proposed', 'approved', 'retired'].includes(change.status)) return { status: 400, error: 'status must be proposed, approved or retired.' };
+    sets.push('status = ?');
+    args.push(change.status);
+  }
+  if (change.air_date !== undefined) {
+    if (change.air_date !== null && !isDate(change.air_date)) return { status: 400, error: 'air_date must be YYYY-MM-DD or null.' };
+    const status = change.status ?? row.status;
+    if (change.air_date && status !== 'approved') return { status: 400, error: 'Approve a grid before giving it a date.' };
+    if (change.air_date) {
+      const taken = await db.prepare(`SELECT id FROM xm_listing WHERE air_date = ? AND id != ?`).bind(change.air_date, row.id).first();
+      if (taken) return { status: 409, error: `${change.air_date} already has a grid (#${taken.id}).` };
+    }
+    sets.push('air_date = ?');
+    args.push(change.air_date);
+  }
+  if (change.title !== undefined) {
+    const title = clean(change.title);
+    if (!title || title.length > LIMITS.title) return { status: 400, error: `title must be 1-${LIMITS.title} characters.` };
+    sets.push('title = ?');
+    args.push(title);
+  }
+  if (Array.isArray(change.clues)) {
+    const clues = JSON.parse(row.clues);
+    for (const edit of change.clues) {
+      const c = clues.find((x) => x.num === Number(edit.num) && x.dir === String(edit.dir).toUpperCase());
+      if (!c) return { status: 400, error: `No clue ${edit.num} ${edit.dir}.` };
+      if (edit.voice !== undefined) {
+        const v = clean(edit.voice);
+        if (!v || v.length > LIMITS.voice) return { status: 400, error: `Voice clues are 1-${LIMITS.voice} characters.` };
+        c.voice = v;
+      }
+      if (edit.straight !== undefined) {
+        const s = clean(edit.straight);
+        if (!s || s.length > LIMITS.straight) return { status: 400, error: `Straight clues are 1-${LIMITS.straight} characters.` };
+        c.straight = s;
+      }
+    }
+    sets.push('clues = ?');
+    args.push(JSON.stringify(clues));
+  }
+  // Retiring or un-approving takes a grid off the schedule.
+  if ((change.status === 'retired' || change.status === 'proposed') && change.air_date === undefined) sets.push('air_date = NULL');
+  if (!sets.length) return { status: 400, error: 'Nothing to change.' };
+  sets.push(`updated_at = ${NOW}`);
+  await db.prepare(`UPDATE xm_listing SET ${sets.join(', ')} WHERE id = ?`).bind(...args, row.id).run();
+  return { listing: await getById(db, row.id) };
+}
+
+/**
+ * Daily upkeep: any of the next `days` dates (from today, UTC) with no grid
+ * gets the oldest approved spare. Returns the dates filled.
+ */
+export async function fillFromSpares(db, { now = Date.now(), days = 2 } = {}) {
+  const filled = [];
+  for (let d = 0; d < days; d++) {
+    const date = utcDate(now + d * DAY_MS);
+    const has = await db.prepare(`SELECT id FROM xm_listing WHERE air_date = ?`).bind(date).first();
+    if (has) continue;
+    const spare = await db
+      .prepare(`SELECT id FROM xm_listing WHERE status = 'approved' AND air_date IS NULL ORDER BY id LIMIT 1`)
+      .first();
+    if (!spare) break;
+    await db.prepare(`UPDATE xm_listing SET air_date = ?, updated_at = ${NOW} WHERE id = ?`).bind(date, spare.id).run();
+    filled.push({ date, id: spare.id });
+  }
+  return filled;
+}
+
+/** Record a member's finished grid (first finish counts). */
+export async function recordPlay(db, personId, listingId, stats, solved) {
+  const n = (v) => Math.max(0, Math.min(1e6, Math.round(Number(v) || 0)));
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO xm_listing_play (person_id, listing_id, solved, seconds, straight_used, checks, rewinds, ejects)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(personId, listingId, solved ? 1 : 0, n(stats?.seconds), n(stats?.straight), n(stats?.checks), n(stats?.rewinds), n(stats?.ejects))
+    .run();
+}
+
+/** A member's streak and totals, from their finished grids. */
+export async function memberStats(db, personId, today = utcDate()) {
+  const { results } = await db
+    .prepare(
+      `SELECT l.air_date, p.solved FROM xm_listing_play p JOIN xm_listing l ON l.id = p.listing_id
+        WHERE p.person_id = ? AND l.air_date IS NOT NULL ORDER BY l.air_date DESC LIMIT 400`
+    )
+    .bind(personId)
+    .all();
+  const solvedDates = new Set(results.filter((r) => r.solved).map((r) => r.air_date));
+  let streak = 0;
+  let t = Date.parse(`${today}T00:00:00Z`);
+  // A streak still counts if today isn't done yet.
+  if (!solvedDates.has(utcDate(t))) t -= DAY_MS;
+  while (solvedDates.has(utcDate(t))) streak++, (t -= DAY_MS);
+  return { played: results.length, solved: solvedDates.size, streak };
+}
