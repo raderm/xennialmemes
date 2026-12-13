@@ -59,7 +59,7 @@ function csvRows(path) {
 function wordLists() {
   const grid = csvRows(join(VOICE, 'references/grid-words.csv'))
     .filter((r) => r.sampled === 'yes')
-    .map((r) => ({ entry: r.entry, quality: Number(r.quality), ours: true, from: r.from }));
+    .map((r) => ({ entry: r.entry, quality: Number(r.quality), ours: true, from: r.from, partOf: r.part_of || '' }));
   const everyday = csvRows(join(VOICE, 'listings/everyday-words.csv')).map((r) => ({ entry: r.entry, quality: Number(r.quality) }));
   return [...grid, ...everyday];
 }

@@ -14,9 +14,10 @@
 import { slotsOf } from './patterns.js';
 
 export const RULES = {
-  minOurs: 3, // grid words in every grid
+  minOurs: 3, // whole grid words in every grid (halves of split terms don't count)
   easyCross: 4, // two grid words may cross only if both have at least this quality
   minEverydayQuality: 2, // everyday words below this are never used
+  maxParts: 2, // halves of our split terms (RATS from MALLRATS) allowed in one grid
   nodeBudget: 30000, // search steps per attempt before giving up on it
   branching: 40, // candidates tried per slot before backing up
   seedFallback: 3 // everyday words tried in a seed slot when none of ours works there
@@ -37,7 +38,7 @@ export function buildLexicon(entries, { minEverydayQuality = RULES.minEverydayQu
     if (!/^[A-Z]{3,15}$/.test(word) || skip.has(word) || info.has(word)) continue;
     const quality = Number(e.quality) || 1;
     if (!e.ours && quality < minEverydayQuality) continue;
-    info.set(word, { quality, ours: Boolean(e.ours), from: e.from || '' });
+    info.set(word, { quality, ours: Boolean(e.ours), from: e.from || '', partOf: e.partOf || '' });
     if (!byLength.has(word.length)) byLength.set(word.length, []);
     byLength.get(word.length).push(word);
   }
@@ -54,15 +55,18 @@ export function buildLexicon(entries, { minEverydayQuality = RULES.minEverydayQu
     if (wordsCount % 32) all[size - 1] = (1 << (wordsCount % 32)) - 1;
     const weights = words.map((w) => weightOf(info.get(w)));
     const ours = new Uint32Array(size);
+    // Seeding uses whole terms only: halves (partOf) are a bonus, not part of the minimum.
     words.forEach((w, i) => {
-      if (info.get(w).ours) ours[i >> 5] |= 1 << (i & 31);
+      if (info.get(w).ours && !info.get(w).partOf) ours[i >> 5] |= 1 << (i & 31);
     });
     index.set(len, { words, bits, all, weights, ours });
   }
   return { index, info };
 }
 
-function weightOf({ quality, ours }) {
+function weightOf({ quality, ours, partOf }) {
+  // Whole terms are preferred; a half of one (MALL from MALLRATS) is welcome but not a substitute.
+  if (partOf) return 3 + quality;
   return ours ? 6 + quality * 2 : quality * quality;
 }
 
@@ -95,6 +99,7 @@ export function fillPattern(pattern, lexicon, options = {}) {
   const easyCross = options.easyCross ?? RULES.easyCross;
   const budget = options.nodeBudget ?? RULES.nodeBudget;
   const branching = options.branching ?? RULES.branching;
+  const maxParts = options.maxParts ?? RULES.maxParts;
   const seedFallback = options.seedFallback ?? RULES.seedFallback;
   const n = pattern.length;
   const slots = slotsOf(pattern);
@@ -169,6 +174,7 @@ export function fillPattern(pattern, lexicon, options = {}) {
   function crossingOk(si, word) {
     const me = lexicon.info.get(word);
     if (!me.ours) return true;
+    if (me.partOf && placed.filter((w) => w && lexicon.info.get(w).partOf).length >= maxParts) return false;
     for (const other of crossings[si]) {
       const w = placed[other];
       if (!w) continue;
@@ -189,7 +195,8 @@ export function fillPattern(pattern, lexicon, options = {}) {
     used.delete(placed[si]);
     placed[si] = null;
   }
-  const oursCount = () => placed.filter((w) => w && lexicon.info.get(w).ours).length;
+  // Whole grid words count toward minOurs; halves of split terms don't.
+  const oursCount = () => placed.filter((w) => w && lexicon.info.get(w).ours && !lexicon.info.get(w).partOf).length;
 
   // Locked words go in first.
   for (const [k, word] of Object.entries(options.locked || {})) {

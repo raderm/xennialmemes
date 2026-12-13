@@ -79,7 +79,8 @@ export function normalizeListing(input) {
     const answer = String(word).toUpperCase();
     if (!clues.some((c) => c.answer === answer)) continue;
     const blurb = clean(b?.blurb ?? b);
-    if (blurb) blurbs[answer] = { blurb: blurb.slice(0, LIMITS.blurb), from: clean(b?.from).slice(0, 200) };
+    const partOf = String(b?.partOf || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 15);
+    if (blurb) blurbs[answer] = { blurb: blurb.slice(0, LIMITS.blurb), from: clean(b?.from).slice(0, 200), ...(partOf ? { partOf } : {}) };
   }
   const theme = clean(input.theme).slice(0, LIMITS.theme) || null;
   return {
@@ -179,6 +180,7 @@ export function endCard(row) {
       answer,
       blurb: b.blurb,
       from: b.from || '',
+      partOf: b.partOf || null,
       link: b.link || null
     }))
   };
@@ -205,8 +207,10 @@ function mentions(post, answer) {
 }
 
 /** Where to find memes about one grid word, or '' if the site has none. */
-export async function memeLinkFor(db, answer, from, tags) {
+export async function memeLinkFor(db, answer, from, tags, partOf = '') {
   const source = String(from || '').split(' / ')[0];
+  // A half of a term (RATS from MALLRATS) links to memes about the whole term.
+  if (partOf) answer = partOf;
   const tag = tags.find((t) => letters(t.label) === answer || letters(t.tag) === answer || (source && letters(t.label) === letters(source)));
   if (tag) return `/tag/${tag.tag}`;
   const key = parseQuery(source).words.filter((w) => !STOP_WORDS.has(w) && !/^\d+$/.test(w));
@@ -223,7 +227,7 @@ export async function refreshMemeLinks(db, row, now = Date.now()) {
   if (!stale) return row;
   const tags = await usedTags(db, { limit: 5000 });
   for (const [answer, b] of Object.entries(blurbs)) {
-    b.link = await memeLinkFor(db, answer, b.from, tags);
+    b.link = await memeLinkFor(db, answer, b.from, tags, b.partOf);
     b.linkAt = new Date(now).toISOString();
   }
   const json = JSON.stringify(blurbs);
@@ -523,6 +527,7 @@ export function checkDraftFill(input) {
     word: String(w?.word || '').toUpperCase(),
     ours: w?.ours === true,
     from: clean(w?.from).slice(0, 200),
+    partOf: String(w?.partOf || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 15),
     quality: Number(w?.quality) || 1
   }));
   return { fill: { pattern, rows, words } };

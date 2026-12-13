@@ -29,7 +29,9 @@ Rules for voice clues:
 
 The title names the grid like a TV listing, 2 to 6 words, dry, drawn from what is in it ("Rabbit Ears and Late Fees"). No day of the week.
 
-For each of our grid words, also write a blurb: one sentence, under 25 words, in the voice, shown after the puzzle is solved. It may name the thing outright.
+Some of our grid words are half of a longer term: RATS is half of MALLRATS, GOLDEN half of GOLDENEYE. Clue a half through the whole term: "What Kevin Smith's food-court regulars were, half the title" for RATS, or "Shiny half of an N64 sleepover staple" for GOLDEN. The answer is still only the half, and the clue still never says the answer.
+
+For each of our grid words, also write a blurb: one sentence, under 25 words, in the voice, shown after the puzzle is solved. It may name the thing outright; for a half, the blurb is about the whole term.
 
 Difficulty, per clue: 1 is a gimme, 5 is a Saturday stumper. Mix them; most voice clues should land at 3.`;
 
@@ -74,7 +76,7 @@ export function gridWords(fill) {
   return slots.map((s) => {
     const word = s.cells.map(([r, c]) => fill.rows[r][c]).join('');
     const info = fill.words.find((w) => w.word === word) || {};
-    return { num: s.num, dir: s.dir, answer: word, ours: !!info.ours, from: info.from || '' };
+    return { num: s.num, dir: s.dir, answer: word, ours: !!info.ours, from: info.from || '', partOf: info.partOf || '' };
   });
 }
 
@@ -82,7 +84,14 @@ export function gridWords(fill) {
 export function cluePrompt(fill, siteVoice, { difficulty = 'mixed' } = {}) {
   const words = gridWords(fill);
   const lines = words.map(
-    (w) => `${w.num} ${w.dir === 'A' ? 'Across' : 'Down'}: ${w.answer} (${w.answer.length})${w.ours ? ` - one of our grid words, from "${w.from.split(' / ')[0]}"` : ''}`
+    (w) =>
+      `${w.num} ${w.dir === 'A' ? 'Across' : 'Down'}: ${w.answer} (${w.answer.length})${
+        w.partOf
+          ? ` - half of our grid word ${w.partOf}, from "${w.from.split(' / ')[0]}": clue it through ${w.partOf}`
+          : w.ours
+            ? ` - one of our grid words, from "${w.from.split(' / ')[0]}"`
+            : ''
+      }`
   );
   const system = `${siteVoice}\n\n---\n\n${CLUE_RULES}`;
   const content = [
@@ -103,7 +112,7 @@ export function toListing(fill, drafted, words = gridWords(fill)) {
   const blurbs = {};
   for (const b of drafted.blurbs || []) {
     const w = words.find((x) => x.answer === String(b.answer).toUpperCase() && x.ours);
-    if (w) blurbs[w.answer] = { blurb: b.blurb, from: w.from.split(' / ')[0] };
+    if (w) blurbs[w.answer] = { blurb: b.blurb, from: w.from.split(' / ')[0], ...(w.partOf ? { partOf: w.partOf } : {}) };
   }
   return {
     title: drafted.title,

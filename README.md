@@ -582,7 +582,7 @@ How it works:
 | Path | What it is |
 | --- | --- |
 | `public/assets/listings/patterns.js` | The usable 5x5 shapes (symmetric, every square checked, words of 3+ letters); `src/lib/listings/patterns.js` re-exports it |
-| `public/assets/listings/fill.js` | The fill engine: at least three grid words per grid; two grid words cross only if both are easy. In the browser files so the review page can run it; `src/lib/listings/fill.js` re-exports it |
+| `public/assets/listings/fill.js` | The fill engine: at least three whole grid words per grid, plus at most two halves of split terms (RATS from MALLRATS, `part_of` in grid-words.csv; clued through the whole term); two grid words cross only if both are easy. In the browser files so the review page can run it; `src/lib/listings/fill.js` re-exports it |
 | `src/lib/listings/clues.js` | The clue-writing prompt (allude, don't define) and its output format |
 | `src/lib/listings/listing.js` | Checking, storing and serving grids; member streaks |
 | `migrations-site/0016_listings.sql` | `xm_listing` (one grid per air date) and `xm_listing_play` (members' finished grids) |

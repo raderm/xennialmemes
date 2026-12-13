@@ -131,7 +131,7 @@
           'tr',
           {},
           el('th', { scope: 'row' }, `${c.num}${c.dir}`),
-          el('td', { class: 'ladmin-answer' }, c.answer, ours ? el('span', { class: 'ladmin-ours', title: `Grid word, from: ${ours.from}` }, ' ★') : ''),
+          el('td', { class: 'ladmin-answer' }, c.answer, ours ? el('span', { class: 'ladmin-ours', title: ours.partOf ? `Half of ${ours.partOf}, from: ${ours.from}` : `Grid word, from: ${ours.from}` }, ours.partOf ? ` ★ (${ours.partOf})` : ' ★') : ''),
           el('td', {}, voice),
           el('td', {}, straight),
           el('td', { class: 'ladmin-diff' }, String(c.difficulty))
@@ -279,7 +279,7 @@
     wordLists = [
       ...parseCsv(grid)
         .filter((r) => r.sampled === 'yes')
-        .map((r) => ({ entry: r.entry, quality: Number(r.quality), ours: true, from: r.from })),
+        .map((r) => ({ entry: r.entry, quality: Number(r.quality), ours: true, from: r.from, partOf: r.part_of || '' })),
       ...parseCsv(everyday).map((r) => ({ entry: r.entry, quality: Number(r.quality) }))
     ];
     return wordLists;
@@ -316,7 +316,7 @@
           const saved = await api('/admin/listings/draft', {
             pattern: best.pattern,
             rows: best.rows,
-            words: best.words.map((w) => ({ word: w.word, ours: w.ours, from: w.from, quality: w.quality }))
+            words: best.words.map((w) => ({ word: w.word, ours: w.ours, from: w.from, partOf: w.partOf, quality: w.quality }))
           });
           made.push(saved);
         } catch (err) {

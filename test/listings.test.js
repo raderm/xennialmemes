@@ -520,3 +520,34 @@ test('meme links: a matching topic, else a search that finds memes, else none; k
   const later = await refreshMemeLinks(db, await getById(db, id), now + LINK_REFRESH_MS + 1);
   assert.equal(JSON.parse(later.blurbs).MTV.link, '/search?q=mtv%20videos', 'a new meme shows up after a week');
 });
+
+test('halves of split terms: a bonus on top of the whole-term minimum, two at most, clued through the whole', () => {
+  // A 3x3 double word square: BAT / ORE / WED across, BOW / ARE / TED down.
+  const base = [
+    { entry: 'BAT', quality: 4, ours: true, from: 'Batman: The Animated Series', partOf: 'BATMAN' },
+    { entry: 'ORE', quality: 4, ours: true, from: 'x', partOf: 'OREGONTRAIL' },
+    { entry: 'WED', quality: 4, ours: true, from: 'y', partOf: 'WEDDINGSINGER' },
+    { entry: 'BOW', quality: 3 },
+    { entry: 'ARE', quality: 3 },
+    { entry: 'TED', quality: 3 }
+  ];
+  // Three halves and no whole terms: halves don't meet a minimum of one whole term.
+  assert.equal(fillPattern(SQUARE, buildLexicon(base), { random: rng(1), minOurs: 1 }), null);
+  // With no minimum, still no more than two halves in a grid.
+  assert.equal(fillPattern(SQUARE, buildLexicon(base), { random: rng(1), minOurs: 0 }), null);
+  assert.ok(fillPattern(SQUARE, buildLexicon(base), { random: rng(1), minOurs: 0, maxParts: 3 }));
+  // Make TED a whole term and WED an everyday word: one whole term and two halves fits.
+  const words = base.map((w) => (w.entry === 'TED' ? { ...w, ours: true, from: 'Bill & Ted', quality: 4 } : w.entry === 'WED' ? { entry: 'WED', quality: 3 } : w));
+  const fill = fillPattern(SQUARE, buildLexicon(words), { random: rng(2), minOurs: 1 });
+  assert.ok(fill);
+  assert.equal(fill.words.filter((w) => w.partOf).length, 2);
+
+  // The prompt names the whole term for a half; the blurb keeps it.
+  const words5 = EXAMPLE.clues.map((c) => ({ word: c.answer, ours: ['MTV', 'BANG'].includes(c.answer), from: c.answer === 'BANG' ? 'Bangs' : 'MTV videos all day', partOf: c.answer === 'BANG' ? 'BIGBANG' : '' }));
+  const fill5 = { pattern: EXAMPLE.pattern, rows: EXAMPLE.solution, words: words5 };
+  const { content, words: gw } = cluePrompt(fill5, 'VOICE');
+  assert.match(content, /6 Across: BANG \(4\) - half of our grid word BIGBANG, from "Bangs": clue it through BIGBANG/);
+  const listing = toListing(fill5, { title: 'T', clues: EXAMPLE.clues, blurbs: [{ answer: 'BANG', blurb: 'The whole thing.' }] }, gw);
+  assert.deepEqual(listing.blurbs.BANG, { blurb: 'The whole thing.', from: 'Bangs', partOf: 'BIGBANG' });
+  assert.equal(normalizeListing(listing).listing.blurbs.BANG.partOf, 'BIGBANG');
+});

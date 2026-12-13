@@ -474,7 +474,7 @@
     for (const w of words) {
       const li = document.createElement('li');
       li.innerHTML = '<div class="lineup-head"><span class="lineup-word"></span></div><p></p>';
-      li.querySelector('.lineup-word').textContent = w.answer;
+      li.querySelector('.lineup-word').textContent = w.partOf ? `${w.answer} (${w.partOf})` : w.answer;
       // Only where the site has memes about it (the server checks).
       if (w.link) {
         const a = document.createElement('a');
