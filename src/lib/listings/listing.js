@@ -95,7 +95,8 @@ const EMOJI = /\p{Extended_Pictographic}/u;
  */
 export function lintClues(listing, wornOut = []) {
   const notes = [];
-  const worn = wornOut.map((w) => ({ label: w.label, re: new RegExp(w.pattern, w.flags || 'i') }));
+  // Patterns as text (worn-out.json) or already compiled (the loaded prompts).
+  const worn = wornOut.map((w) => ({ label: w.label, re: w.pattern instanceof RegExp ? w.pattern : new RegExp(w.pattern, w.flags || 'i') }));
   const answers = listing.clues.map((c) => c.answer);
   for (const c of listing.clues) {
     const label = `${c.num} ${c.dir === 'A' ? 'Across' : 'Down'} (${c.answer})`;
@@ -444,4 +445,33 @@ export async function schedule(db, today = gameDate(), days = 14) {
     }),
     spares: spares?.n || 0
   };
+}
+
+/* ---- Drafting from the review page ----
+   The review page fills grids in the admin's browser (public/assets/listings/fill.js)
+   from the word lists in R2, then sends each grid here for clues. */
+
+/** Where `npm run voice:publish` puts the word lists in the MEDIA bucket. */
+export const WORD_LIST_KEYS = { grid: 'listings/grid-words.csv', everyday: 'listings/everyday-words.csv' };
+
+/**
+ * A filled grid sent from the review page, checked: { fill } or { error }.
+ * Input: { pattern: rows, rows: rows, words: [{ word, ours, from, quality }] }.
+ */
+export function checkDraftFill(input) {
+  const pattern = rowsOf(input?.pattern);
+  const rows = rowsOf(input?.rows).map((r) => r.toUpperCase());
+  if (pattern.length !== 5) return { error: 'Only 5x5 grids for now.' };
+  const problem = patternProblem(pattern);
+  if (problem) return { error: `pattern ${problem}.` };
+  if (rows.length !== 5 || rows.some((r, i) => r.length !== 5 || [...r].some((ch, j) => (ch === '#') !== (pattern[i][j] === '#') || (ch !== '#' && !/[A-Z]/.test(ch))))) {
+    return { error: 'rows must match the pattern: letters A-Z in white squares, # in black ones.' };
+  }
+  const words = (Array.isArray(input.words) ? input.words : []).map((w) => ({
+    word: String(w?.word || '').toUpperCase(),
+    ours: w?.ours === true,
+    from: clean(w?.from).slice(0, 200),
+    quality: Number(w?.quality) || 1
+  }));
+  return { fill: { pattern, rows, words } };
 }

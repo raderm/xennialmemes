@@ -1316,7 +1316,13 @@ export function listingsAdminPage(env) {
 
     <section aria-labelledby="ladmin-review-title">
       <h2 id="ladmin-review-title">Waiting for review <span class="tab-count" data-proposed-count></span></h2>
-      <p class="lede">New grids come from <code>node scripts/listings.js draft</code> and <code>upload</code> (see the README). Fix any clue in place, then approve the grid for a date or as a spare. Spares fill any day that has no grid.</p>
+      <p class="lede">Fix any clue in place, then approve the grid for a date or as a spare. Spares fill any day that has no grid.</p>
+      <div class="ladmin-draft">
+        <label>Draft <select data-draft-count><option>1</option><option selected>3</option><option>5</option><option>10</option></select> new grids</label>
+        <button type="button" class="button" data-draft>Draft</button>
+        <p class="ladmin-draft-note">Your browser fills each grid from the word lists, then Claude writes its clues: about 20 seconds a grid. Keep this page open until it's done. (Or use <code>node scripts/listings.js draft</code>.)</p>
+        <p class="ladmin-draft-progress" role="status" data-draft-progress></p>
+      </div>
       <p class="empty" data-proposed-empty hidden>Nothing waiting. Draft a new batch when the spares run low.</p>
       <ol class="ladmin-list" data-proposed></ol>
     </section>

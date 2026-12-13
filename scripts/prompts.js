@@ -11,7 +11,10 @@
 
     npm run voice:check       check both folders
     npm run voice:publish     upload everything to production, then write
-                              private/xennial-voice.skill for your Claude account
+                              private/xennial-voice.skill for your Claude account.
+                              Also uploads The Listings' word lists
+                              (references/grid-words.csv, listings/everyday-words.csv)
+                              to R2, where /admin/listings fills grids from them.
     npm run prompts:push      upload to the local database (npm run dev)
     npm run prompts:pull -- --remote   download what production uses now
 
@@ -37,6 +40,7 @@ const dir = option('--dir', 'private/prompts');
 const voiceDir = option('--voice', VOICE_DIR);
 const config = readFileSync('wrangler.jsonc', 'utf8');
 const database = config.match(/"database_name"\s*:\s*"([^"]+)"/)?.[1] || 'engine9';
+const bucket = config.match(/"bucket_name"\s*:\s*"([^"]+)"/)?.[1] || 'xennialmemes-media';
 
 function read() {
   const problems = [];
@@ -86,6 +90,28 @@ function push() {
     rmSync(tmp, { recursive: true, force: true });
   }
   console.log('Done. The site uses them within about five minutes.');
+  pushWordLists();
+}
+
+/** The Listings' word lists go to R2, where the review page reads them to fill grids. */
+function pushWordLists() {
+  const lists = [
+    ['references/grid-words.csv', 'listings/grid-words.csv'],
+    ['listings/everyday-words.csv', 'listings/everyday-words.csv']
+  ];
+  for (const [file, key] of lists) {
+    const path = join(voiceDir, file);
+    if (!existsSync(path)) {
+      console.warn(`No ${path}: The Listings can't draft grids from /admin/listings until it's there.`);
+      continue;
+    }
+    const run = spawnSync('npx', ['wrangler', 'r2', 'object', 'put', `${bucket}/${key}`, '--file', path, '--content-type', 'text/csv', where], {
+      encoding: 'utf8',
+      stdio: ['inherit', 'pipe', 'inherit']
+    });
+    if (run.status !== 0) fail(`Uploading ${file} to R2 failed${run.stdout ? `:\n${run.stdout}` : ''}`);
+    console.log(`Uploaded ${file} to ${bucket}/${key} (${where.slice(2)}).`);
+  }
 }
 
 function packageFile() {

@@ -571,8 +571,8 @@ A push takes effect within about five minutes. Until the prompts are uploaded, i
 
 How a grid gets there:
 
-1. **Draft.** `node scripts/listings.js draft --count 30 --site https://xennialmemes.com` fills 30 grids from the word lists in `private/xennial-voice` (`references/grid-words.csv` and `listings/everyday-words.csv`), has Claude write a title, voice and straight clues and blurbs for each, checks them, and writes `listings-draft.json`. `--site` leaves out grid words already used on the site. `node scripts/listings.js fill --count 5` shows fills only, at no cost.
-2. **Upload.** `node scripts/listings.js upload listings-draft.json --site https://xennialmemes.com` adds them as proposed.
+1. **Word lists.** `npm run voice:publish` uploads `references/grid-words.csv` and `listings/everyday-words.csv` from `private/xennial-voice` to R2 (`listings/` in the media bucket), along with the voice. Pull the voice repo first so they're current.
+2. **Draft.** On `/admin/listings`, pick how many and press **Draft**. Your browser fills each grid from the word lists (the fill engine, `public/assets/listings/fill.js`, runs there, so the Worker's CPU limit never comes into it), then the server has Claude write the title, clues and blurbs, checks them and saves the grid as proposed: about 20 seconds a grid. From a terminal instead: `node scripts/listings.js draft --count 30 --site https://xennialmemes.com`, then `upload` (needs `ANTHROPIC_API_KEY` locally); `node scripts/listings.js fill --count 5` shows fills only, at no cost.
 3. **Review** at `/admin/listings`: fix any clue or title in place, then approve each grid for a date or as a spare. The page shows the next two weeks and how many spares are ready. Approved grids with no date are spares: the daily cron gives today and tomorrow a spare if either has no grid.
 
 **The on/off switch** is at the top of `/admin/listings`, and the game starts **off**. While it's off, the nav link and sitemap entry are hidden and `/listings` and its API refuse everyone but admins, so you can try grids first. The setting lives in `xm_state` (`listings_enabled`) and is cached for a minute per Worker instance; pages already in browser caches pick up the nav change within a few minutes. Members keep their streaks while it's off.
@@ -581,8 +581,8 @@ How it works:
 
 | Path | What it is |
 | --- | --- |
-| `src/lib/listings/patterns.js` | The usable 5x5 shapes (symmetric, every square checked, words of 3+ letters) |
-| `src/lib/listings/fill.js` | The fill engine: at least three grid words per grid; two grid words cross only if both are easy |
+| `public/assets/listings/patterns.js` | The usable 5x5 shapes (symmetric, every square checked, words of 3+ letters); `src/lib/listings/patterns.js` re-exports it |
+| `public/assets/listings/fill.js` | The fill engine: at least three grid words per grid; two grid words cross only if both are easy. In the browser files so the review page can run it; `src/lib/listings/fill.js` re-exports it |
 | `src/lib/listings/clues.js` | The clue-writing prompt (allude, don't define) and its output format |
 | `src/lib/listings/listing.js` | Checking, storing and serving grids; member streaks |
 | `migrations-site/0016_listings.sql` | `xm_listing` (one grid per air date) and `xm_listing_play` (members' finished grids) |

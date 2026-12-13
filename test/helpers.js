@@ -71,6 +71,7 @@ export function createR2() {
         httpMetadata: o.httpMetadata,
         customMetadata: o.customMetadata,
         arrayBuffer: async () => o.bytes.slice().buffer,
+        text: async () => new TextDecoder().decode(o.bytes),
         body: new Blob([o.bytes]).stream(),
         httpEtag: '"etag"',
         writeHttpMetadata(headers) {

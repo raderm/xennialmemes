@@ -246,6 +246,92 @@
     $('[data-approved]').replaceChildren(...approved.map(card));
   }
 
+  /* ---- Drafting new grids: fill here, clue on the server ---- */
+
+  let wordLists = null;
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [];
+    let field = '';
+    let quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quoted) {
+        if (ch === '"' && text[i + 1] === '"') (field += '"'), i++;
+        else if (ch === '"') quoted = false;
+        else field += ch;
+      } else if (ch === '"') quoted = true;
+      else if (ch === ',') row.push(field), (field = '');
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        row.push(field), rows.push(row), (row = []), (field = '');
+      } else field += ch;
+    }
+    if (field || row.length) row.push(field), rows.push(row);
+    const [head, ...body] = rows.filter((r) => r.length > 1 || r[0]);
+    return body.map((r) => Object.fromEntries(head.map((k, i) => [k, r[i] ?? ''])));
+  }
+
+  async function loadWordLists() {
+    if (wordLists) return wordLists;
+    const { grid, everyday } = await api('/admin/listings/words');
+    wordLists = [
+      ...parseCsv(grid)
+        .filter((r) => r.sampled === 'yes')
+        .map((r) => ({ entry: r.entry, quality: Number(r.quality), ours: true, from: r.from })),
+      ...parseCsv(everyday).map((r) => ({ entry: r.entry, quality: Number(r.quality) }))
+    ];
+    return wordLists;
+  }
+
+  const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+  $('[data-draft]').addEventListener('click', async (e) => {
+    const button = e.currentTarget;
+    const count = Number($('[data-draft-count]').value) || 3;
+    const progress = $('[data-draft-progress]');
+    const say = (text) => (progress.textContent = text);
+    button.disabled = true;
+    const made = [];
+    const problems = [];
+    try {
+      say('Loading the word lists…');
+      const entries = await loadWordLists();
+      const [{ buildLexicon, bestFills, rng }, { patternsFor }] = await Promise.all([import('/assets/listings/fill.js'), import('/assets/listings/patterns.js')]);
+      const used = new Set(data.usedWords || []);
+      const random = rng(Date.now() % 1e9);
+      for (let i = 1; i <= count; i++) {
+        say(`Filling grid ${i} of ${count}…`);
+        await nextFrame();
+        const lexicon = buildLexicon(entries, { exclude: [...used] });
+        const [best] = bestFills(lexicon, { patterns: patternsFor(5), random, attempts: 15, keep: 1 });
+        if (!best) {
+          problems.push(`Grid ${i}: no fill found.`);
+          continue;
+        }
+        for (const w of best.words) if (w.ours) used.add(w.word);
+        say(`Writing clues for grid ${i} of ${count}…`);
+        try {
+          const saved = await api('/admin/listings/draft', {
+            pattern: best.pattern,
+            rows: best.rows,
+            words: best.words.map((w) => ({ word: w.word, ours: w.ours, from: w.from, quality: w.quality }))
+          });
+          made.push(saved);
+        } catch (err) {
+          problems.push(`Grid ${i}: ${err.message}`);
+        }
+      }
+    } catch (err) {
+      problems.push(err.message);
+    } finally {
+      button.disabled = false;
+    }
+    say(problems.join(' '));
+    await load(made.length ? `Drafted ${made.length} new grid${made.length === 1 ? '' : 's'}: ${made.map((m) => `“${m.title}”`).join(', ')}. They're waiting for review below.` : '');
+  });
+
   /* ---- Start when we know who's here (site.js sends xm:me) ---- */
 
   document.addEventListener('xm:me', (e) => {

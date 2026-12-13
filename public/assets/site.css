@@ -2998,3 +2998,40 @@ body[data-page='search'] .page-title {
 .ladmin-retire {
   margin-left: auto;
 }
+
+.ladmin-draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1.5px dashed var(--ink);
+}
+.ladmin-draft label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ladmin-draft select {
+  min-height: 40px;
+  padding: 0 6px;
+  border: 1.5px solid var(--field-line);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+.ladmin-draft-note {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.ladmin-draft-progress {
+  flex: 1 1 100%;
+  margin: 0;
+  font-weight: 700;
+}
+.ladmin-draft-progress:empty {
+  display: none;
+}

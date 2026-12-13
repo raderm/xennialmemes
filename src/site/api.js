@@ -24,6 +24,10 @@ import { collectAlerts, recordJobRun, retryStuckFiles, summarize } from '../lib/
 import { MAX_CLEAN, MAX_RAW, sanitizeHtml, savePage } from '../lib/pages.js';
 import { deleteNews, isNewsSlug, normalizeNews, saveNews } from '../lib/news.js';
 import * as listings from '../lib/listings/listing.js';
+import { CLUE_TOOL, cluePrompt, toListing } from '../lib/listings/clues.js';
+import { callTool, modelFor } from '../ingest/claude.js';
+import { loadPrompts } from '../lib/prompts.js';
+import { usageRecorder } from '../lib/usage.js';
 import { json, safeEqual } from '../lib/util.js';
 import { postCard } from './render.js';
 
@@ -536,9 +540,49 @@ export async function handleSiteApi(request, env, deps) {
   //   POST /api/site/admin/listings { listings: [grid, ...] }  add grids as proposed
   //   POST /api/site/admin/listings/:id { status?, air_date?, title?, clues? }  review decisions
   //   POST /api/site/admin/listings/switch { enabled: true|false }  turn the game on or off
-  if (path === '/admin/listings' || path === '/admin/listings/switch' || /^\/admin\/listings\/\d+$/.test(path)) {
+  //   GET  /api/site/admin/listings/words   the two word lists (from R2), for filling grids in the browser
+  //   POST /api/site/admin/listings/draft { pattern, rows, words }  a filled grid: Claude writes its clues,
+  //        it's checked and saved as proposed
+  if (path === '/admin/listings' || path === '/admin/listings/switch' || path === '/admin/listings/words' || path === '/admin/listings/draft' || /^\/admin\/listings\/\d+$/.test(path)) {
     if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
     try {
+      if (path === '/admin/listings/words') {
+        if (method !== 'GET') return json(405, { error: 'Use GET.' });
+        const [grid, everyday] = await Promise.all([env.MEDIA?.get(listings.WORD_LIST_KEYS.grid), env.MEDIA?.get(listings.WORD_LIST_KEYS.everyday)]);
+        if (!grid || !everyday) {
+          return json(404, { error: "The word lists aren't on the site yet. Run npm run voice:publish (it uploads them with the voice), then try again." });
+        }
+        return json(200, { grid: await grid.text(), everyday: await everyday.text() }, { 'cache-control': 'private, max-age=600' });
+      }
+      if (path === '/admin/listings/draft') {
+        if (method !== 'POST') return json(405, { error: 'Use POST.' });
+        const checked = listings.checkDraftFill(await readJson(request));
+        if (checked.error) return json(400, { error: checked.error });
+        const prompts = await loadPrompts(db);
+        const { system, content, words } = cluePrompt(checked.fill, prompts.voice);
+        let listing = null;
+        let problem = null;
+        // One retry: a reply that leaves out a clue gets a second chance.
+        for (let attempt = 1; attempt <= 2 && !listing; attempt++) {
+          const drafted = await callTool({
+            apiKey: env.ANTHROPIC_API_KEY,
+            model: modelFor(env),
+            system,
+            content,
+            tool: CLUE_TOOL,
+            maxTokens: 3000,
+            cache: true,
+            onUsage: usageRecorder(db, 'listings-clues')
+          });
+          const result = listings.normalizeListing(toListing(checked.fill, drafted, words));
+          if (result.error) problem = result.error;
+          else listing = result.listing;
+        }
+        if (!listing) return json(502, { error: `Claude's clues didn't fit the grid: ${problem}` });
+        const notes = listings.lintClues(listing, prompts.wornOut);
+        const id = await listings.saveProposed(db, listing, notes);
+        return json(200, { id, title: listing.title, notes });
+      }
       if (path === '/admin/listings/switch') {
         if (method !== 'POST') return json(405, { error: 'Use POST.' });
         const { enabled } = await readJson(request);

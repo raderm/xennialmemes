@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLexicon, fillPattern, bestFills, rng } from '../src/lib/listings/fill.js';
 import { patternsFor, patternProblem, slotsOf, numberSlots } from '../src/lib/listings/patterns.js';
-import { createD1, request } from './helpers.js';
+import { createD1, createR2, request } from './helpers.js';
 import { handleSite } from '../src/site/routes.js';
 import { normalizeListing, lintClues, fillFromSpares, gameDate, addDays, allowedDate, resetSwitchCache } from '../src/lib/listings/listing.js';
 import { cluePrompt, gridWords, toListing, CLUE_TOOL } from '../src/lib/listings/clues.js';
@@ -427,4 +427,51 @@ test('play stats: per grid against its weekday target, totals against the period
   assert.equal(tue.hints.check, 9);
   assert.equal(s.grids[1].title, '');
   assert.equal(await buildListingsStats(e.DB, { rows: [], periods: [], days: 30 }), null);
+});
+
+test('drafting from the review page: word lists from R2, then Claude writes the clues and the grid waits for review', async () => {
+  const e = { ...env(), MEDIA: createR2(), ANTHROPIC_API_KEY: 'k' };
+  const asAdmin = (path, init = {}) => call(e, path, { ...init, headers: { authorization: `Bearer ${KEY}`, ...(init.headers || {}) } });
+  // No word lists yet: say how to get them there.
+  assert.match((await (await asAdmin('/api/site/admin/listings/words')).json()).error, /npm run voice:publish/);
+  const bytes = (t) => new TextEncoder().encode(t);
+  await e.MEDIA.put('listings/grid-words.csv', bytes('entry,from,kind,quality,sampled,note\nMTV,MTV videos all day,acronym,5,yes,\n'));
+  await e.MEDIA.put('listings/everyday-words.csv', bytes('entry,score,quality,ours\nYEAH,80,3,\n'));
+  const words = await (await asAdmin('/api/site/admin/listings/words')).json();
+  assert.match(words.grid, /MTV,MTV videos all day/);
+  assert.match(words.everyday, /YEAH,80,3/);
+  // Only admins.
+  assert.equal((await call(e, '/api/site/admin/listings/words')).status, 403);
+
+  // A filled grid comes in; a fake Claude answers with the doc's clues.
+  const realFetch = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    sent.push(JSON.parse(init.body));
+    const reply = { title: 'Rabbit Ears and Late Fees', clues: EXAMPLE.clues, blurbs: [{ answer: 'MTV', blurb: 'Music videos, once.' }] };
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(reply) }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 10 } }), { status: 200 });
+  };
+  try {
+    const fill = {
+      pattern: EXAMPLE.pattern,
+      rows: EXAMPLE.solution,
+      words: EXAMPLE.clues.map((c) => ({ word: c.answer, ours: c.answer === 'MTV', from: c.answer === 'MTV' ? 'MTV videos all day' : '', quality: 4 }))
+    };
+    const res = await asAdmin('/api/site/admin/listings/draft', { method: 'POST', body: fill });
+    assert.equal(res.status, 200);
+    const saved = await res.json();
+    assert.equal(saved.title, 'Rabbit Ears and Late Fees');
+    // The system prompt is the site voice plus the clue rules; the grid's words are in the message.
+    assert.match(sent[0].system[0].text, /ALLUDES/);
+    assert.match(JSON.stringify(sent[0].messages), /1 Across: MTV \(3\) - one of our grid words/);
+    const row = e.DB.raw.prepare('SELECT * FROM xm_listing WHERE id = ?').get(saved.id);
+    assert.equal(row.status, 'proposed');
+    assert.deepEqual(JSON.parse(row.blurbs), { MTV: { blurb: 'Music videos, once.', from: 'MTV videos all day' } });
+    // A broken grid is refused before Claude is asked.
+    const bad = await asAdmin('/api/site/admin/listings/draft', { method: 'POST', body: { ...fill, rows: ['##MTV', '#YEAH', 'BEANS', 'BANG#', 'C1T##'] } });
+    assert.equal(bad.status, 400);
+    assert.equal(sent.length, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
