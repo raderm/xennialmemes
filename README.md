@@ -591,6 +591,8 @@ How it works:
 
 **Play stats** are on `/admin/stats` under The Listings, from the same cookie-free Analytics Engine data as the rest of the stats (your own plays left out). The game's API writes one data point per action: a grid opened, each hint (straight clue, tracking, rewind, eject), a wrong finished grid, a solve (with its time) or a give-up. Each grid gets a row: plays, solves, solve rate beside its weekday's target from the design (Mon 90%, Tue–Wed 80–85%, Thu–Fri 70–75%, Sat 60–70%), average solve time, give-ups and hints. A win saved after a guest logs in is not counted twice.
 
+**Meme links on the end card** go only where the site has memes: a topic whose name is the grid word or its shelf item, else a search for the shelf item's key words that finds something, else a search for the answer as a whole word. Otherwise the word gets no link. Searching reads every meme, so a grid's links are worked out on its first finish, saved with it, and refreshed after a week.
+
 The answers never reach the browser until a grid is finished: the page asks `/api/site/listings/*` to check a word, reveal a square or word, and check the finished grid. Guests keep progress in their browser; members' wins and streaks are saved, and a guest who logs in after solving has the win saved then. Members can also play past grids.
 
 ## News

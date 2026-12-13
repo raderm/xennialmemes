@@ -527,7 +527,9 @@ export async function handleSiteApi(request, env, deps) {
         }
         if (session) await listings.recordPlay(db, session.personId, row.id, body.stats, result.solved);
         if (!resend) await count(result.solved ? 'solved' : 'gave_up', body.stats?.seconds);
-        return json(200, { ...result, ...listings.endCard(row) });
+        // Links to memes about each grid word, looked up once a week per grid. If that fails, no links.
+        const card = await listings.refreshMemeLinks(db, row).catch(() => row);
+        return json(200, { ...result, ...listings.endCard(card) });
       }
     } catch (err) {
       return json(500, { error: /no such table/i.test(err?.message || '') ? 'The Listings tables are missing. Run npm run db:migrate:remote, then try again.' : 'Something went wrong with the grid.' });

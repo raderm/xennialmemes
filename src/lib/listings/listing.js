@@ -12,6 +12,8 @@
  */
 import { numberSlots, patternProblem } from './patterns.js';
 import { getState, setState } from '../db.js';
+import { parseQuery, searchPosts } from '../search.js';
+import { usedTags } from '../tags.js';
 
 export const LIMITS = {
   title: 80,
@@ -165,7 +167,10 @@ export function reveal(row, num, dir, index = null) {
   return { index: i, letter: c.answer[i] };
 }
 
-/** The end card: the solution, the grid words' blurbs and where to find memes about them. */
+/**
+ * The end card: the solution, the grid words' blurbs and, where the site has
+ * any, a link to memes about each (see refreshMemeLinks; no link means none found).
+ */
 export function endCard(row) {
   const blurbs = JSON.parse(row.blurbs || '{}');
   return {
@@ -174,9 +179,56 @@ export function endCard(row) {
       answer,
       blurb: b.blurb,
       from: b.from || '',
-      search: `/search?q=${encodeURIComponent(b.from || answer)}`
+      link: b.link || null
     }))
   };
+}
+
+/* ---- Links to memes about each grid word ----
+   Searching reads every published meme, so a grid's links are worked out on
+   its first finish, kept with the grid, and looked up again after a week (new
+   memes arrive all the time). Each link must lead somewhere with results: a
+   topic page whose name is the grid word or its shelf item, else a search for
+   the shelf item's key words, else a search for the answer itself as a whole
+   word. None of those: no link. */
+
+export const LINK_REFRESH_MS = 7 * 86400000;
+const STOP_WORDS = new Set(
+  'a an the of to in on at for and or with your you our we it its is was by from as that this all day vs who what when how into out up'.split(' ')
+);
+const letters = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/** Whether a meme mentions the answer as a whole word (so SKA doesn't match "skateboard"). */
+function mentions(post, answer) {
+  const text = [post.title, post.description, post.alt_text, ...(post.tags || []).map((t) => String(t).replace(/-/g, ' '))].join(' ');
+  return new RegExp(`(^|[^a-z0-9])${answer.toLowerCase()}($|[^a-z0-9])`, 'i').test(text);
+}
+
+/** Where to find memes about one grid word, or '' if the site has none. */
+export async function memeLinkFor(db, answer, from, tags) {
+  const source = String(from || '').split(' / ')[0];
+  const tag = tags.find((t) => letters(t.label) === answer || letters(t.tag) === answer || (source && letters(t.label) === letters(source)));
+  if (tag) return `/tag/${tag.tag}`;
+  const key = parseQuery(source).words.filter((w) => !STOP_WORDS.has(w) && !/^\d+$/.test(w));
+  if (key.length && (await searchPosts(db, key, { limit: 1 })).length) return `/search?q=${encodeURIComponent(key.join(' '))}`;
+  const found = await searchPosts(db, [answer.toLowerCase()], { limit: 20 });
+  if (found.some((post) => mentions(post, answer))) return `/search?q=${encodeURIComponent(answer.toLowerCase())}`;
+  return '';
+}
+
+/** The grid with its meme links looked up if they're missing or over a week old (and saved). */
+export async function refreshMemeLinks(db, row, now = Date.now()) {
+  const blurbs = JSON.parse(row.blurbs || '{}');
+  const stale = Object.values(blurbs).some((b) => b.link === undefined || !b.linkAt || now - Date.parse(b.linkAt) > LINK_REFRESH_MS);
+  if (!stale) return row;
+  const tags = await usedTags(db, { limit: 5000 });
+  for (const [answer, b] of Object.entries(blurbs)) {
+    b.link = await memeLinkFor(db, answer, b.from, tags);
+    b.linkAt = new Date(now).toISOString();
+  }
+  const json = JSON.stringify(blurbs);
+  await db.prepare(`UPDATE xm_listing SET blurbs = ? WHERE id = ?`).bind(json, row.id).run();
+  return { ...row, blurbs: json };
 }
 
 /**

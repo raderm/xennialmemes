@@ -4,7 +4,7 @@ import { buildLexicon, fillPattern, bestFills, rng } from '../src/lib/listings/f
 import { patternsFor, patternProblem, slotsOf, numberSlots } from '../src/lib/listings/patterns.js';
 import { createD1, createR2, request } from './helpers.js';
 import { handleSite } from '../src/site/routes.js';
-import { normalizeListing, lintClues, fillFromSpares, gameDate, addDays, allowedDate, resetSwitchCache } from '../src/lib/listings/listing.js';
+import { normalizeListing, lintClues, fillFromSpares, gameDate, addDays, allowedDate, resetSwitchCache, memeLinkFor, refreshMemeLinks, getById, LINK_REFRESH_MS } from '../src/lib/listings/listing.js';
 import { cluePrompt, gridWords, toListing, CLUE_TOOL } from '../src/lib/listings/clues.js';
 import { callTool } from '../src/ingest/claude.js';
 
@@ -207,7 +207,8 @@ test('finishing: a wrong grid gets a count, a right one gets the end card and a 
   assert.equal(right.solved, true);
   assert.deepEqual(right.solution, EXAMPLE.solution);
   assert.deepEqual(right.gridWords.map((g) => g.answer).sort(), ['CRT', 'MTV']);
-  assert.equal(right.gridWords.find((g) => g.answer === 'MTV').search, '/search?q=MTV%20videos%20all%20day');
+  // No memes on this test site, so no links.
+  assert.equal(right.gridWords.find((g) => g.answer === 'MTV').link, null);
   const play = e.DB.raw.prepare('SELECT * FROM xm_listing_play').get();
   assert.equal(play.person_id, 7);
   assert.equal(play.listing_id, id);
@@ -474,4 +475,48 @@ test('drafting from the review page: word lists from R2, then Claude writes the 
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('meme links: a matching topic, else a search that finds memes, else none; kept a week', async () => {
+  const e = env();
+  const db = e.DB;
+  let n = 0;
+  const meme = (title, description, tags) => {
+    n++;
+    const { lastInsertRowid } = db.raw
+      .prepare(`INSERT INTO xm_post (slug, title, alt_text, description, tags, image_key, mime_type, drive_file_id) VALUES (?, ?, ?, ?, ?, ?, 'image/png', ?)`)
+      .run(`m${n}`, title, title, description, JSON.stringify(tags), `m${n}.png`, `d${n}`);
+    for (const t of tags) db.raw.prepare('INSERT OR IGNORE INTO xm_post_tag (post_id, tag) VALUES (?, ?)').run(lastInsertRowid, t);
+  };
+  db.raw.prepare(`INSERT INTO xm_tag (tag, label, category) VALUES ('vhs', 'VHS', 'tv-movies'), ('waynes-world', 'Wayne''s World', 'tv-movies')`).run();
+  meme('Be kind, rewind', 'The tape is the point.', ['vhs']);
+  meme('Party on', 'Excellent.', ['waynes-world']);
+  meme('Hauling the monitor', 'We carried a CRT across town for one LAN party.', ['computers']);
+  meme('Kickflip', 'Skateboard summer.', ['skating']);
+  const tags = (await import('../src/lib/tags.js')).usedTags;
+  const all = await tags(db, { limit: 5000 });
+  // A topic whose name is the answer, or the answer's shelf item.
+  assert.equal(await memeLinkFor(db, 'VHS', 'fansubs on VHS', all), '/tag/vhs');
+  assert.equal(await memeLinkFor(db, 'GARTH', "Wayne's World", all), '/tag/waynes-world');
+  // No topic: the shelf item's key words, if that search finds memes.
+  assert.equal(await memeLinkFor(db, 'CRT', "carrying a CRT to a friend's house", all), '/search?q=crt');
+  // SKA appears inside "skateboard", which doesn't count: no link.
+  assert.equal(await memeLinkFor(db, 'SKA', "ska's brief moment", all), '');
+  assert.equal(await memeLinkFor(db, 'TANG', '', all), '');
+
+  // On a grid: looked up once, saved, and not again until a week has passed.
+  const { listing } = normalizeListing({ ...EXAMPLE, blurbs: { CRT: { blurb: 'Heavy.', from: "carrying a CRT to a friend's house" }, MTV: { blurb: 'Once.', from: 'MTV videos all day' } } });
+  const { saveProposed } = await import('../src/lib/listings/listing.js');
+  const id = await saveProposed(db, listing);
+  const now = Date.parse('2027-01-10T12:00:00Z');
+  const first = await refreshMemeLinks(db, await getById(db, id), now);
+  const blurbs = JSON.parse(first.blurbs);
+  assert.equal(blurbs.CRT.link, '/search?q=crt');
+  assert.equal(blurbs.MTV.link, '');
+  assert.equal(JSON.parse((await getById(db, id)).blurbs).CRT.link, '/search?q=crt', 'saved with the grid');
+  meme('Music television', 'When MTV played videos.', ['tv']);
+  const soon = await refreshMemeLinks(db, await getById(db, id), now + 86400000);
+  assert.equal(JSON.parse(soon.blurbs).MTV.link, '', 'not looked up again within the week');
+  const later = await refreshMemeLinks(db, await getById(db, id), now + LINK_REFRESH_MS + 1);
+  assert.equal(JSON.parse(later.blurbs).MTV.link, '/search?q=mtv%20videos', 'a new meme shows up after a week');
 });

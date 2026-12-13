@@ -473,9 +473,15 @@
     $('[data-lineup-list]').innerHTML = '';
     for (const w of words) {
       const li = document.createElement('li');
-      li.innerHTML = '<div class="lineup-head"><span class="lineup-word"></span><a>Memes about it</a></div><p></p>';
+      li.innerHTML = '<div class="lineup-head"><span class="lineup-word"></span></div><p></p>';
       li.querySelector('.lineup-word').textContent = w.answer;
-      li.querySelector('a').href = w.search;
+      // Only where the site has memes about it (the server checks).
+      if (w.link) {
+        const a = document.createElement('a');
+        a.href = w.link;
+        a.textContent = 'Memes about it';
+        li.querySelector('.lineup-head').appendChild(a);
+      }
       li.querySelector('p').textContent = w.blurb;
       $('[data-lineup-list]').appendChild(li);
     }
