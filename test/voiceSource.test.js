@@ -80,8 +80,11 @@ test('the folder is checked: a missing clone, a motif the voice never names, a v
   assert.match(readVoiceSource(long).problems.join(), /keep it under 10000/);
 });
 
-test('the .skill package holds SKILL.md and references/ in one folder, without the README', () => {
+test('the .skill package holds SKILL.md and references/ in one folder, without the README or listings/', () => {
   const dir = good();
+  // listings/ is crossword game data (a large word list), not part of the skill.
+  mkdirSync(join(dir, 'listings'));
+  writeFileSync(join(dir, 'listings', 'everyday-words.csv'), 'entry,score,quality,ours\nCORD,90,5,yes\n');
   const zip = packageSkill(dir);
   // Walk the zip's local file headers.
   const files = {};

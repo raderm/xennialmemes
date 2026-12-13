@@ -119,7 +119,10 @@ export function readVoiceSource(dir = VOICE_DIR) {
   return { bodies, problems };
 }
 
-/** The files that go in the .skill package: SKILL.md and references/, nothing else (no README, no .git). */
+/**
+ * The files that go in the .skill package: SKILL.md and references/, nothing else
+ * (no README, no .git, and no listings/, which holds The Listings' crossword word lists).
+ */
 export function skillFiles(dir = VOICE_DIR) {
   const out = ['SKILL.md'];
   const walk = (sub) => {
