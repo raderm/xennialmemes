@@ -4,7 +4,7 @@ import { buildLexicon, fillPattern, bestFills, rng } from '../src/lib/listings/f
 import { patternsFor, patternProblem, slotsOf, numberSlots } from '../src/lib/listings/patterns.js';
 import { createD1, request } from './helpers.js';
 import { handleSite } from '../src/site/routes.js';
-import { normalizeListing, lintClues, fillFromSpares, utcDate, allowedDate } from '../src/lib/listings/listing.js';
+import { normalizeListing, lintClues, fillFromSpares, utcDate, allowedDate, resetSwitchCache } from '../src/lib/listings/listing.js';
 import { cluePrompt, gridWords, toListing, CLUE_TOOL } from '../src/lib/listings/clues.js';
 import { callTool } from '../src/ingest/claude.js';
 
@@ -134,13 +134,17 @@ const EXAMPLE = {
 };
 
 const KEY = 'admin-key-789';
-const env = () => ({ DB: createD1(), E9_ADMIN_API_KEY: KEY });
+const env = () => {
+  resetSwitchCache();
+  return { DB: createD1(), E9_ADMIN_API_KEY: KEY };
+};
 const member = { verifySession: (t) => (t === 'member' ? { personId: 7, roles: [], level: 1 } : null) };
 const call = (e, path, opts, deps = member) => handleSite(request(path, opts), e, deps);
 const admin = (e, path, body) => call(e, path, { method: 'POST', body, headers: { authorization: `Bearer ${KEY}` } });
 const today = utcDate();
 
-async function airedExample(e, date = today) {
+async function airedExample(e, date = today, { on = true } = {}) {
+  if (on) assert.equal((await admin(e, '/api/site/admin/listings/switch', { enabled: true })).status, 200);
   const saved = await (await admin(e, '/api/site/admin/listings', { listings: [EXAMPLE] })).json();
   const id = saved.saved[0].id;
   const res = await admin(e, `/api/site/admin/listings/${id}`, { status: 'approved', air_date: date });
@@ -236,6 +240,7 @@ test('only nearby dates for guests; members may play past grids; nobody gets the
 
 test('review: only admins, approve before scheduling, one grid per date, retire unschedules', async () => {
   const e = env();
+  await admin(e, '/api/site/admin/listings/switch', { enabled: true });
   assert.equal((await call(e, '/api/site/admin/listings', { method: 'POST', body: { listings: [EXAMPLE] } })).status, 403);
   const saved = await (await admin(e, '/api/site/admin/listings', { listings: [EXAMPLE, { ...EXAMPLE, title: '' }] })).json();
   assert.equal(saved.saved.length, 1);
@@ -308,4 +313,48 @@ test('the /listings page is a shell: nav link, script, no answers, in the sitema
   assert.match(home, /<a href="\/listings">The Listings<\/a>/);
   const sitemap = await (await call(e, '/sitemap.xml')).text();
   assert.match(sitemap, /\/listings<\/loc>/);
+});
+
+test('the switch: off by default; off hides the nav link and sitemap entry and keeps guests out, but not admins', async () => {
+  const e = env();
+  await airedExample(e, today, { on: false });
+  const home = await (await call(e, '/')).text();
+  assert.ok(!home.includes('href="/listings"'), 'no nav link while off');
+  assert.ok(!(await (await call(e, '/sitemap.xml')).text()).includes('/listings<'));
+  const off = await call(e, `/api/site/listings/grid?date=${today}`);
+  assert.equal(off.status, 404);
+  assert.equal((await off.json()).off, true);
+  const page = await call(e, '/listings');
+  assert.match(await page.text(), /<meta name="robots" content="noindex">/);
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  // An admin can still play it.
+  const asAdmin = { verifySession: () => ({ personId: 1, roles: [], level: 1, email: 'boss@example.com' }) };
+  const e2 = { ...e, ADMIN_EMAILS: 'boss@example.com' };
+  assert.equal((await call(e2, `/api/site/listings/grid?date=${today}`, { session: 'x' }, asAdmin)).status, 200);
+  // Turn it on.
+  assert.equal((await admin(e, '/api/site/admin/listings/switch', { enabled: 'yes' })).status, 400);
+  await admin(e, '/api/site/admin/listings/switch', { enabled: true });
+  assert.equal((await call(e, `/api/site/listings/grid?date=${today}`)).status, 200);
+  assert.match(await (await call(e, '/')).text(), /<a href="\/listings">The Listings<\/a>/);
+});
+
+test('the review page and its data: schedule, spares, used words; admins only', async () => {
+  const e = env();
+  const id = await airedExample(e);
+  const spare = (await (await admin(e, '/api/site/admin/listings', { listings: [EXAMPLE] })).json()).saved[0].id;
+  await admin(e, `/api/site/admin/listings/${spare}`, { status: 'approved' });
+  await admin(e, '/api/site/admin/listings', { listings: [EXAMPLE] });
+  const res = await call(e, '/api/site/admin/listings', { headers: { authorization: `Bearer ${KEY}` } });
+  const data = await res.json();
+  assert.equal(data.enabled, true);
+  assert.equal(data.schedule.days.length, 14);
+  assert.deepEqual(data.schedule.days[0], { date: today, listing: { id, title: EXAMPLE.title, status: 'approved' } });
+  assert.equal(data.schedule.days[1].listing, null);
+  assert.equal(data.schedule.spares, 1);
+  assert.deepEqual(data.listings.map((l) => l.status), ['proposed', 'approved', 'approved']);
+  assert.deepEqual(data.usedWords, ['CRT', 'MTV']);
+  assert.equal((await call(e, '/api/site/admin/listings')).status, 403);
+  const page = await (await call(e, '/admin/listings')).text();
+  assert.match(page, /data-switch/);
+  assert.match(page, /<script src="\/assets\/listings-admin.js" defer><\/script>/);
 });

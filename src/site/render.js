@@ -113,7 +113,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
     <nav class="nav" aria-label="Site">
       <a href="/tags">Topics</a>
       <a href="/news"${page.startsWith('news') ? ' aria-current="page"' : ''}>News</a>
-      <a href="/listings"${page === 'listings' ? ' aria-current="page"' : ''}>The Listings</a>
+      ${env.LISTINGS_ON ? `<a href="/listings"${page === 'listings' ? ' aria-current="page"' : ''}>The Listings</a>` : ''}
       <a href="/about">About</a>
       <a href="/favorites" class="nav-favs" hidden>Your favorites</a>
       <a href="/admin/stats" class="admin-badge" data-admin-badge hidden title="Admin: stats, voice rewrites and alerts">Admin<span class="badge-count" data-alert-badge hidden></span></a>
@@ -678,7 +678,7 @@ export function favoritesPage(env) {
 /** Links between the admin pages, shown at the top of each. */
 function adminTabs(current) {
   const item = (href, label, id) => `<a href="${href}"${current === id ? ' aria-current="page"' : ''}>${label}</a>`;
-  return `<nav class="admin-tabs" aria-label="Admin pages">${item('/admin/stats', 'Stats', 'stats')}${item('/admin/rewrites', 'Voice rewrites', 'rewrites')}${item('/admin/sources', 'Sources', 'sources')}${item('/admin/alerts', 'Alerts <span class="tab-count" data-alert-count hidden></span>', 'alerts')}${item('/admin/duplicates', 'Duplicates', 'duplicates')}</nav>`;
+  return `<nav class="admin-tabs" aria-label="Admin pages">${item('/admin/stats', 'Stats', 'stats')}${item('/admin/rewrites', 'Voice rewrites', 'rewrites')}${item('/admin/sources', 'Sources', 'sources')}${item('/admin/alerts', 'Alerts <span class="tab-count" data-alert-count hidden></span>', 'alerts')}${item('/admin/duplicates', 'Duplicates', 'duplicates')}${item('/admin/listings', 'The Listings', 'listings-admin')}</nav>`;
 }
 
 export function statsPage(env) {
@@ -1135,7 +1135,7 @@ export function sitemapXml(env, rows, tags, { about = null, news = [] } = {}) {
   const urls = [
     `<url><loc>${site.url}/</loc><changefreq>hourly</changefreq></url>`,
     `<url><loc>${site.url}/tags</loc><changefreq>daily</changefreq></url>`,
-    `<url><loc>${site.url}/listings</loc><changefreq>daily</changefreq></url>`,
+    ...(env.LISTINGS_ON ? [`<url><loc>${site.url}/listings</loc><changefreq>daily</changefreq></url>`] : []),
     ...(news.length ? [`<url><loc>${site.url}/news</loc><lastmod>${xml(String(news[0].updated_at || news[0].published_at).slice(0, 10))}</lastmod></url>`] : []),
     ...news.map((n) => `<url><loc>${site.url}/news/${xml(n.slug)}</loc><lastmod>${xml(String(n.updated_at || n.published_at).slice(0, 10))}</lastmod></url>`),
     ...(about ? [`<url><loc>${site.url}/about</loc><lastmod>${xml(String(about.updated_at).slice(0, 10))}</lastmod></url>`] : []),
@@ -1281,7 +1281,52 @@ export function listingsPage(env) {
     description: 'A 5×5 crossword every day, built from our vocabulary and clued in the Xennial voice. Same grid for everyone.',
     path: '/listings',
     page: 'listings',
+    // Off the air, the page stays up for admins to try grids, but out of search.
+    noindex: !env.LISTINGS_ON,
     body,
     scripts: ['/assets/listings.js']
   });
+}
+
+/* The Listings review page: the on/off switch, the next two weeks, and the
+   grids waiting for review. /assets/listings-admin.js fills it in. */
+export function listingsAdminPage(env) {
+  const body = `${adminTabs('listings-admin')}
+<div class="ladmin" data-ladmin>
+  <h1 class="page-title">The Listings</h1>
+  <p class="empty" data-ladmin-msg>Log in as an admin to review grids.</p>
+  <div class="ladmin-body" data-ladmin-body hidden>
+    <section class="ladmin-switch" aria-labelledby="ladmin-switch-title">
+      <div>
+        <h2 id="ladmin-switch-title">On the air</h2>
+        <p data-switch-note></p>
+      </div>
+      <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="ladmin-switch-title" data-switch>
+        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        <span class="switch-label" data-switch-label>Off</span>
+      </button>
+    </section>
+    <p class="ladmin-flash" role="status" data-ladmin-flash hidden></p>
+
+    <section aria-labelledby="ladmin-week-title">
+      <h2 id="ladmin-week-title">The next two weeks</h2>
+      <p class="stats-note" data-spares></p>
+      <ol class="ladmin-days" data-days></ol>
+    </section>
+
+    <section aria-labelledby="ladmin-review-title">
+      <h2 id="ladmin-review-title">Waiting for review <span class="tab-count" data-proposed-count></span></h2>
+      <p class="lede">New grids come from <code>node scripts/listings.js draft</code> and <code>upload</code> (see the README). Fix any clue in place, then approve the grid for a date or as a spare. Spares fill any day that has no grid.</p>
+      <p class="empty" data-proposed-empty hidden>Nothing waiting. Draft a new batch when the spares run low.</p>
+      <ol class="ladmin-list" data-proposed></ol>
+    </section>
+
+    <section aria-labelledby="ladmin-approved-title">
+      <h2 id="ladmin-approved-title">Scheduled and spare</h2>
+      <p class="empty" data-approved-empty hidden>No approved grids yet.</p>
+      <ol class="ladmin-list" data-approved></ol>
+    </section>
+  </div>
+</div>`;
+  return layout(env, { title: 'The Listings', path: '/admin/listings', noindex: true, page: 'listings-admin', body, scripts: ['/assets/listings-admin.js'] });
 }

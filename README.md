@@ -573,7 +573,9 @@ How a grid gets there:
 
 1. **Draft.** `node scripts/listings.js draft --count 30 --site https://xennialmemes.com` fills 30 grids from the word lists in `private/xennial-voice` (`references/grid-words.csv` and `listings/everyday-words.csv`), has Claude write a title, voice and straight clues and blurbs for each, checks them, and writes `listings-draft.json`. `--site` leaves out grid words already used on the site. `node scripts/listings.js fill --count 5` shows fills only, at no cost.
 2. **Upload.** `node scripts/listings.js upload listings-draft.json --site https://xennialmemes.com` adds them as proposed.
-3. **Review.** Approve each grid and give it an air date with `POST /api/site/admin/listings/:id { "status": "approved", "air_date": "YYYY-MM-DD" }` (the `/admin/listings` page is next). Approved grids with no date are spares: the daily cron gives today and tomorrow a spare if either has no grid.
+3. **Review** at `/admin/listings`: fix any clue or title in place, then approve each grid for a date or as a spare. The page shows the next two weeks and how many spares are ready. Approved grids with no date are spares: the daily cron gives today and tomorrow a spare if either has no grid.
+
+**The on/off switch** is at the top of `/admin/listings`, and the game starts **off**. While it's off, the nav link and sitemap entry are hidden and `/listings` and its API refuse everyone but admins, so you can try grids first. The setting lives in `xm_state` (`listings_enabled`) and is cached for a minute per Worker instance; pages already in browser caches pick up the nav change within a few minutes. Members keep their streaks while it's off.
 
 How it works:
 
@@ -585,6 +587,7 @@ How it works:
 | `src/lib/listings/listing.js` | Checking, storing and serving grids; member streaks |
 | `migrations-site/0016_listings.sql` | `xm_listing` (one grid per air date) and `xm_listing_play` (members' finished grids) |
 | `public/assets/listings.js` | The game in the browser |
+| `public/assets/listings-admin.js` | The review page and the on/off switch |
 
 The answers never reach the browser until a grid is finished: the page asks `/api/site/listings/*` to check a word, reveal a square or word, and check the finished grid. Guests keep progress in their browser; members' wins and streaks are saved, and a guest who logs in after solving has the win saved then. Members can also play past grids.
 

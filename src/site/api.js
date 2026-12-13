@@ -473,6 +473,8 @@ export async function handleSiteApi(request, env, deps) {
   // A date is a player's local date (within a day of UTC); members may also open any past date.
   if (path.startsWith('/listings/')) {
     try {
+      // Off the air: only admins can play (to try grids out).
+      if (!isAdmin && !(await listings.isEnabled(db))) return json(404, { error: 'The Listings is off the air.', off: true });
       if (method === 'GET' && path === '/listings/me') {
         if (!session) return needSession();
         const day = url.searchParams.get('today');
@@ -519,11 +521,29 @@ export async function handleSiteApi(request, env, deps) {
   //   GET  /api/site/admin/listings                 proposed, scheduled and spare grids
   //   POST /api/site/admin/listings { listings: [grid, ...] }  add grids as proposed
   //   POST /api/site/admin/listings/:id { status?, air_date?, title?, clues? }  review decisions
-  if (path === '/admin/listings' || /^\/admin\/listings\/\d+$/.test(path)) {
+  //   POST /api/site/admin/listings/switch { enabled: true|false }  turn the game on or off
+  if (path === '/admin/listings' || path === '/admin/listings/switch' || /^\/admin\/listings\/\d+$/.test(path)) {
     if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
     try {
+      if (path === '/admin/listings/switch') {
+        if (method !== 'POST') return json(405, { error: 'Use POST.' });
+        const { enabled } = await readJson(request);
+        if (typeof enabled !== 'boolean') return json(400, { error: 'enabled must be true or false.' });
+        await listings.setEnabled(db, enabled);
+        return json(200, { enabled });
+      }
       const idMatch = path.match(/^\/admin\/listings\/(\d+)$/);
-      if (method === 'GET' && !idMatch) return json(200, { listings: await listings.listForReview(db) });
+      if (method === 'GET' && !idMatch) {
+        const today = listings.allowedDate(url.searchParams.get('today')) ? url.searchParams.get('today') : listings.utcDate();
+        listings.resetSwitchCache();
+        return json(200, {
+          enabled: await listings.isEnabled(db),
+          schedule: await listings.schedule(db, today),
+          // Past grids drop off the page; their grid words still count as used.
+          listings: await listings.listForReview(db, { since: listings.utcDate(Date.parse(`${today}T00:00:00Z`) - 86400000) }),
+          usedWords: await listings.usedGridWords(db)
+        });
+      }
       if (method === 'POST' && !idMatch) {
         const body = await readJson(request);
         const items = Array.isArray(body.listings) ? body.listings : [body];

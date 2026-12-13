@@ -80,8 +80,8 @@ async function site(path, init = {}) {
 /** Grid words in grids already on the site (any status but retired). */
 async function usedOnSite() {
   if (!opt('site')) return [];
-  const { listings } = await site('/api/site/admin/listings');
-  return listings.flatMap((l) => Object.keys(l.blurbs || {}));
+  const { usedWords } = await site('/api/site/admin/listings');
+  return usedWords || [];
 }
 
 /** Fill `count` grids, never reusing a grid word across them (or from `exclude`). */

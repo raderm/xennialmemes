@@ -63,7 +63,7 @@
     const call = window.xmSite?.fetch || ((p, i) => fetch(`/api/site${p}`, i));
     const res = await call(path, init);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(data.error || `The server answered ${res.status}`), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(data.error || `The server answered ${res.status}`), { status: res.status, off: !!data.off });
     return data;
   }
 
@@ -539,13 +539,22 @@
   /* ---- Start ------------------------------------------------------------------------------- */
 
   $('[data-listings-date]').textContent = `The Listings · ${dayLabel}`;
-  (async () => {
+  let waitingForAdmin = false;
+  async function start() {
     try {
       puzzle = await api(`/listings/grid?date=${date}`);
     } catch (err) {
-      say(err.status === 404 ? "Today's grid isn't on the air yet. Check back soon." : `The grid didn't load: ${err.message}`);
+      say(err.off ? 'The Listings is off the air for now.' : err.status === 404 ? "Today's grid isn't on the air yet. Check back soon." : `The grid didn't load: ${err.message}`);
+      // Off the air, admins can still play: try again once an admin's login is in.
+      if (err.off && !waitingForAdmin) {
+        waitingForAdmin = true;
+        document.addEventListener('xm:me', (e) => {
+          if (e.detail?.isAdmin && !puzzle) start();
+        });
+      }
       return;
     }
+    if (waitingForAdmin) say('Off the air: only admins can see this grid.');
     $('[data-listings-title]').textContent = puzzle.title;
     document.title = `${puzzle.title}: The Listings | Xennial Memes`;
     slots = buildSlots();
@@ -553,7 +562,7 @@
     cur = { r: first.cells[0][0], c: first.cells[0][1], dir: first.dir };
     drawGrid();
     drawClues();
-    say('');
+    if (!waitingForAdmin) say('');
     if (game.result && game.end) {
       showEnd(false);
       return;
@@ -566,5 +575,6 @@
     if (matchMedia('(pointer: coarse)').matches) root.scrollIntoView({ block: 'start' });
     ticking = setInterval(tick, 1000);
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && save());
-  })();
+  }
+  start();
 })();

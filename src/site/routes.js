@@ -11,6 +11,7 @@ import { handleSiteApi } from './api.js';
 import { recordServe } from '../lib/analytics.js';
 import { isSlug } from '../lib/contact.js';
 import { getPage } from '../lib/pages.js';
+import { isEnabled as listingsOn } from '../lib/listings/listing.js';
 import { getNews, isNewsSlug, listNews, recentNews } from '../lib/news.js';
 import { serveNewsThumb } from '../lib/newsThumbs.js';
 import { getBluesky, serveBlueskyAvatar, serveBlueskyImage } from '../lib/bluesky.js';
@@ -28,6 +29,7 @@ import {
   contactPage,
   aboutPage,
   listingsPage,
+  listingsAdminPage,
   newsIndexPage,
   newsPostPage,
   newsRssXml,
@@ -144,6 +146,10 @@ async function routeSite(request, env, deps) {
 
   if (path.startsWith('/api/site/')) return handleSiteApi(request, env, deps);
   if (method !== 'GET' && method !== 'HEAD') return null;
+  // Whether The Listings is on the air decides its nav link and sitemap entry (cached a minute).
+  if (!path.startsWith('/i/') && !path.startsWith('/v/') && !path.startsWith('/assets/')) {
+    env = { ...env, LISTINGS_ON: await listingsOn(env.DB).catch(() => false) };
+  }
 
   // Redirect www to the bare domain so search engines see one site.
   if (url.hostname.startsWith('www.')) {
@@ -228,7 +234,7 @@ async function routeSite(request, env, deps) {
   }
   if (path === '/listings' || path === '/listings/') {
     if (method === 'GET') await recordServe(env, request, 'page', '/listings');
-    return html(listingsPage(env));
+    return html(listingsPage(env), 200, env.LISTINGS_ON ? PAGE_CACHE : 'no-store');
   }
   if (path === '/news' || path === '/news/') {
     if (method === 'GET') await recordServe(env, request, 'news', '/news');
@@ -273,6 +279,7 @@ async function routeSite(request, env, deps) {
   if (path === '/admin/stats') return html(statsPage(env), 200, 'no-store');
   if (path === '/admin/alerts') return html(alertsPage(env), 200, 'no-store');
   if (path === '/admin/duplicates') return html(duplicatesPage(env), 200, 'no-store');
+  if (path === '/admin/listings') return html(listingsAdminPage(env), 200, 'no-store');
 
   if (path === '/sitemap.xml') {
     const [rows, tags, about, news] = await Promise.all([data.allSlugs(db), tagsDb.usedTags(db, { limit: 5000 }), getPage(db, 'about'), listNews(db, { limit: 5000 })]);

@@ -11,6 +11,7 @@
  * from lintClues() and are kept as notes for review.
  */
 import { numberSlots, patternProblem } from './patterns.js';
+import { getState, setState } from '../db.js';
 
 export const LIMITS = {
   title: 80,
@@ -242,16 +243,22 @@ export async function saveProposed(db, listing, notes = []) {
   return res.meta.last_row_id;
 }
 
-/** Grids for review: proposed first, then scheduled and spare. */
-export async function listForReview(db, { limit = 100 } = {}) {
+/** Grids for review: proposed first, then scheduled (from `since` on) and spare. */
+export async function listForReview(db, { limit = 100, since = '0000-00-00' } = {}) {
   const { results } = await db
     .prepare(
-      `SELECT * FROM xm_listing WHERE status != 'retired'
+      `SELECT * FROM xm_listing WHERE status != 'retired' AND (air_date IS NULL OR air_date >= ?)
         ORDER BY CASE status WHEN 'proposed' THEN 0 ELSE 1 END, air_date IS NULL, air_date, id LIMIT ?`
     )
-    .bind(limit)
+    .bind(since, limit)
     .all();
   return results.map((r) => ({ ...r, clues: JSON.parse(r.clues), blurbs: JSON.parse(r.blurbs || '{}') }));
+}
+
+/** Every grid word in any grid not retired, so new batches don't repeat them. */
+export async function usedGridWords(db) {
+  const { results } = await db.prepare(`SELECT blurbs FROM xm_listing WHERE status != 'retired'`).all();
+  return [...new Set(results.flatMap((r) => Object.keys(JSON.parse(r.blurbs || '{}'))))].sort();
 }
 
 /**
@@ -379,4 +386,48 @@ export async function memberStats(db, personId, today = utcDate()) {
     return { date, result: byDate.get(date) || null };
   });
   return { played: byDate.size, solved: solvedDates.length, streak, best: Math.max(best, streak), week };
+}
+
+/* ---- The on/off switch ----
+   Off by default, so the game stays hidden until an admin turns it on at
+   /admin/listings. Read once a minute per Worker instance, so pages don't
+   pay a database read each. */
+
+export const ENABLED_KEY = 'listings_enabled';
+const SWITCH_MS = 60 * 1000;
+let switchCache = null;
+
+export async function isEnabled(db, now = Date.now()) {
+  if (switchCache && now - switchCache.at < SWITCH_MS) return switchCache.on;
+  const on = (await getState(db, ENABLED_KEY)) === '1';
+  switchCache = { on, at: now };
+  return on;
+}
+
+export async function setEnabled(db, on) {
+  await setState(db, ENABLED_KEY, on ? '1' : '0');
+  switchCache = { on: !!on, at: Date.now() };
+}
+
+/** Forget the cached switch (tests, or a fresh read after a change elsewhere). */
+export function resetSwitchCache() {
+  switchCache = null;
+}
+
+/** The next `days` dates from `today`, each with its grid (id, title, status) or null. */
+export async function schedule(db, today = utcDate(), days = 14) {
+  const end = utcDate(Date.parse(`${today}T00:00:00Z`) + (days - 1) * DAY_MS);
+  const { results } = await db
+    .prepare(`SELECT id, air_date, title, status FROM xm_listing WHERE air_date BETWEEN ? AND ? ORDER BY air_date`)
+    .bind(today, end)
+    .all();
+  const spares = await db.prepare(`SELECT COUNT(*) AS n FROM xm_listing WHERE status = 'approved' AND air_date IS NULL`).first();
+  return {
+    days: Array.from({ length: days }, (_, i) => {
+      const date = utcDate(Date.parse(`${today}T00:00:00Z`) + i * DAY_MS);
+      const row = results.find((r) => r.air_date === date);
+      return { date, listing: row ? { id: row.id, title: row.title, status: row.status } : null };
+    }),
+    spares: spares?.n || 0
+  };
 }
