@@ -75,11 +75,14 @@ The result is one file, `content/news/<YYYY-MM-DD>.json`, named for that Friday
 - An array of plain-text paragraphs: 1 for a short week, up to 4 for a
   busy one. Length scales with the week: about 35–45 words per save, at
   least 60 words, never more than 300 (the site refuses longer ones).
-- Tone: neutral, with a touch of cynical sarcasm. Dry asides, not insults.
-  The facts stay straight, and arguments are credited to whoever made them.
+- Tone: the Xennial voice's values out loud (progressive, pro-democracy,
+  pro-science, antifascist; see the xennial-voice skill's "What we stand
+  for"), with cynical sarcasm. Dry asides aimed at the powerful and the
+  hypocritical, not insults. The facts stay straight, and arguments are
+  credited to whoever made them.
 - Group the saves by theme, not one by one, and name the outlets.
-- Use only what the saves themselves say. No outside facts, no predictions,
-  no taking sides on contested political questions beyond the dry tone.
+- Use only what the saves themselves say. No outside facts and no
+  predictions. Taking a side is fine; inventing or bending facts is not.
 - Copyright: summarize in your own words. No quotation longer than 15
   words, at most one per source, and no reproducing an article's structure.
 
