@@ -551,3 +551,28 @@ test('halves of split terms: a bonus on top of the whole-term minimum, two at mo
   assert.deepEqual(listing.blurbs.BANG, { blurb: 'The whole thing.', from: 'Bangs', partOf: 'BIGBANG' });
   assert.equal(normalizeListing(listing).listing.blurbs.BANG.partOf, 'BIGBANG');
 });
+
+test('the homepage strip shows today\'s grid only while the game is on the air', async () => {
+  const e = env();
+  // Off by default: no strip, no script.
+  let page = await (await call(e, '/')).text();
+  assert.doesNotMatch(page, /data-lstrip/);
+  // On, but nothing airs today: still no strip.
+  assert.equal((await admin(e, '/api/site/admin/listings/switch', { enabled: true })).status, 200);
+  resetSwitchCache();
+  page = await (await call(e, '/')).text();
+  assert.doesNotMatch(page, /data-lstrip/);
+  // On with today's grid: the strip, its title, the tagline and the script that personalizes it.
+  await airedExample(e, today, { on: false });
+  resetSwitchCache();
+  page = await (await call(e, '/')).text();
+  assert.match(page, new RegExp(`data-lstrip data-date="${today}" data-pattern="${EXAMPLE.pattern.join('/')}"`));
+  assert.match(page, new RegExp(`<strong data-lstrip-head>${EXAMPLE.title}</strong>`));
+  assert.match(page, /A daily mini-crossword for Xennials\. No cheat codes\./);
+  assert.match(page, /<script src="\/assets\/listings-strip\.js" defer><\/script>/);
+  assert.equal((page.match(/class="lstrip-cell"/g) || []).length, EXAMPLE.pattern.join('').replace(/#/g, '').length);
+  // Older pages of the feed don't repeat it.
+  assert.doesNotMatch(await (await call(e, '/?before=999999')).text(), /data-lstrip/);
+  // The game page carries the same tagline.
+  assert.match(await (await call(e, '/listings')).text(), /A daily mini-crossword for Xennials\. No cheat codes\./);
+});

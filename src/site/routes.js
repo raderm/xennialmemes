@@ -11,7 +11,7 @@ import { handleSiteApi } from './api.js';
 import { recordServe } from '../lib/analytics.js';
 import { isSlug } from '../lib/contact.js';
 import { getPage } from '../lib/pages.js';
-import { isEnabled as listingsOn } from '../lib/listings/listing.js';
+import { isEnabled as listingsOn, getByDate as listingByDate, gameDate } from '../lib/listings/listing.js';
 import { getNews, isNewsSlug, listNews, recentNews } from '../lib/news.js';
 import { serveNewsThumb } from '../lib/newsThumbs.js';
 import { getBluesky, serveBlueskyAvatar, serveBlueskyImage } from '../lib/bluesky.js';
@@ -181,9 +181,11 @@ async function routeSite(request, env, deps) {
 
   if (path === '/') {
     const before = url.searchParams.get('before');
-    const [{ posts, next }, tags] = await Promise.all([data.listPosts(db, { before }), tagsDb.usedTags(db, { limit: 16 })]);
+    // Today's Listings grid for the strip above the topics (first page only, and only on the air).
+    const todayGrid = env.LISTINGS_ON && !before ? listingByDate(db, gameDate()).catch(() => null) : null;
+    const [{ posts, next }, tags, listing] = await Promise.all([data.listPosts(db, { before }), tagsDb.usedTags(db, { limit: 16 }), todayGrid]);
     if (method === 'GET' && !before) await recordServe(env, request, 'home', '/');
-    return html(homePage(env, { posts, next, tags, before }));
+    return html(homePage(env, { posts, next, tags, before, listing }));
   }
 
   if (path === '/tags' || path === '/tags/') {

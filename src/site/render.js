@@ -168,15 +168,57 @@ ${posts.map((p, i) => postCard(p, { eager: i < EAGER_TILES, priority: i < 2 })).
 ${next ? `<p class="more"><a class="button" href="?before=${next}" data-load-more>Show more memes</a></p>` : ''}`;
 }
 
-export function homePage(env, { posts, next, tags, before }) {
+/** The Listings' tagline, on its page and the homepage strip. */
+export const LISTINGS_TAGLINE = 'A daily mini-crossword for Xennials. No cheat codes.';
+
+/* The homepage strip: today's grid before you play. The page is cached for everyone,
+   so /assets/listings-strip.js switches it to "partway through" or "solved" from the
+   progress the game keeps in this browser, and adds a member's streak. */
+function listingsStrip(listing) {
+  if (!listing) return '';
+  const pattern = String(listing.pattern).split('/');
+  const n = pattern.length;
+  const step = 32 / n;
+  const at = (i) => (1 + i * step).toFixed(2);
+  const cells = [];
+  pattern.forEach((row, r) =>
+    [...row].forEach((ch, c) => {
+      cells.push(
+        ch === '#'
+          ? `<rect x="${at(c)}" y="${at(r)}" width="${step.toFixed(2)}" height="${step.toFixed(2)}" class="lstrip-black"/>`
+          : `<rect x="${at(c)}" y="${at(r)}" width="${step.toFixed(2)}" height="${step.toFixed(2)}" class="lstrip-cell" data-cell="${r},${c}"/>`
+      );
+    })
+  );
+  const lines = Array.from({ length: n - 1 }, (_, i) => `M${at(i + 1)} 1v32M1 ${at(i + 1)}h32`).join('');
+  const day = new Date(`${listing.air_date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return `<section class="lstrip" aria-label="The Listings, today's crossword" data-lstrip data-date="${e(listing.air_date)}" data-pattern="${e(pattern.join('/'))}">
+  <svg class="lstrip-icon" data-lstrip-grid aria-hidden="true" viewBox="0 0 34 34" width="34" height="34">${cells.join('')}<path d="${lines}" class="lstrip-lines"/><rect x="1" y="1" width="32" height="32" class="lstrip-frame"/></svg>
+  <svg class="lstrip-icon lstrip-check" data-lstrip-check role="img" aria-label="Solved" viewBox="0 0 34 34" width="34" height="34" hidden><rect x="1" y="1" width="32" height="32"/><path d="M9 17.5l5.5 5.5L25.5 11"/></svg>
+  <div class="lstrip-text">
+    <p class="lstrip-kicker" data-lstrip-kicker>The Listings · ${e(day)}</p>
+    <p class="lstrip-line"><strong data-lstrip-head>${e(listing.title)}</strong> <span class="lstrip-sub" data-lstrip-sub><span aria-hidden="true">· </span>${e(LISTINGS_TAGLINE)}</span></p>
+  </div>
+  <div class="lstrip-week" data-lstrip-week role="img" hidden></div>
+  <div class="lstrip-actions">
+    <a class="lstrip-play" href="/listings" data-lstrip-play>Play today's grid</a>
+    <a class="lstrip-lineup" href="/listings" data-lstrip-lineup hidden>See the lineup</a>
+    <button type="button" class="lstrip-login" data-lstrip-login hidden>Log in to save your win</button>
+  </div>
+</section>`;
+}
+
+export function homePage(env, { posts, next, tags, before, listing }) {
   const site = siteConfig(env);
   const body = `<h1 class="visually-hidden">${e(site.name)}</h1>
+${env.LISTINGS_ON && !before ? listingsStrip(listing) : ''}
 ${tagLinks(tags, { allTopics: true })}
 ${mosaic({ posts, next, emptyText: 'No memes yet. Drop an image into the Google Drive folder and it will show up here within ten minutes.' })}`;
   return layout(env, {
     path: before ? `/?before=${before}` : '/',
     noindex: !!before,
     page: 'home',
+    scripts: env.LISTINGS_ON && !before && listing ? ['/assets/listings-strip.js'] : [],
     jsonLd: {
       '@context': 'https://schema.org',
       '@type': 'WebSite',
@@ -1201,7 +1243,7 @@ export function listingsPage(env) {
     <div>
       <p class="kicker" data-listings-date>The Listings</p>
       <h1 class="listings-title" data-listings-title>The Listings</h1>
-      <p class="listings-dek">A daily mini-crossword for Xennials. No cheat codes. Same grid for everyone, new at midnight Eastern.</p>
+      <p class="listings-dek">${e(LISTINGS_TAGLINE)} Same grid for everyone, new at midnight Eastern.</p>
     </div>
     <div class="listings-clock" data-listings-clock hidden>
       <span class="listings-time" data-listings-time aria-live="off">0:00</span>
