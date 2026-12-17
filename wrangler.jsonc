@@ -45,6 +45,12 @@
   "send_email": [
     { "name": "EMAIL" }
   ],
+  // Per-IP limits (src/lib/rateLimit.js). namespace_id is any integer unique within the Cloudflare account; period is 10 or 60 seconds.
+  "ratelimits": [
+    { "name": "TRACK_LIMITER", "namespace_id": "7101", "simple": { "limit": 120, "period": 60 } },
+    { "name": "FORM_LIMITER", "namespace_id": "7102", "simple": { "limit": 5, "period": 60 } },
+    { "name": "LOGIN_LIMITER", "namespace_id": "7103", "simple": { "limit": 30, "period": 60 } }
+  ],
   "analytics_engine_datasets": [
     {
       "binding": "ANALYTICS",
