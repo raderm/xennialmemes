@@ -890,6 +890,19 @@ export function rewritesPage(env) {
   return layout(env, { title: 'Voice rewrites', path: '/admin/rewrites', noindex: true, page: 'rewrites', body });
 }
 
+/**
+ * What a visitor gets at /admin/... without an admin session: no tabs, no tools, nothing about the page.
+ * An admin whose page cookie lapsed lands here too; site.js reloads the page once /me confirms them.
+ */
+export function adminGatePage(env) {
+  const body = `<div class="notfound" data-admin-gate>
+  <h1 class="page-title">Staff only</h1>
+  <p data-admin-gate-note>Log in with an admin account to continue.</p>
+  <p><a class="button" href="/">Back to the memes</a></p>
+</div>`;
+  return layout(env, { title: 'Staff only', path: '/admin', noindex: true, page: 'admin-gate', body });
+}
+
 export function notFoundPage(env) {
   const body = `<div class="notfound">
   <h1 class="page-title">This page has gone the way of Blockbuster</h1>

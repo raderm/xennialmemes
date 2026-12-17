@@ -29,6 +29,7 @@ import { callTool, modelFor } from '../ingest/claude.js';
 import { loadPrompts } from '../lib/prompts.js';
 import { usageRecorder } from '../lib/usage.js';
 import { json, safeEqual } from '../lib/util.js';
+import { clearAdminCookie, setAdminCookie } from '../lib/adminCookie.js';
 import { postCard } from './render.js';
 
 const HANDLE_RE = /^[a-z0-9_]{3,24}$/i;
@@ -115,6 +116,21 @@ export async function handleSiteApi(request, env, deps) {
   const isAdmin = admin.isAdmin;
   const needSession = () => json(401, { error: SESSION_ERRORS[sessionReason] || 'Log in first.', reason: sessionReason });
 
+  // Every /api/site/admin/... call needs an admin session or the admin key, checked here once so a
+  // new route can't go out unguarded. The routes below still check too. The News job's narrower
+  // key opens only the News routes.
+  if (path === '/admin' || path.startsWith('/admin/')) {
+    const newsRoute = /^\/admin\/news(?:\/[^/]+)?$/.test(path);
+    if (!isAdmin && !hasAdminKey(request, env) && !(newsRoute && hasNewsKey(request, env))) {
+      return json(403, { error: 'Admins only.' }, { 'cache-control': 'no-store' });
+    }
+  }
+
+  // POST /api/site/logout — forget the admin pages' cookie (the browser can't, it's HttpOnly).
+  if (method === 'POST' && path === '/logout') {
+    return json(200, { ok: true }, { 'set-cookie': clearAdminCookie(request), 'cache-control': 'no-store' });
+  }
+
   // GET /api/site/posts?before=<id>&tag=<tag>  — the infinite-scroll feed.
   if (method === 'GET' && path === '/posts') {
     const tag = url.searchParams.get('tag') || null;
@@ -141,6 +157,10 @@ export async function handleSiteApi(request, env, deps) {
       isAdmin,
       adminNote,
       favorites: await data.favoriteIds(db, session.personId)
+    }, {
+      // Admins get the cookie that lets the server send /admin/... pages (src/lib/adminCookie.js); anyone else loses it.
+      'set-cookie': isAdmin ? setAdminCookie(request, request.headers.get('x-engine9-session')) : clearAdminCookie(request),
+      'cache-control': 'no-store'
     });
   }
 

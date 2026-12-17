@@ -6,8 +6,9 @@ import * as data from '../lib/db.js';
 import * as tagsDb from '../lib/tags.js';
 import { HIDDEN_PREFIX, VARIANT_WIDTHS, imagesAreSplit, makeShareCard, makeVariant, variantKey } from '../lib/media.js';
 import { withSecurityHeaders } from '../lib/security.js';
+import { adminCookieToken } from '../lib/adminCookie.js';
 import { matchingTopics, parseQuery, searchPosts } from '../lib/search.js';
-import { handleSiteApi } from './api.js';
+import { adminStatus, handleSiteApi } from './api.js';
 import { recordServe } from '../lib/analytics.js';
 import { isSlug } from '../lib/contact.js';
 import { getPage } from '../lib/pages.js';
@@ -16,6 +17,7 @@ import { getNews, isNewsSlug, listNews, recentNews } from '../lib/news.js';
 import { serveNewsThumb } from '../lib/newsThumbs.js';
 import { getBluesky, serveBlueskyAvatar, serveBlueskyImage } from '../lib/bluesky.js';
 import {
+  adminGatePage,
   favoritesPage,
   rewritesPage,
   sourcesPage,
@@ -276,6 +278,16 @@ async function routeSite(request, env, deps) {
     return page;
   }
   if (path === '/favorites') return html(favoritesPage(env), 200, 'no-store');
+  // Admin pages go only to a browser holding a current admin session in its page cookie
+  // (src/lib/adminCookie.js). Everyone else gets the same bare "Staff only" page at every /admin address.
+  if (path === '/admin' || path.startsWith('/admin/')) {
+    const session = deps.verifySession ? deps.verifySession(adminCookieToken(request) || '') : null;
+    if (!adminStatus(session, env, deps).isAdmin) {
+      const gate = html(adminGatePage(env), 403, 'no-store');
+      gate.headers.set('x-robots-tag', 'noindex, nofollow');
+      return gate;
+    }
+  }
   if (path === '/admin/rewrites') return html(rewritesPage(env), 200, 'no-store');
   if (path === '/admin/sources') return html(sourcesPage(env), 200, 'no-store');
   if (path === '/admin/stats') return html(statsPage(env), 200, 'no-store');

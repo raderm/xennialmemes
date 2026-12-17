@@ -227,6 +227,34 @@
     loginAvailable: () => !!state.id
   };
 
+  /** /admin/... without the page cookie: once /me confirms an admin (and has set the cookie), load the real page. */
+  const gateMark = (value) => {
+    try {
+      if (value === undefined) return sessionStorage.getItem('xm-gate-reload');
+      if (value === null) sessionStorage.removeItem('xm-gate-reload');
+      else sessionStorage.setItem('xm-gate-reload', value);
+    } catch {
+      return null; // storage blocked: at worst one extra reload is skipped
+    }
+    return null;
+  };
+  if (page !== 'admin-gate') gateMark(null);
+  function renderAdminGate(me) {
+    const note = $('[data-admin-gate-note]');
+    if (me?.isAdmin) {
+      // Reload once; if the cookie still didn't stick, say so instead of looping.
+      if (gateMark() === location.pathname) {
+        gateMark(null);
+        if (note) note.textContent = "You're an admin, but the browser didn't keep the admin page cookie. Check that cookies are allowed for this site, then reload.";
+        return;
+      }
+      gateMark(location.pathname);
+      location.reload();
+    } else if (me && note) {
+      note.textContent = "This account isn't an admin.";
+    }
+  }
+
   function render() {
     const me = state.me;
     $$('.nav-favs').forEach((a) => (a.hidden = !me));
@@ -240,6 +268,7 @@
     if (page === 'duplicates') renderDuplicates(me);
     else if (me?.isAdmin) loadAlertCount();
     if (page === 'about') renderAbout(me);
+    if (page === 'admin-gate') renderAdminGate(me);
     document.dispatchEvent(new CustomEvent('xm:me', { detail: me }));
   }
 
@@ -1633,6 +1662,8 @@
       return undefined; // let the widget show what delegate shared
     },
     onLogout() {
+      // The admin page cookie is HttpOnly, so only the server can clear it.
+      fetch('/api/site/logout', { method: 'POST' }).catch(() => {});
       state.me = null;
       accountMsg('');
       render();

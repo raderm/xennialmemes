@@ -171,7 +171,8 @@ test('the stats API is admin-only, explains missing setup, and shapes the number
   assert.deepEqual(stats.devices, [{ name: 'Phone', pct: 75 }, { name: 'Desktop', pct: 25 }]);
   assert.deepEqual(stats.countries.map((c) => c.name), ['United States', 'Canada']);
 
-  const page = await (await get(env, '/admin/stats')).text();
+  assert.equal((await get(env, '/admin/stats')).status, 403, 'logged out: no admin page');
+  const page = await (await get(env, '/admin/stats', { cookie: 'xm_admin=admin' })).text();
   assert.ok(page.includes('data-stats') && page.includes('noindex'));
   assert.ok((await (await get(env, '/robots.txt')).text()).includes('Disallow: /admin/'));
 });

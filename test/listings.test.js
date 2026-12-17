@@ -354,7 +354,9 @@ test('the review page and its data: schedule, spares, used words; admins only', 
   assert.deepEqual(data.listings.map((l) => l.status), ['proposed', 'approved', 'approved']);
   assert.deepEqual(data.usedWords, ['CRT', 'MTV']);
   assert.equal((await call(e, '/api/site/admin/listings')).status, 403);
-  const page = await (await call(e, '/admin/listings')).text();
+  assert.equal((await call(e, '/admin/listings')).status, 403, 'logged out: no admin page');
+  const adminDeps = { verifySession: (t) => (t === 'admin' ? { personId: 1, level: 3, roles: ['r'] } : null), adminRoleId: 'r' };
+  const page = await (await call(e, '/admin/listings', { headers: { cookie: 'xm_admin=admin' } }, adminDeps)).text();
   assert.match(page, /data-switch/);
   assert.match(page, /<script src="\/assets\/listings-admin.js" defer><\/script>/);
 });

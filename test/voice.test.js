@@ -131,6 +131,6 @@ test('"Freshen repetitive" re-proposes memes with worn motifs, even rewritten on
   assert.equal(env.DB.raw.prepare('SELECT status FROM xm_rewrite WHERE post_id = ?').get(id('Saved by the Bell')).status, 'proposed');
   assert.equal(env.DB.raw.prepare('SELECT status FROM xm_rewrite WHERE post_id = ?').get(id('Bedtime')).status, 'manual');
   assert.equal(res.counts.repetitive, 0, 'waiting proposals are not offered again');
-  const page = await (await handleSite(request('/admin/rewrites'), env, deps)).text();
+  const page = await (await handleSite(request('/admin/rewrites', { headers: { cookie: 'xm_admin=admin' } }), env, deps)).text();
   assert.match(page, /data-rewrites-repeats hidden/);
 });

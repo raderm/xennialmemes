@@ -266,7 +266,8 @@ test('the alerts API is for admins only, and the page is noindex', async () => {
   assert.equal(body.counts.attention, 0);
   const retry = await call('/api/site/admin/alerts/retry-stuck', { method: 'POST', session: 'admin' });
   assert.equal((await retry.json()).requeued, 0);
-  const page = await call('/admin/alerts');
+  assert.equal((await call('/admin/alerts')).status, 403, 'logged out: no admin page');
+  const page = await call('/admin/alerts', { headers: { cookie: 'xm_admin=admin' } });
   assert.equal(page.status, 200);
   assert.match(await page.text(), /<meta name="robots" content="noindex/);
 });

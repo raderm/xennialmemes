@@ -111,3 +111,46 @@ test('admins can read and edit every text field and the tags of a post', async (
   assert.equal((await call(env, `/api/site/admin/posts/9999/edit`, { method: 'POST', ...admin, body: {} })).status, 404);
   assert.equal((await call(env, `/api/site/admin/posts/${id}/edit`, { method: 'POST', session: 'p1:L1:admin', body: { title: 'x' } })).status, 403);
 });
+
+test('admin pages are refused without an admin page cookie, and /me hands that cookie to admins only', async () => {
+  const env = await site();
+  const pages = ['/admin', '/admin/', '/admin/stats', '/admin/rewrites', '/admin/sources', '/admin/alerts', '/admin/duplicates', '/admin/listings', '/admin/anything-new'];
+  for (const path of pages) {
+    const res = await call(env, path);
+    assert.equal(res.status, 403, path);
+    const body = await res.text();
+    assert.match(body, /Staff only/);
+    assert.doesNotMatch(body, /data-stats|data-rewrites|data-switch|admin-tabs/, `${path} leaks admin markup`);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    assert.match(res.headers.get('x-robots-tag'), /noindex/);
+  }
+  // The session header alone (what a script's fetch sends) doesn't open a page; members' and forged cookies don't either.
+  assert.equal((await call(env, '/admin/stats', { session: 'p1:L3:admin' })).status, 403);
+  assert.equal((await call(env, '/admin/stats', { headers: { cookie: 'xm_admin=p2:L3' } })).status, 403);
+  assert.equal((await call(env, '/admin/stats', { headers: { cookie: 'xm_admin=p1:L1:admin' } })).status, 403, 'admin role below Level 3');
+  assert.equal((await call(env, '/admin/stats', { headers: { cookie: 'xm_admin=garbage' } })).status, 403);
+  const ok = await call(env, '/admin/stats', { headers: { cookie: 'other=1; xm_admin=p1%3AL3%3Aadmin' } });
+  assert.equal(ok.status, 200);
+  assert.match(await ok.text(), /data-stats/);
+
+  const asAdmin = await call(env, '/api/site/me', { session: 'p1:L3:admin' });
+  const cookie = asAdmin.headers.get('set-cookie');
+  assert.match(cookie, /^xm_admin=p1%3AL3%3Aadmin;/);
+  for (const attr of ['Path=/admin', 'HttpOnly', 'SameSite=Strict', 'Secure', 'Max-Age=']) assert.ok(cookie.includes(attr), attr);
+  const asMember = await call(env, '/api/site/me', { session: 'p2:L3' });
+  assert.match(asMember.headers.get('set-cookie'), /^xm_admin=; Max-Age=0;/);
+  const out = await call(env, '/api/site/logout', { method: 'POST' });
+  assert.match(out.headers.get('set-cookie'), /^xm_admin=; Max-Age=0;.*Path=\/admin/);
+});
+
+test('every /api/site/admin route refuses callers who are not admins, including ones no route handles', async () => {
+  const env = await site();
+  const paths = ['/admin', '/admin/stats', '/admin/usage', '/admin/rewrites', '/admin/sources', '/admin/tags', '/admin/tags/pogs', '/admin/listings/words', '/admin/no-such-thing'];
+  for (const path of paths) {
+    for (const method of ['GET', 'POST']) {
+      assert.equal((await call(env, `/api/site${path}`, { method })).status, 403, `${method} ${path} logged out`);
+      assert.equal((await call(env, `/api/site${path}`, { method, session: 'p2:L3' })).status, 403, `${method} ${path} as member`);
+    }
+  }
+  assert.notEqual((await call(env, '/api/site/admin/stats', { session: 'p1:L3:admin' })).status, 403);
+});

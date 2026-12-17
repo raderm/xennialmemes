@@ -117,7 +117,9 @@ test('memes edited by hand are left alone, and failures can be retried', async (
 
 test('the review page is admin-only in the browser and kept out of search', async () => {
   const env = await site(['one']);
-  const res = await call(env, '/admin/rewrites');
+  assert.equal((await call(env, '/admin/rewrites')).status, 403, 'logged out: no admin page');
+  assert.equal((await call(env, '/admin/rewrites', { headers: { cookie: 'xm_admin=member' } })).status, 403, 'members: no admin page');
+  const res = await call(env, '/admin/rewrites', { headers: { cookie: 'xm_admin=admin' } });
   assert.equal(res.status, 200);
   const html = await res.text();
   assert.ok(html.includes('data-rewrites'));
