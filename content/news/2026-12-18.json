@@ -1,0 +1,130 @@
+{
+  "slug": "2026-12-18",
+  "title": "Seniors lose classmates to deportation, an AI agent graduates, and the MCU finds its floor",
+  "description": "13 saves from Dec 11–18: a senior year lost to deportations, an AI agent that graduated college, Google's $1 billion kids-AI settlement and Avengers: Doomsday.",
+  "week_start": "2026-12-11T11:00:00Z",
+  "week_end": "2026-12-18T11:00:00Z",
+  "summary": [
+    "ProPublica opened with fifty members of the class of 2026 describing a senior year spent watching classmates and parents get detained or deported, which is apparently border security now. Media Matters' Matt Gertz revisited what Fox and friends said about Alex Pretti, the ICU nurse killed by federal agents, now that Minnesota has charged a Border Patrol agent with his murder and the pistol he supposedly drew turns out to have stayed in its holster. At The New Republic, Greg Sargent argued the Democrats' midterm win was a rejection of Trump's authoritarianism, not a referendum on wokeness, while Richard Haass argued in The Atlantic that Jared Kushner treats Russia's gains as settled, a bold way to negotiate.",
+    "Then the robots went back to school. In The New York Times, Riley Walz described an A.I. agent earning him a real degree while he learned nothing, and Jane Ruffino argued on Bluesky that a wealthy writer's AI cheating stunt came at an underpaid teacher's expense. The Times also reported that Google rolled Gemini out to kids over its own staff's warnings, which ended in a $1 billion FTC settlement. Parker Molloy noted the new off switch for AI Overviews goes to schools and parents, not adults, and pointed everyone else to the EFF's extension.",
+    "Dame Magazine's Zeb Larson called for a Digital New Deal to fund the open-source code the internet runs on, and Anil Dash's older essay argued that “wherever you get your podcasts” proves an open format can outlast the platforms. We remember when that described the whole web.",
+    "For relief, The Straits Times built an ADHD simulator, IGN reported that the BioShock remake will finally deal with that ending, and IndieWire's David Ehrlich named Avengers: Doomsday the worst Marvel movie yet, which may buy everyone a break."
+  ],
+  "items": [
+    {
+      "title": "The Lost Senior Year",
+      "url": "https://projects.propublica.org/lost-senior-year-immigration-trump/",
+      "source": "ProPublica",
+      "published": "2026-12-11",
+      "image": "https://www.propublica.org/wp-content/uploads/2026/12/Senior-Year-Featurev5-OG_maxHeight_3000_maxWidth_3000.jpg",
+      "summary": "Fifty members of the high school class of 2026 from 16 states and D.C. describe how immigration raids, detentions and deportations upended their senior year. Their accounts cover separated families, student activism and uncertain plans for college and work."
+    },
+    {
+      "title": "Jared Kushner Doesn’t Understand His Job",
+      "url": "https://www.theatlantic.com/international/2026/12/jared-kushner-diplomacy-golf-ukraine-russia/689750/",
+      "source": "The Atlantic",
+      "author": "Richard Haass",
+      "published": "2026-12-11",
+      "summary": "Haass argues that Jared Kushner misreads diplomacy by treating Russia's battlefield gains as settled. He says pressuring Russia and backing Ukraine would improve the odds of a fair cease-fire and discourage further aggression."
+    },
+    {
+      "title": "How the BioShock Remake Aims To Improve a Classic – ‘If We Weren’t Cataloging the Biggest Criticisms and Trying To Address Them, We Would Be Making a Mistake’",
+      "url": "https://www.ign.com/articles/how-the-bioshock-remake-aims-to-improve-a-classic-if-we-werent-cataloging-the-biggest-criticisms-and-trying-to-address-them-we-would-be-making-a-mistake",
+      "source": "IGN",
+      "author": "Matt Purslow",
+      "published": "2026-12-11",
+      "image": "https://assets-prd.ignimgs.com/2026/12/11/bioshock-remake-blogroll-1796995446031.jpg?width=1280&format=jpg&auto=webp&quality=80",
+      "summary": "The BioShock remake's developers say it will modernize gameplay, visuals and story while keeping the original's signature moments. They also plan to address long-standing fan complaints, including the rushed ending and possibly the final boss."
+    },
+    {
+      "title": "Opinion | I Enrolled an A.I. Agent in College. It Just Graduated.",
+      "url": "https://www.nytimes.com/interactive/2026/12/14/opinion/ai-college-education.html?unlocked_article_code=1.X1E.5lTk.Hv-dSWMKlsg8&smid=url-share",
+      "source": "New York Times",
+      "author": "Riley Walz",
+      "published": "2026-12-14",
+      "image": "https://static01.nyt.com/images/2026/12/14/opinion/14walz-promo/14walz-promo-facebookJumbo.png",
+      "summary": "Walz describes having an A.I. agent complete his coursework until it earned him a real diploma, showing how easily schools' safeguards can be bypassed. He warns that automating the work strips out the effort that makes learning worthwhile."
+    },
+    {
+      "title": "The Secret Story Behind Trump’s Great Unraveling",
+      "url": "https://newrepublic.com/article/218897/secret-story-behind-trump-great-unraveling",
+      "source": "The New Republic",
+      "author": "Greg Sargent",
+      "published": "2026-12-11",
+      "image": "https://images.newrepublic.com/c32619f026c3cd6d84160d7c76dc2d81a0a40e6b.jpeg?w=1200&h=630&crop=faces&fit=crop&fm=jpg",
+      "summary": "Sargent argues that the Democrats' big midterm win shows voters rejected Trump's authoritarianism and harsh policies. He says Democrats can win by defending immigrants and pluralism, and faults Thomas Edsall for fixating on wokeness."
+    },
+    {
+      "title": "To me the piece reads as a mean-spirited dig at...",
+      "url": "https://bsky.app/profile/janeruffino.bsky.social/post/3n4nhlfwist2g",
+      "source": "Bluesky Social",
+      "author": "janeruffino.bsky.social",
+      "published": "2026-12-14",
+      "image": "https://cdn.bsky.app/img/avatar/plain/did:plc:ma4dxq7gognvcmxdiduybkvm/bafkreicivzbh3ndz5afmlvat76u4gprqjq2o5rlzyxiz7ngcimx2cxfov4",
+      "summary": "Ruffino criticizes a wealthy writer's AI cheating stunt, which she says embarrassed an underpaid teacher. She argues that education still matters for people with fewer opportunities and that teachers need trust and support, not more surveillance."
+    },
+    {
+      "title": "The ADHD simulator",
+      "url": "https://www.straitstimes.com/multimedia/graphics/2026/12/how-adhd-feels/index.html",
+      "source": "The Straits Times",
+      "author": "Amanda Shendruk, Grace Yeoh, Roman Sverdan, Shannon Teoh",
+      "published": "2026-12-16",
+      "image": "https://www.straitstimes.com/multimedia/graphics/assets/facebook_images/2026/12/the-adhd-simulator/the-adhd-simulator.jpg",
+      "summary": "A Straits Times graphic shows how ADHD makes it hard to direct attention, manage emotions and finish everyday tasks. It encourages understanding and self-acceptance, noting the condition can also bring creativity, curiosity and empathy."
+    },
+    {
+      "title": "Remember what MAGA stars said about Alex Pretti and his killers",
+      "url": "https://www.mediamatters.org/fox-news/remember-what-maga-stars-said-about-alex-pretti-and-his-killers",
+      "source": "Media Matters for America",
+      "author": "Matt Gertz",
+      "published": "2026-12-16",
+      "image": "https://cloudfront.mediamatters.org/static/D8Image/2026/01/26/Alex%20Pretti.jpg",
+      "summary": "After Minnesota charged Border Patrol agent Jesus Ochoa with murdering ICU nurse Alex Pretti, Gertz revisits how Fox and other right-wing figures smeared Pretti and defended the agents. He notes the charging complaint says Pretti's legally permitted pistol stayed holstered, contrary to claims he drew it."
+    },
+    {
+      "title": "The Case for a Digital New Deal",
+      "url": "https://www.damemagazine.com/2026/12/15/digital-new-deal-open-source-software/",
+      "source": "Dame Magazine",
+      "author": "Zeb Larson",
+      "published": "2026-12-15",
+      "image": "https://www.damemagazine.com/wp-content/uploads/2026/12/FOSS.jpg",
+      "summary": "Larson argues that AI is worsening software flaws and security risks while the open-source projects underpinning the internet go underfunded. He calls for a Digital New Deal to support those projects and their maintainers and loosen Big Tech's control."
+    },
+    {
+      "title": "“Wherever you get your podcasts” is a radical statement.",
+      "url": "https://www.anildash.com/2024/02/05/wherever-you-get-podcasts/",
+      "source": "anildash.com",
+      "author": "Anil Dash",
+      "published": "2024-02-05",
+      "image": "https://www.anildash.com/images/microphone-pandelache.jpg",
+      "summary": "Dash argues that podcasting's open, portable feeds let creators move their audiences to a new host without losing subscribers, unlike YouTube, TikTok or Twitch. He adds that open formats resist surveillance advertising, while conceding podcasting has its own problems."
+    },
+    {
+      "title": "‘Avengers: Doomsday’ Review: Robert Downey Jr. Tries to Destroy the Marvel Cinematic Universe in a Movie So Bad You’ll Wish the Superheroes Let Him",
+      "url": "https://www.indiewire.com/criticism/movies/avengers-doomsday-movie-review-1235236613/",
+      "source": "IndieWire",
+      "author": "David Ehrlich",
+      "published": "2026-12-15",
+      "image": "https://www.indiewire.com/wp-content/uploads/2026/12/Screenshot-2026-12-12-at-6.01.41-PM.png?w=650",
+      "summary": "Ehrlich calls Avengers: Doomsday the worst Marvel Cinematic Universe film, finding it overcrowded, confusing and emotionally empty. He argues it leans on nostalgia and star power instead of story, though it may signal a pause in the franchise's expansion."
+    },
+    {
+      "title": "Inside Google’s Decision to Roll Out A.I. for Kids",
+      "url": "https://www.nytimes.com/2026/12/17/technology/google-ai-search-schools.html",
+      "source": "New York Times",
+      "author": "David McCabe, Natasha Singer, Dana Goldstein",
+      "published": "2026-12-17",
+      "image": "https://static01.nyt.com/images/2026/12/17/multimedia/17biz-google-ai-kids-tjmv/17biz-google-ai-kids-tjmv-articleLarge.jpg",
+      "summary": "Google released its Gemini chatbot to children and students despite staff warnings and parents' concerns, the Times reports. After the FTC said the rollout broke child privacy and consumer protection laws, Google agreed to a $1 billion settlement and new controls for schools and families."
+    },
+    {
+      "title": "Google Will Let Schools Turn Off AI Overviews. Here's How Everyone Else Can.",
+      "url": "https://www.readtpa.com/p/google-will-let-schools-turn-off",
+      "source": "readtpa.com",
+      "author": "Parker Molloy",
+      "published": "2026-12-17",
+      "image": "https://substackcdn.com/image/fetch/$s_!urpB!,w_1200,h_675,c_fill,f_jpg,q_auto:good,fl_progressive:steep,g_auto/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2F2744ecfb-c4e4-417c-b584-3d8b06357d85_1024x681.jpeg",
+      "summary": "Molloy notes that Google will let K-12 schools and parents of children's accounts disable AI Overviews but gives adults no such option. She tested the EFF's free Just the Links extension, which hides the AI summaries on Google and Bing."
+    }
+  ]
+}
