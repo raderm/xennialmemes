@@ -13,8 +13,8 @@
     npm run voice:publish     upload everything to production, then write
                               private/xennial-voice.skill for your Claude account.
                               Also uploads The Listings' word lists
-                              (references/grid-words.csv, listings/everyday-words.csv)
-                              to R2, where /admin/listings fills grids from them.
+                              (references/grid-words.csv, listings/everyday-words.csv,
+                              listings/specials/*.csv) to R2, where /admin/listings fills grids from them.
     npm run prompts:push      upload to the local database (npm run dev)
     npm run prompts:pull -- --remote   download what production uses now
 
@@ -30,6 +30,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { PROMPT_FILES, PROMPT_KEYS, VOICE_KEYS, checkPrompts } from '../src/lib/prompts.js';
 import { VOICE_DIR, packageSkill, readVoiceSource } from './voiceSource.js';
+import { SPECIALS } from '../src/lib/listings/specials.js';
 
 const args = process.argv.slice(2);
 const command = args[0];
@@ -97,7 +98,9 @@ function push() {
 function pushWordLists() {
   const lists = [
     ['references/grid-words.csv', 'listings/grid-words.csv'],
-    ['listings/everyday-words.csv', 'listings/everyday-words.csv']
+    ['listings/everyday-words.csv', 'listings/everyday-words.csv'],
+    // Each special's theme words (listings/specials/christmas.csv and so on), same path in R2.
+    ...Object.values(SPECIALS).map((sp) => [sp.list, sp.list])
   ];
   for (const [file, key] of lists) {
     const path = join(voiceDir, file);

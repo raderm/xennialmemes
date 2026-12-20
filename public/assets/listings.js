@@ -443,8 +443,10 @@
 
   function shareText() {
     const hints = `${game.straight.length} straight, ${game.checks} tracking, ${game.rewinds} rewind${game.rewinds === 1 ? '' : 's'}, ${game.ejects} eject${game.ejects === 1 ? '' : 's'}`;
-    const line1 = game.result === 'solved' ? `The Listings · ${shortDay} · ${fmt(game.seconds)}` : `The Listings · ${shortDay} · gave up at ${fmt(game.seconds)}`;
-    return `${line1}\n${hints}\n${location.host}/listings`;
+    const name = puzzle.special ? `The Listings · ${puzzle.special.name}` : 'The Listings';
+    const line1 = game.result === 'solved' ? `${name} · ${shortDay} · ${fmt(game.seconds)}` : `${name} · ${shortDay} · gave up at ${fmt(game.seconds)}`;
+    const bonus = puzzle.special && game.bonus?.solved ? `\n${puzzle.special.bonusName}: ${game.bonus.gaveUp ? 'opened early' : 'stuffed'}` : '';
+    return `${line1}\n${hints}${bonus}\n${location.host}/listings`;
   }
 
   function showEnd(focus) {
@@ -454,7 +456,7 @@
     say('');
     const end = $('[data-listings-end]');
     end.hidden = false;
-    $('[data-end-title]').textContent = game.result === 'solved' ? 'Solved. Be kind, rewind.' : 'Here are the answers.';
+    $('[data-end-title]').textContent = game.result === 'solved' ? puzzle.special?.endTitle || 'Solved. Be kind, rewind.' : 'Here are the answers.';
     // The small solved grid.
     const mini = $('[data-end-grid]');
     mini.style.setProperty('--n', puzzle.size);
@@ -486,7 +488,130 @@
       $('[data-lineup-list]').appendChild(li);
     }
     renderSave();
+    if (puzzle.bonus) showBonus();
     if (focus) $('[data-end-title]').focus();
+  }
+
+  /* ---- A special's bonus grid (the stocking stuffer) ----------------------------------
+     A 3x3 under the end card, one input per square. No hint ladder: check the whole
+     thing, or ask for the answers. Progress lives in the same saved game (game.bonus). */
+
+  let bonus = null; // { pattern, clues } from the API
+  async function showBonus() {
+    const box = $('[data-bonus]');
+    try {
+      bonus = bonus || (await api(`/listings/bonus?date=${date}`));
+    } catch {
+      return; // No bonus after all: the end card stands alone.
+    }
+    game.bonus = Object.assign({ letters: {}, solved: false, gaveUp: false, wrong: [] }, game.bonus || {});
+    const sp = puzzle.special || {};
+    $('[data-bonus-title]').textContent = sp.bonusName || 'Bonus';
+    $('[data-bonus-intro]').textContent = sp.bonusIntro || 'A small bonus grid.';
+    const n = bonus.pattern.length;
+    const grid = $('[data-bonus-grid]');
+    grid.style.setProperty('--n', n);
+    grid.replaceChildren();
+    const inputs = [];
+    bonus.pattern.forEach((row, r) =>
+      [...row].forEach((ch, c) => {
+        if (ch === '#') {
+          const black = document.createElement('span');
+          black.className = 'bonus-black';
+          grid.append(black);
+          return;
+        }
+        const input = document.createElement('input');
+        Object.assign(input, { type: 'text', autocomplete: 'off', spellcheck: false, value: game.bonus.letters[key(r, c)] || '' });
+        // Typing into a filled square replaces its letter.
+        input.addEventListener('focus', () => input.select());
+        input.setAttribute('autocapitalize', 'characters');
+        input.setAttribute('aria-label', `Row ${r + 1}, square ${c + 1}`);
+        input.dataset.cell = key(r, c);
+        input.addEventListener('input', () => {
+          input.value = input.value.replace(/[^a-z]/gi, '').slice(-1).toUpperCase();
+          game.bonus.letters[key(r, c)] = input.value;
+          game.bonus.wrong = game.bonus.wrong.filter((k) => k !== key(r, c));
+          input.classList.remove('is-wrong');
+          save();
+          // Move along the row, then down to the next one.
+          if (input.value) inputs[inputs.indexOf(input) + 1]?.focus();
+        });
+        input.addEventListener('keydown', (e) => {
+          const i = inputs.indexOf(input);
+          if (e.key === 'Backspace' && !input.value) inputs[i - 1]?.focus();
+          if (e.key === 'ArrowRight') inputs[i + 1]?.focus();
+          if (e.key === 'ArrowLeft') inputs[i - 1]?.focus();
+          if (e.key === 'ArrowDown') inputs[i + n]?.focus();
+          if (e.key === 'ArrowUp') inputs[i - n]?.focus();
+        });
+        inputs.push(input);
+        grid.append(input);
+      })
+    );
+    for (const dir of ['A', 'D']) {
+      $(`[data-bonus-clues="${dir}"]`).replaceChildren(
+        ...bonus.clues
+          .filter((c) => c.dir === dir)
+          .map((c) => {
+            const li = document.createElement('li');
+            li.value = c.num;
+            li.textContent = c.clue;
+            return li;
+          })
+      );
+    }
+    const paintBonus = () => {
+      const done = game.bonus.solved || game.bonus.gaveUp;
+      for (const input of inputs) {
+        input.classList.toggle('is-wrong', game.bonus.wrong.includes(input.dataset.cell));
+        input.readOnly = done;
+      }
+      $('[data-bonus-check]').hidden = done;
+      $('[data-bonus-giveup]').hidden = done;
+      box.classList.toggle('is-done', done);
+      $('[data-bonus-status]').textContent = game.bonus.solved ? sp.bonusDone || 'Solved.' : game.bonus.gaveUp ? 'Here it is, unwrapped.' : '';
+    };
+    const send = async (giveUp) => {
+      const rows = bonus.pattern.map((row, r) => [...row].map((ch, c) => (ch === '#' ? '#' : game.bonus.letters[key(r, c)] || ' ')).join(''));
+      try {
+        const res = await api('/listings/bonus', { date, grid: rows, giveUp });
+        if (res.solution) {
+          res.solution.forEach((row, r) => [...row].forEach((ch, c) => ch !== '#' && (game.bonus.letters[key(r, c)] = ch)));
+          inputs.forEach((input) => (input.value = game.bonus.letters[input.dataset.cell] || ''));
+        }
+        game.bonus.solved = res.solved || giveUp;
+        game.bonus.gaveUp = giveUp && !res.solved;
+        game.bonus.wrong = res.solved || giveUp ? [] : res.wrong.map(([r, c]) => key(r, c));
+        save();
+        paintBonus();
+        $('[data-share-text]').textContent = shareText();
+        if (!res.solved && !giveUp) {
+          const filled = inputs.every((i) => i.value);
+          $('[data-bonus-status]').textContent = res.wrong.length
+            ? `${res.wrong.length} square${res.wrong.length === 1 ? ' is' : 's are'} ${filled ? 'wrong' : 'wrong or empty'}.`
+            : '';
+        }
+      } catch (err) {
+        $('[data-bonus-status]').textContent = `Couldn't check it: ${err.message}`;
+      }
+    };
+    $('[data-bonus-check]').onclick = () => send(false);
+    const giveUpButton = $('[data-bonus-giveup]');
+    giveUpButton.onclick = () => {
+      if (!giveUpButton.dataset.armed) {
+        giveUpButton.dataset.armed = '1';
+        giveUpButton.textContent = 'Sure? Click again';
+        return setTimeout(() => {
+          delete giveUpButton.dataset.armed;
+          giveUpButton.textContent = 'Show me the answers';
+        }, 4000);
+      }
+      send(true);
+    };
+    paintBonus();
+    box.hidden = false;
+    if (location.hash === '#bonus') box.scrollIntoView({ block: 'start' });
   }
 
   $('[data-share-copy]').addEventListener('click', async (e) => {
@@ -546,6 +671,7 @@
   /* ---- Start ------------------------------------------------------------------------------- */
 
   $('[data-listings-date]').textContent = `The Listings · ${dayLabel}`;
+  // A special edition says so once the grid is in (see start()).
   let waitingForAdmin = false;
   async function start() {
     try {
@@ -563,6 +689,12 @@
     }
     if (waitingForAdmin) say('Off the air: only admins can see this grid.');
     $('[data-listings-title]').textContent = puzzle.title;
+    if (puzzle.special) {
+      $('[data-listings-date]').textContent = `The Listings · ${puzzle.special.name} · ${dayLabel}`;
+      root.classList.add('is-special');
+      const dek = $('.listings-dek');
+      if (dek) dek.textContent = `${puzzle.special.tagline} Same grid for everyone, new at midnight Eastern.`;
+    }
     document.title = `${puzzle.title}: The Listings | Xennial Memes`;
     slots = buildSlots();
     const first = slots[0];

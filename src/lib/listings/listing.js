@@ -14,6 +14,9 @@ import { numberSlots, patternProblem } from './patterns.js';
 import { getState, setState } from '../db.js';
 import { parseQuery, searchPosts } from '../search.js';
 import { usedTags } from '../tags.js';
+import { SPECIALS, specialById, specialOn, publicSpecial } from './specials.js';
+
+export { SPECIALS, specialById, specialOn, publicSpecial, nextAirDate } from './specials.js';
 
 export const LIMITS = {
   title: 80,
@@ -48,9 +51,35 @@ export function normalizeListing(input) {
   if (!input || typeof input !== 'object') return { error: 'Send a grid as a JSON object.' };
   const title = clean(input.title);
   if (!title || title.length > LIMITS.title) return { error: `title is required, ${LIMITS.title} characters or fewer.` };
+  const main = normalizeGrid(input, 5);
+  if (main.error) return main;
+  const { size, pattern, solution, clues } = main;
+  const blurbs = {};
+  for (const [word, b] of Object.entries(input.blurbs && typeof input.blurbs === 'object' ? input.blurbs : {})) {
+    const answer = String(word).toUpperCase();
+    if (!clues.some((c) => c.answer === answer)) continue;
+    const blurb = clean(b?.blurb ?? b);
+    const partOf = String(b?.partOf || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 15);
+    if (blurb) blurbs[answer] = { blurb: blurb.slice(0, LIMITS.blurb), from: clean(b?.from).slice(0, 200), ...(partOf ? { partOf } : {}) };
+  }
+  const theme = clean(input.theme).slice(0, LIMITS.theme) || null;
+  // A special's bonus: a 3x3 with clues of its own, no title or blurbs.
+  let bonus = null;
+  if (input.bonus) {
+    const b = normalizeGrid(input.bonus, 3);
+    if (b.error) return { error: `Bonus grid: ${b.error}` };
+    bonus = { pattern: b.pattern.join('/'), solution: b.solution.join('/'), clues: b.clues };
+  }
+  return {
+    listing: { title, size, pattern: pattern.join('/'), solution: solution.join('/'), clues, blurbs, theme, bonus }
+  };
+}
+
+/** The shape, letters and clues of one grid of the given size. */
+function normalizeGrid(input, wanted) {
   const pattern = rowsOf(input.pattern);
   const size = pattern.length;
-  if (size !== 5) return { error: 'Only 5x5 grids for now.' };
+  if (size !== wanted) return { error: `Only ${wanted}x${wanted} grids here.` };
   const problem = patternProblem(pattern);
   if (problem) return { error: `pattern ${problem}.` };
   const solution = rowsOf(input.solution).map((r) => r.toUpperCase());
@@ -74,18 +103,7 @@ export function normalizeListing(input) {
     clues.push({ num: s.num, dir: s.dir, answer, voice, straight, difficulty });
   }
   if (given.length !== slots.length) return { error: `The grid has ${slots.length} words but ${given.length} clues were sent.` };
-  const blurbs = {};
-  for (const [word, b] of Object.entries(input.blurbs && typeof input.blurbs === 'object' ? input.blurbs : {})) {
-    const answer = String(word).toUpperCase();
-    if (!clues.some((c) => c.answer === answer)) continue;
-    const blurb = clean(b?.blurb ?? b);
-    const partOf = String(b?.partOf || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 15);
-    if (blurb) blurbs[answer] = { blurb: blurb.slice(0, LIMITS.blurb), from: clean(b?.from).slice(0, 200), ...(partOf ? { partOf } : {}) };
-  }
-  const theme = clean(input.theme).slice(0, LIMITS.theme) || null;
-  return {
-    listing: { title, size, pattern: pattern.join('/'), solution: solution.join('/'), clues, blurbs, theme }
-  };
+  return { size, pattern, solution, clues };
 }
 
 const EMOJI = /\p{Extended_Pictographic}/u;
@@ -132,8 +150,36 @@ export function publicView(row) {
     size: row.size,
     pattern: row.pattern.split('/'),
     theme: row.theme || null,
+    special: publicSpecial(row.theme),
+    bonus: !!row.bonus,
     clues: clues.map(({ num, dir, answer, voice }) => ({ num, dir, length: answer.length, clue: voice }))
   };
+}
+
+/* ---- A special's bonus grid (the stocking stuffer) ----
+   Played after the main grid. Small enough that it has no hint ladder: the
+   player checks the whole thing, and can ask for the answers. */
+
+export function bonusView(row) {
+  if (!row.bonus) return null;
+  const b = JSON.parse(row.bonus);
+  return {
+    pattern: b.pattern.split('/'),
+    clues: b.clues.map(({ num, dir, answer, voice }) => ({ num, dir, length: answer.length, clue: voice }))
+  };
+}
+
+/** Check a bonus grid: the wrong squares as [row, col], and the answers once it's solved or given up. */
+export function checkBonus(row, grid, { giveUp = false } = {}) {
+  if (!row.bonus) return null;
+  const solution = JSON.parse(row.bonus).solution.split('/');
+  const rows = Array.isArray(grid) ? grid.map((r) => String(r).toUpperCase()) : [];
+  const wrong = [];
+  solution.forEach((line, r) => {
+    for (let c = 0; c < line.length; c++) if (line[c] !== '#' && (rows[r]?.[c] || '') !== line[c]) wrong.push([r, c]);
+  });
+  const solved = wrong.length === 0;
+  return solved || giveUp ? { solved, wrong: giveUp ? [] : wrong, solution } : { solved, wrong };
 }
 
 function clueFor(row, num, dir) {
@@ -283,6 +329,8 @@ export function allowedDate(date, now = Date.now()) {
 /* ---- Storage ---- */
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+// A special's grid is kept for its own day: never a spare for an ordinary one.
+const NOT_SPECIAL = `(theme IS NULL OR theme NOT IN (${Object.keys(SPECIALS).map((id) => `'${id}'`).join(', ')}))`;
 
 /** The approved grid airing on a date, or null. */
 export async function getByDate(db, date) {
@@ -297,8 +345,8 @@ export async function getById(db, id) {
 export async function saveProposed(db, listing, notes = []) {
   const res = await db
     .prepare(
-      `INSERT INTO xm_listing (title, size, pattern, solution, clues, blurbs, theme, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO xm_listing (title, size, pattern, solution, clues, blurbs, theme, notes, bonus)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       listing.title,
@@ -308,7 +356,8 @@ export async function saveProposed(db, listing, notes = []) {
       JSON.stringify(listing.clues),
       JSON.stringify(listing.blurbs),
       listing.theme,
-      notes.length ? notes.join('\n') : null
+      notes.length ? notes.join('\n') : null,
+      listing.bonus ? JSON.stringify(listing.bonus) : null
     )
     .run();
   return res.meta.last_row_id;
@@ -323,7 +372,7 @@ export async function listForReview(db, { limit = 100, since = '0000-00-00' } = 
     )
     .bind(since, limit)
     .all();
-  return results.map((r) => ({ ...r, clues: JSON.parse(r.clues), blurbs: JSON.parse(r.blurbs || '{}') }));
+  return results.map((r) => ({ ...r, clues: JSON.parse(r.clues), blurbs: JSON.parse(r.blurbs || '{}'), bonus: r.bonus ? JSON.parse(r.bonus) : null, special: publicSpecial(r.theme) }));
 }
 
 /** Every grid word in any grid not retired, so new batches don't repeat them. */
@@ -336,6 +385,25 @@ export async function usedGridWords(db) {
  * Review decisions: { status?, air_date? (YYYY-MM-DD or null), title?, clues?: [{ num, dir, voice?, straight? }] }.
  * A grid can only air once approved, and only one grid per date.
  */
+/** Apply clue edits in place; returns a problem or null. */
+function editClues(clues, edits, label = '') {
+  for (const edit of edits) {
+    const c = clues.find((x) => x.num === Number(edit.num) && x.dir === String(edit.dir).toUpperCase());
+    if (!c) return `No ${label.toLowerCase()}clue ${edit.num} ${edit.dir}.`;
+    if (edit.voice !== undefined) {
+      const v = clean(edit.voice);
+      if (!v || v.length > LIMITS.voice) return `${label}Voice clues are 1-${LIMITS.voice} characters.`;
+      c.voice = v;
+    }
+    if (edit.straight !== undefined) {
+      const s = clean(edit.straight);
+      if (!s || s.length > LIMITS.straight) return `${label}Straight clues are 1-${LIMITS.straight} characters.`;
+      c.straight = s;
+    }
+  }
+  return null;
+}
+
 export async function updateListing(db, id, change) {
   const row = await getById(db, id);
   if (!row) return { status: 404, error: 'No such grid.' };
@@ -350,6 +418,10 @@ export async function updateListing(db, id, change) {
     if (change.air_date !== null && !isDate(change.air_date)) return { status: 400, error: 'air_date must be YYYY-MM-DD or null.' };
     const status = change.status ?? row.status;
     if (change.air_date && status !== 'approved') return { status: 400, error: 'Approve a grid before giving it a date.' };
+    const special = specialById(row.theme);
+    if (change.air_date && special && specialOn(change.air_date)?.id !== special.id) {
+      return { status: 400, error: `This is a ${special.dayName} grid: it can only air on ${special.dayName}.` };
+    }
     if (change.air_date) {
       const taken = await db.prepare(`SELECT id FROM xm_listing WHERE air_date = ? AND id != ?`).bind(change.air_date, row.id).first();
       if (taken) return { status: 409, error: `${change.air_date} already has a grid (#${taken.id}).` };
@@ -365,22 +437,18 @@ export async function updateListing(db, id, change) {
   }
   if (Array.isArray(change.clues)) {
     const clues = JSON.parse(row.clues);
-    for (const edit of change.clues) {
-      const c = clues.find((x) => x.num === Number(edit.num) && x.dir === String(edit.dir).toUpperCase());
-      if (!c) return { status: 400, error: `No clue ${edit.num} ${edit.dir}.` };
-      if (edit.voice !== undefined) {
-        const v = clean(edit.voice);
-        if (!v || v.length > LIMITS.voice) return { status: 400, error: `Voice clues are 1-${LIMITS.voice} characters.` };
-        c.voice = v;
-      }
-      if (edit.straight !== undefined) {
-        const s = clean(edit.straight);
-        if (!s || s.length > LIMITS.straight) return { status: 400, error: `Straight clues are 1-${LIMITS.straight} characters.` };
-        c.straight = s;
-      }
-    }
+    const problem = editClues(clues, change.clues);
+    if (problem) return { status: 400, error: problem };
     sets.push('clues = ?');
     args.push(JSON.stringify(clues));
+  }
+  if (Array.isArray(change.bonusClues)) {
+    if (!row.bonus) return { status: 400, error: 'This grid has no bonus.' };
+    const bonus = JSON.parse(row.bonus);
+    const problem = editClues(bonus.clues, change.bonusClues, 'Bonus ');
+    if (problem) return { status: 400, error: problem };
+    sets.push('bonus = ?');
+    args.push(JSON.stringify(bonus));
   }
   // Retiring or un-approving takes a grid off the schedule.
   if ((change.status === 'retired' || change.status === 'proposed') && change.air_date === undefined) sets.push('air_date = NULL');
@@ -401,7 +469,7 @@ export async function fillFromSpares(db, { now = Date.now(), days = 2 } = {}) {
     const has = await db.prepare(`SELECT id FROM xm_listing WHERE air_date = ?`).bind(date).first();
     if (has) continue;
     const spare = await db
-      .prepare(`SELECT id FROM xm_listing WHERE status = 'approved' AND air_date IS NULL ORDER BY id LIMIT 1`)
+      .prepare(`SELECT id FROM xm_listing WHERE status = 'approved' AND air_date IS NULL AND ${NOT_SPECIAL} ORDER BY id LIMIT 1`)
       .first();
     if (!spare) break;
     await db.prepare(`UPDATE xm_listing SET air_date = ?, updated_at = ${NOW} WHERE id = ?`).bind(date, spare.id).run();
@@ -492,7 +560,7 @@ export async function schedule(db, today = gameDate(), days = 14) {
     .prepare(`SELECT id, air_date, title, status FROM xm_listing WHERE air_date BETWEEN ? AND ? ORDER BY air_date`)
     .bind(today, end)
     .all();
-  const spares = await db.prepare(`SELECT COUNT(*) AS n FROM xm_listing WHERE status = 'approved' AND air_date IS NULL`).first();
+  const spares = await db.prepare(`SELECT COUNT(*) AS n FROM xm_listing WHERE status = 'approved' AND air_date IS NULL AND ${NOT_SPECIAL}`).first();
   return {
     days: Array.from({ length: days }, (_, i) => {
       const date = utcDate(Date.parse(`${today}T00:00:00Z`) + i * DAY_MS);
@@ -514,21 +582,32 @@ export const WORD_LIST_KEYS = { grid: 'listings/grid-words.csv', everyday: 'list
  * A filled grid sent from the review page, checked: { fill } or { error }.
  * Input: { pattern: rows, rows: rows, words: [{ word, ours, from, quality }] }.
  */
-export function checkDraftFill(input) {
+export function checkDraftFill(input, size = 5) {
   const pattern = rowsOf(input?.pattern);
   const rows = rowsOf(input?.rows).map((r) => r.toUpperCase());
-  if (pattern.length !== 5) return { error: 'Only 5x5 grids for now.' };
+  if (pattern.length !== size) return { error: `Only ${size}x${size} grids here.` };
   const problem = patternProblem(pattern);
   if (problem) return { error: `pattern ${problem}.` };
-  if (rows.length !== 5 || rows.some((r, i) => r.length !== 5 || [...r].some((ch, j) => (ch === '#') !== (pattern[i][j] === '#') || (ch !== '#' && !/[A-Z]/.test(ch))))) {
+  if (rows.length !== size || rows.some((r, i) => r.length !== size || [...r].some((ch, j) => (ch === '#') !== (pattern[i][j] === '#') || (ch !== '#' && !/[A-Z]/.test(ch))))) {
     return { error: 'rows must match the pattern: letters A-Z in white squares, # in black ones.' };
   }
   const words = (Array.isArray(input.words) ? input.words : []).map((w) => ({
     word: String(w?.word || '').toUpperCase(),
     ours: w?.ours === true,
     from: clean(w?.from).slice(0, 200),
+    note: clean(w?.note).slice(0, 200),
     partOf: String(w?.partOf || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 15),
     quality: Number(w?.quality) || 1
   }));
-  return { fill: { pattern, rows, words } };
+  const fill = { pattern, rows, words };
+  // A special: its id, and the 3x3 bonus filled with it.
+  if (size === 5 && input.special != null) {
+    const special = specialById(input.special);
+    if (!special) return { error: `No special called ${input.special}.` };
+    const bonus = checkDraftFill(input.bonus, 3);
+    if (bonus.error) return { error: `Bonus grid: ${bonus.error}` };
+    fill.special = special.id;
+    fill.bonus = bonus.fill;
+  }
+  return { fill };
 }

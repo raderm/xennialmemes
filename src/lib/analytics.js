@@ -36,7 +36,7 @@
  * 'game' is something a player did in The Listings, written by the server
  * as the game's API answers: blob2 'listings', blob3 '/listings/<date>',
  * blob8 the action ('open' | 'straight' | 'check' | 'rewind' | 'eject' |
- * 'wrong' | 'solved' | 'gave_up'), double2 the seconds on the clock for
+ * 'wrong' | 'solved' | 'gave_up' | 'bonus', a special's bonus solved), double2 the seconds on the clock for
  * 'solved' and 'gave_up'.
  */
 export const DATASET = 'xennialmemes_views';
@@ -178,7 +178,7 @@ export function kindOfPath(path) {
 export const recordNewsClick = (env, request, path, link) => write(env, request, 'click', 'news', path, link);
 
 /** Something a player did in The Listings (see the 'game' data points above). */
-export const GAME_ACTIONS = ['open', 'straight', 'check', 'rewind', 'eject', 'wrong', 'solved', 'gave_up'];
+export const GAME_ACTIONS = ['open', 'straight', 'check', 'rewind', 'eject', 'wrong', 'solved', 'gave_up', 'bonus'];
 export const recordGame = (env, request, date, action, seconds = 0) =>
   GAME_ACTIONS.includes(action) ? write(env, request, 'game', 'listings', `/listings/${date}`, action, request.headers.get('referer'), seconds) : undefined;
 

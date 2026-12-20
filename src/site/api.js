@@ -494,6 +494,8 @@ export async function handleSiteApi(request, env, deps) {
   //   POST /api/site/listings/reveal { date, num, dir, index? }    -> one letter, or the word
   //   POST /api/site/listings/finish { date, grid: rows, stats, giveUp? } -> { solved, wrong } or the end card
   //   GET  /api/site/listings/me                           a member's streak and totals
+  //   GET  /api/site/listings/bonus?date=                  a special's 3x3 bonus (shape and clues)
+  //   POST /api/site/listings/bonus { date, grid, giveUp? }  -> { solved, wrong: [[r, c]] }, and the answers when done
   // A date is today's game date (midnight-to-midnight Eastern); members may also open any past date.
   if (path.startsWith('/listings/')) {
     try {
@@ -536,6 +538,18 @@ export async function handleSiteApi(request, env, deps) {
         await count(result.letters ? 'eject' : 'rewind');
         return json(200, result);
       }
+      // A special's bonus grid: its shape and clues, then one check of the whole thing.
+      if (method === 'GET' && path === '/listings/bonus') {
+        const view = listings.bonusView(row);
+        if (!view) return json(404, { error: 'No bonus grid today.' });
+        return json(200, view, { 'cache-control': 'private, max-age=300' });
+      }
+      if (method === 'POST' && path === '/listings/bonus') {
+        const result = listings.checkBonus(row, body.grid, { giveUp: body.giveUp === true });
+        if (!result) return json(404, { error: 'No bonus grid today.' });
+        if (result.solved) await count('bonus');
+        return json(200, result);
+      }
       if (method === 'POST' && path === '/listings/finish') {
         const giveUp = body.giveUp === true;
         // resend: a guest who solved, then logged in, saving the win. Already counted.
@@ -562,17 +576,21 @@ export async function handleSiteApi(request, env, deps) {
   //   POST /api/site/admin/listings { listings: [grid, ...] }  add grids as proposed
   //   POST /api/site/admin/listings/:id { status?, air_date?, title?, clues? }  review decisions
   //   POST /api/site/admin/listings/switch { enabled: true|false }  turn the game on or off
-  //   GET  /api/site/admin/listings/words   the two word lists (from R2), for filling grids in the browser
-  //   POST /api/site/admin/listings/draft { pattern, rows, words }  a filled grid: Claude writes its clues,
+  //   GET  /api/site/admin/listings/words[?special=id]   the two word lists (from R2), for filling grids in the browser
+  //   POST /api/site/admin/listings/draft { pattern, rows, words, special?, bonus? }  a filled grid: Claude writes its clues,
   //        it's checked and saved as proposed
   if (path === '/admin/listings' || path === '/admin/listings/switch' || path === '/admin/listings/words' || path === '/admin/listings/draft' || /^\/admin\/listings\/\d+$/.test(path)) {
     if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
     try {
       if (path === '/admin/listings/words') {
         if (method !== 'GET') return json(405, { error: 'Use GET.' });
-        const [grid, everyday] = await Promise.all([env.MEDIA?.get(listings.WORD_LIST_KEYS.grid), env.MEDIA?.get(listings.WORD_LIST_KEYS.everyday)]);
+        // ?special=christmas: that special's theme words in place of the grid words.
+        const specialId = url.searchParams.get('special');
+        const special = specialId ? listings.specialById(specialId) : null;
+        if (specialId && !special) return json(404, { error: `No special called ${specialId}.` });
+        const [grid, everyday] = await Promise.all([env.MEDIA?.get(special ? special.list : listings.WORD_LIST_KEYS.grid), env.MEDIA?.get(listings.WORD_LIST_KEYS.everyday)]);
         if (!grid || !everyday) {
-          return json(404, { error: "The word lists aren't on the site yet. Run npm run voice:publish (it uploads them with the voice), then try again." });
+          return json(404, { error: `The ${special ? `${special.dayName} word list isn't` : "word lists aren't"} on the site yet. Run npm run voice:publish (it uploads them with the voice), then try again.` });
         }
         return json(200, { grid: await grid.text(), everyday: await everyday.text() }, { 'cache-control': 'private, max-age=600' });
       }
@@ -580,28 +598,62 @@ export async function handleSiteApi(request, env, deps) {
         if (method !== 'POST') return json(405, { error: 'Use POST.' });
         const checked = listings.checkDraftFill(await readJson(request));
         if (checked.error) return json(400, { error: checked.error });
+        const { fill } = checked;
         const prompts = await loadPrompts(db);
-        const { system, content, words } = cluePrompt(checked.fill, prompts.voice);
-        let listing = null;
-        let problem = null;
-        // One retry: a reply that leaves out a clue gets a second chance.
-        for (let attempt = 1; attempt <= 2 && !listing; attempt++) {
-          const drafted = await callTool({
-            apiKey: env.ANTHROPIC_API_KEY,
-            model: modelFor(env),
-            system,
-            content,
-            tool: CLUE_TOOL,
-            maxTokens: 3000,
-            cache: true,
-            onUsage: usageRecorder(db, 'listings-clues')
-          });
-          const result = listings.normalizeListing(toListing(checked.fill, drafted, words));
-          if (result.error) problem = result.error;
-          else listing = result.listing;
+        // One Claude call per grid; a reply that leaves out a clue gets one more try.
+        const clue = async (grid) => {
+          const { system, content, words } = cluePrompt(grid, prompts.voice);
+          let last = null;
+          for (let attempt = 1; attempt <= 2; attempt++) {
+            const drafted = await callTool({
+              apiKey: env.ANTHROPIC_API_KEY,
+              model: modelFor(env),
+              system,
+              content,
+              tool: CLUE_TOOL,
+              maxTokens: 3000,
+              cache: true,
+              onUsage: usageRecorder(db, 'listings-clues')
+            });
+            last = toListing(grid, drafted, words);
+            const check = listings.normalizeListing(last);
+            if (!check.error) return { draft: last };
+            last = check.error;
+          }
+          return { error: last };
+        };
+        const main = await clue(fill);
+        if (main.error) return json(502, { error: `Claude's clues didn't fit the grid: ${main.error}` });
+        const input = { ...main.draft, theme: fill.special || null };
+        if (fill.bonus) {
+          // The bonus is a 3x3; its clues are checked as one when the whole grid is.
+          const bonusFill = fill.bonus;
+          const { system, content, words } = cluePrompt(bonusFill, prompts.voice, { special: fill.special, bonus: true });
+          let bonus = null;
+          let problem = null;
+          for (let attempt = 1; attempt <= 2 && !bonus; attempt++) {
+            const drafted = await callTool({
+              apiKey: env.ANTHROPIC_API_KEY,
+              model: modelFor(env),
+              system,
+              content,
+              tool: CLUE_TOOL,
+              maxTokens: 1500,
+              cache: true,
+              onUsage: usageRecorder(db, 'listings-clues')
+            });
+            const b = toListing(bonusFill, drafted, words);
+            const result = listings.normalizeListing({ ...input, bonus: { pattern: b.pattern, solution: b.solution, clues: b.clues } });
+            if (result.error) problem = result.error;
+            else bonus = { pattern: b.pattern, solution: b.solution, clues: b.clues };
+          }
+          if (!bonus) return json(502, { error: `Claude's clues didn't fit the bonus grid: ${problem}` });
+          input.bonus = bonus;
         }
-        if (!listing) return json(502, { error: `Claude's clues didn't fit the grid: ${problem}` });
+        const { listing, error } = listings.normalizeListing(input);
+        if (error) return json(502, { error: `Claude's clues didn't fit the grid: ${error}` });
         const notes = listings.lintClues(listing, prompts.wornOut);
+        if (listing.bonus) notes.push(...listings.lintClues({ ...listing, ...listing.bonus, blurbs: {} }, prompts.wornOut).map((n) => `Bonus ${n}`));
         const id = await listings.saveProposed(db, listing, notes);
         return json(200, { id, title: listing.title, notes });
       }
@@ -621,7 +673,9 @@ export async function handleSiteApi(request, env, deps) {
           schedule: await listings.schedule(db, today),
           // Past grids drop off the page; their grid words still count as used.
           listings: await listings.listForReview(db, { since: listings.addDays(today, -1) }),
-          usedWords: await listings.usedGridWords(db)
+          usedWords: await listings.usedGridWords(db),
+          // The specials, for the draft panel: what they're called and the next day each airs.
+          specials: Object.values(listings.SPECIALS).map((sp) => ({ id: sp.id, name: sp.name, dayName: sp.dayName, next: listings.nextAirDate(sp, today) }))
         });
       }
       if (method === 'POST' && !idMatch) {

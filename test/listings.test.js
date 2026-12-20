@@ -578,3 +578,117 @@ test('the homepage strip shows today\'s grid only while the game is on the air',
   // The game page carries the same tagline.
   assert.match(await (await call(e, '/listings')).text(), /A daily mini-crossword for Xennials\. No cheat codes\./);
 });
+
+test('specials: Christmas Day, its own word list, a bonus grid, and only on its day', async () => {
+  const { specialOn, nextAirDate, SPECIALS } = await import('../src/lib/listings/specials.js');
+  assert.equal(specialOn('2026-12-25')?.id, 'christmas');
+  assert.equal(specialOn('2026-12-24'), null);
+  assert.equal(nextAirDate(SPECIALS.christmas, '2026-12-20'), '2026-12-25');
+  assert.equal(nextAirDate(SPECIALS.christmas, '2026-12-26'), '2027-12-25');
+
+  const e = { ...env(), MEDIA: createR2(), ANTHROPIC_API_KEY: 'k' };
+  const asAdmin = (path, init = {}) => call(e, path, { ...init, headers: { authorization: `Bearer ${KEY}`, ...(init.headers || {}) } });
+  const bytes = (t) => new TextEncoder().encode(t);
+  // The special's word list stands in for the grid words.
+  assert.match((await (await asAdmin('/api/site/admin/listings/words?special=christmas')).json()).error, /Christmas Day word list/);
+  await e.MEDIA.put('listings/specials/christmas.csv', bytes('entry,from,kind,quality,sampled,note,part_of\nMTV,MTV videos all day,acronym,5,yes,,\n'));
+  await e.MEDIA.put('listings/everyday-words.csv', bytes('entry,score,quality,ours\nYEAH,80,3,\n'));
+  assert.match((await (await asAdmin('/api/site/admin/listings/words?special=christmas')).json()).grid, /MTV videos all day/);
+  assert.equal((await asAdmin('/api/site/admin/listings/words?special=arbor-day')).status, 404);
+  const admin = await (await asAdmin('/api/site/admin/listings')).json();
+  assert.deepEqual(admin.specials.map((s) => s.id), ['christmas']);
+
+  // Drafting a special: two Claude calls, the 5x5 and the 3x3 bonus.
+  const realFetch = globalThis.fetch;
+  const sent = [];
+  const bonusClues = [
+    { num: 1, dir: 'A', answer: 'BAT', voice: 'Swung at a piñata, maybe', straight: 'Club', difficulty: 2 },
+    { num: 4, dir: 'A', answer: 'ORE', voice: 'Lump of coal, loosely', straight: 'Mined rock', difficulty: 2 },
+    { num: 5, dir: 'A', answer: 'WED', voice: 'Did, under the mistletoe and then some', straight: 'Married', difficulty: 2 },
+    { num: 1, dir: 'D', answer: 'BOW', voice: 'Stuck on top of the box', straight: 'Ribbon knot', difficulty: 2 },
+    { num: 2, dir: 'D', answer: 'ARE', voice: 'What we still ___, deep down', straight: 'Exist', difficulty: 2 },
+    { num: 3, dir: 'D', answer: 'TED', voice: 'Bill’s excellent partner', straight: 'Theodore, for short', difficulty: 2 }
+  ];
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    sent.push(body);
+    const isBonus = /3x3 bonus grid/.test(JSON.stringify(body.messages));
+    const reply = isBonus
+      ? { title: 'Stocking stuffer', clues: bonusClues, blurbs: [] }
+      : { title: 'A Very Wish Book Christmas', clues: EXAMPLE.clues, blurbs: [{ answer: 'MTV', blurb: 'Music videos, once.' }] };
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(reply) }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 10 } }), { status: 200 });
+  };
+  let id;
+  try {
+    const fill = {
+      pattern: EXAMPLE.pattern,
+      rows: EXAMPLE.solution,
+      words: EXAMPLE.clues.map((c) => ({ word: c.answer, ours: c.answer === 'MTV', from: c.answer === 'MTV' ? 'MTV videos all day' : '', note: c.answer === 'MTV' ? 'Music, on TV' : '', quality: 4 })),
+      special: 'christmas',
+      bonus: { pattern: SQUARE, rows: ['BAT', 'ORE', 'WED'], words: [{ word: 'BOW', ours: true, from: 'everyday holiday words', quality: 4 }] }
+    };
+    const res = await asAdmin('/api/site/admin/listings/draft', { method: 'POST', body: fill });
+    assert.equal(res.status, 200, await res.clone().text());
+    id = (await res.json()).id;
+    assert.equal(sent.length, 2);
+    const main = JSON.stringify(sent[0].messages);
+    assert.match(main, /Christmas Day holiday special/);
+    assert.match(main, /1 Across: MTV \(3\) - one of our theme words, from \\"MTV videos all day\\" \(Music, on TV\)/);
+    assert.match(JSON.stringify(sent[1].messages), /Title it \\"Stocking stuffer\\"/);
+    const row = e.DB.raw.prepare('SELECT * FROM xm_listing WHERE id = ?').get(id);
+    assert.equal(row.theme, 'christmas');
+    assert.equal(JSON.parse(row.bonus).solution, 'BAT/ORE/WED');
+    // An unknown special, or a broken bonus, is refused before Claude is asked.
+    assert.equal((await asAdmin('/api/site/admin/listings/draft', { method: 'POST', body: { ...fill, special: 'arbor-day' } })).status, 400);
+    assert.equal((await asAdmin('/api/site/admin/listings/draft', { method: 'POST', body: { ...fill, bonus: { ...fill.bonus, rows: ['BAT', 'ORE'] } } })).status, 400);
+    assert.equal(sent.length, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
+  // It airs on Christmas Day only, and is never a spare for an ordinary day.
+  const approve = (body) => asAdmin(`/api/site/admin/listings/${id}`, { method: 'POST', body });
+  assert.match((await (await approve({ status: 'approved', air_date: '2026-12-24' })).json()).error, /only air on Christmas Day/);
+  assert.equal((await approve({ status: 'approved', air_date: '2026-12-25' })).status, 200);
+  assert.equal((await approve({ air_date: null })).status, 200);
+  assert.equal((await (await asAdmin('/api/site/admin/listings')).json()).schedule.spares, 0);
+  assert.deepEqual(await fillFromSpares(e.DB), []);
+  // Bonus clues can be edited at review.
+  assert.equal((await approve({ bonusClues: [{ num: 1, dir: 'A', voice: 'Took a swing at it' }] })).status, 200);
+  assert.equal(JSON.parse(e.DB.raw.prepare('SELECT bonus FROM xm_listing WHERE id = ?').get(id).bonus).clues[0].voice, 'Took a swing at it');
+
+  // Playing it (aired today here, straight into the table, to skip the calendar).
+  e.DB.raw.prepare('UPDATE xm_listing SET air_date = ? WHERE id = ?').run(today, id);
+  assert.equal((await asAdmin('/api/site/admin/listings/switch', { method: 'POST', body: { enabled: true } })).status, 200);
+  resetSwitchCache();
+  const grid = await (await call(e, `/api/site/listings/grid?date=${today}`)).json();
+  assert.equal(grid.special.name, 'Holiday Special');
+  assert.equal(grid.special.prompt, undefined);
+  assert.equal(grid.bonus, true);
+  const bonus = await (await call(e, `/api/site/listings/bonus?date=${today}`)).json();
+  assert.deepEqual(bonus.pattern, SQUARE);
+  assert.equal(bonus.clues.length, 6);
+  assert.ok(!JSON.stringify(bonus).includes('BAT'), 'no answers before it is solved');
+  const check = (body) => call(e, '/api/site/listings/bonus', { method: 'POST', body: { date: today, ...body } });
+  const wrong = await (await check({ grid: ['BAT', 'ORE', 'WEX'] })).json();
+  assert.deepEqual(wrong, { solved: false, wrong: [[2, 2]] });
+  assert.deepEqual(await (await check({ grid: ['BAT', 'ORE', 'WED'] })).json(), { solved: true, wrong: [], solution: ['BAT', 'ORE', 'WED'] });
+  assert.deepEqual((await (await check({ grid: [], giveUp: true })).json()).solution, ['BAT', 'ORE', 'WED']);
+  // The homepage strip wears the special's words.
+  const home = await (await call(e, '/')).text();
+  assert.match(home, /class="lstrip is-special"/);
+  assert.match(home, /The Listings · Holiday Special · /);
+  assert.match(home, /Unwrap today(&#39;|')s grid/);
+  assert.match(home, /data-bonus="Stocking stuffer"/);
+});
+
+test('an ordinary day has no bonus', async () => {
+  const e = env();
+  await airedExample(e);
+  resetSwitchCache();
+  assert.equal((await call(e, `/api/site/listings/bonus?date=${today}`)).status, 404);
+  assert.equal((await call(e, '/api/site/listings/bonus', { method: 'POST', body: { date: today, grid: [] } })).status, 404);
+  const grid = await (await call(e, `/api/site/listings/grid?date=${today}`)).json();
+  assert.equal(grid.special, null);
+  assert.equal(grid.bonus, false);
+});

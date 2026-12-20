@@ -38,7 +38,7 @@ export function buildLexicon(entries, { minEverydayQuality = RULES.minEverydayQu
     if (!/^[A-Z]{3,15}$/.test(word) || skip.has(word) || info.has(word)) continue;
     const quality = Number(e.quality) || 1;
     if (!e.ours && quality < minEverydayQuality) continue;
-    info.set(word, { quality, ours: Boolean(e.ours), from: e.from || '', partOf: e.partOf || '' });
+    info.set(word, { quality, ours: Boolean(e.ours), from: e.from || '', note: e.note || '', partOf: e.partOf || '' });
     if (!byLength.has(word.length)) byLength.set(word.length, []);
     byLength.get(word.length).push(word);
   }

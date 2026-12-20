@@ -76,7 +76,13 @@
     strip.dataset.head = head;
     sub(`${game.result === 'solved' && !hints ? 'no hints · ' : ''}next grid at midnight Eastern`);
     $('[data-lstrip-play]').hidden = true;
-    $('[data-lstrip-lineup]').hidden = false;
+    const lineup = $('[data-lstrip-lineup]');
+    lineup.hidden = false;
+    // A special's bonus not opened yet: point at it instead of the lineup.
+    if (strip.dataset.bonus && game.result === 'solved' && !game.bonus?.solved) {
+      lineup.textContent = `Open your ${strip.dataset.bonus.toLowerCase()}`;
+      lineup.href = '/listings#bonus';
+    }
   }
 
   // The rows the game page would send: letters, blanks as spaces, '#' for black squares.

@@ -6,6 +6,7 @@ import { SEARCH_LIMIT } from '../lib/search.js';
 import { VARIANT_WIDTHS } from '../lib/media.js';
 import { KINDS, creatorJsonLd, creditFor } from '../lib/sources.js';
 import { profileUrl } from '../lib/bluesky.js';
+import { publicSpecial } from '../lib/listings/specials.js';
 
 export function siteConfig(env) {
   return {
@@ -192,16 +193,19 @@ function listingsStrip(listing) {
   );
   const lines = Array.from({ length: n - 1 }, (_, i) => `M${at(i + 1)} 1v32M1 ${at(i + 1)}h32`).join('');
   const day = new Date(`${listing.air_date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' });
-  return `<section class="lstrip" aria-label="The Listings, today's crossword" data-lstrip data-date="${e(listing.air_date)}" data-pattern="${e(pattern.join('/'))}">
+  // A special edition (Christmas Day): its own name, tagline and button, and a bonus to point at once it's solved.
+  const special = publicSpecial(listing.theme);
+  const bonusAttrs = special && listing.bonus ? ` data-bonus="${e(special.bonusName)}"` : '';
+  return `<section class="lstrip${special ? ' is-special' : ''}" aria-label="The Listings, today's crossword" data-lstrip data-date="${e(listing.air_date)}" data-pattern="${e(pattern.join('/'))}"${bonusAttrs}>
   <svg class="lstrip-icon" data-lstrip-grid aria-hidden="true" viewBox="0 0 34 34" width="34" height="34">${cells.join('')}<path d="${lines}" class="lstrip-lines"/><rect x="1" y="1" width="32" height="32" class="lstrip-frame"/></svg>
   <svg class="lstrip-icon lstrip-check" data-lstrip-check role="img" aria-label="Solved" viewBox="0 0 34 34" width="34" height="34" hidden><rect x="1" y="1" width="32" height="32"/><path d="M9 17.5l5.5 5.5L25.5 11"/></svg>
   <div class="lstrip-text">
-    <p class="lstrip-kicker" data-lstrip-kicker>The Listings · ${e(day)}</p>
-    <p class="lstrip-line"><strong data-lstrip-head>${e(listing.title)}</strong> <span class="lstrip-sub" data-lstrip-sub><span aria-hidden="true">· </span>${e(LISTINGS_TAGLINE)}</span></p>
+    <p class="lstrip-kicker" data-lstrip-kicker>The Listings · ${special ? `${e(special.name)} · ` : ''}${e(day)}</p>
+    <p class="lstrip-line"><strong data-lstrip-head>${e(listing.title)}</strong> <span class="lstrip-sub" data-lstrip-sub><span aria-hidden="true">· </span>${e(special?.tagline || LISTINGS_TAGLINE)}</span></p>
   </div>
   <div class="lstrip-week" data-lstrip-week role="img" hidden></div>
   <div class="lstrip-actions">
-    <a class="lstrip-play" href="/listings" data-lstrip-play>Play today's grid</a>
+    <a class="lstrip-play" href="/listings" data-lstrip-play>${e(special?.play || "Play today's grid")}</a>
     <a class="lstrip-lineup" href="/listings" data-lstrip-lineup hidden>See the lineup</a>
     <button type="button" class="lstrip-login" data-lstrip-login hidden>Log in to save your win</button>
   </div>
@@ -1324,6 +1328,19 @@ export function listingsPage(env) {
       <pre data-share-text></pre>
       <div class="end-share-buttons"><button type="button" class="button" data-share-copy>Copy</button><button type="button" class="button-quiet" data-share-native hidden>Share</button></div>
     </div>
+    <section class="bonus" id="bonus" data-bonus hidden aria-labelledby="bonus-title">
+      <h3 id="bonus-title" data-bonus-title>Bonus</h3>
+      <p class="bonus-intro" data-bonus-intro></p>
+      <div class="bonus-play">
+        <div class="bonus-grid" data-bonus-grid></div>
+        <div class="bonus-clues">
+          <h4>Across</h4><ol data-bonus-clues="A"></ol>
+          <h4>Down</h4><ol data-bonus-clues="D"></ol>
+        </div>
+      </div>
+      <div class="bonus-actions"><button type="button" class="button" data-bonus-check>Check it</button><button type="button" class="link-button" data-bonus-giveup>Show me the answers</button></div>
+      <p class="bonus-status" role="status" data-bonus-status></p>
+    </section>
     <div class="lineup" data-lineup hidden>
       <h3>Tonight's lineup</h3>
       <ul data-lineup-list></ul>
@@ -1374,6 +1391,7 @@ export function listingsAdminPage(env) {
       <p class="lede">Fix any clue in place, then approve the grid for a date or as a spare. Spares fill any day that has no grid.</p>
       <div class="ladmin-draft">
         <label>Draft <select data-draft-count><option>1</option><option selected>3</option><option>5</option><option>10</option></select> new grids</label>
+        <label>for <select data-draft-special><option value="">any day</option></select></label>
         <button type="button" class="button" data-draft>Draft</button>
         <p class="ladmin-draft-note">Your browser fills each grid from the word lists, then Claude writes its clues: about 20 seconds a grid. Keep this page open until it's done. (Or use <code>node scripts/listings.js draft</code>.)</p>
         <p class="ladmin-draft-progress" role="status" data-draft-progress></p>

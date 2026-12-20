@@ -3243,3 +3243,133 @@ body[data-page='search'] .page-title {
 .ladmin-draft-progress:empty {
   display: none;
 }
+
+/* ---- The Listings specials (Christmas Day) and their bonus grid ------------------ */
+
+/* A thin candy-stripe rule along the top: festive, and still one line of color. */
+.lstrip.is-special,
+.listings.is-special .listings-head {
+  position: relative;
+}
+.lstrip.is-special::before,
+.listings.is-special .listings-head::before {
+  content: '';
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: -2px;
+  height: 6px;
+  background: repeating-linear-gradient(135deg, #c8202f 0 8px, #ffffff 8px 16px, #1d6b3a 16px 24px, #ffffff 24px 32px);
+}
+.lstrip.is-special {
+  padding-top: 16px;
+}
+.lstrip.is-special.is-done::before {
+  left: -1.5px;
+  right: -1.5px;
+  top: -1.5px;
+}
+.listings.is-special .listings-head {
+  padding-top: 18px;
+}
+.listings.is-special .listings-head::before {
+  left: 0;
+  right: 0;
+  top: 0;
+}
+
+.bonus {
+  background: var(--surface);
+  border: 1.5px solid var(--ink);
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bonus[hidden] {
+  display: none;
+}
+.bonus h3 {
+  margin: 0;
+  font: 700 1.25rem/1.2 var(--display);
+}
+.bonus-intro,
+.bonus-status {
+  margin: 0;
+  color: var(--muted);
+}
+.bonus-status:empty {
+  display: none;
+}
+.bonus.is-done .bonus-status {
+  color: var(--ink);
+  font-weight: 700;
+}
+.bonus-play {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.bonus-grid {
+  --n: 3;
+  display: grid;
+  grid-template-columns: repeat(var(--n), 52px);
+  grid-auto-rows: 52px;
+  border: 2px solid var(--cell-black);
+  background: var(--cell-black);
+  gap: 1px;
+}
+.bonus-grid input {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  text-align: center;
+  font: 700 1.5rem/1 var(--display);
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--cell-white);
+  caret-color: var(--accent);
+}
+.bonus-grid input:focus {
+  outline: none;
+  background: var(--cell-cursor);
+  color: var(--cell-on-cursor);
+}
+/* A checked wrong square: the same corner-to-corner slash as the main grid. */
+.bonus-grid input.is-wrong {
+  background: linear-gradient(to top right, transparent calc(50% - 1.5px), currentColor calc(50% - 1.5px), currentColor calc(50% + 1.5px), transparent calc(50% + 1.5px)), var(--cell-white);
+}
+.bonus-grid .bonus-black {
+  background: var(--cell-black);
+}
+.bonus-clues {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.bonus-clues h4 {
+  margin: 0 0 4px;
+  font: 600 0.75rem/1.4 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.bonus-clues ol {
+  margin: 0 0 10px;
+  padding-left: 1.6em;
+}
+.bonus-clues li {
+  margin: 0 0 4px;
+}
+.bonus-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.bonus-actions [hidden] {
+  display: none;
+}

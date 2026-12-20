@@ -8,6 +8,7 @@
  * design doc: allude, don't define.
  */
 import { numberSlots } from './patterns.js';
+import { specialById } from './specials.js';
 
 export const CLUE_RULES = `You are writing clues for The Listings, a daily 5x5 crossword for Xennials on xennialmemes.com.
 
@@ -76,33 +77,43 @@ export function gridWords(fill) {
   return slots.map((s) => {
     const word = s.cells.map(([r, c]) => fill.rows[r][c]).join('');
     const info = fill.words.find((w) => w.word === word) || {};
-    return { num: s.num, dir: s.dir, answer: word, ours: !!info.ours, from: info.from || '', partOf: info.partOf || '' };
+    return { num: s.num, dir: s.dir, answer: word, ours: !!info.ours, from: info.from || '', note: info.note || '', partOf: info.partOf || '' };
   });
 }
 
-/** System prompt and user message for one grid. siteVoice: SKILL.md's marked section. */
-export function cluePrompt(fill, siteVoice, { difficulty = 'mixed' } = {}) {
+/**
+ * System prompt and user message for one grid. siteVoice: SKILL.md's marked section.
+ * A special (fill.special, or { special } for its bonus) adds its own note, and its
+ * theme words carry their notes so the clues stay true.
+ */
+export function cluePrompt(fill, siteVoice, { difficulty = 'mixed', special = fill.special, bonus = false } = {}) {
   const words = gridWords(fill);
+  const sp = specialById(special);
+  const kind = sp ? 'theme words' : 'grid words';
   const lines = words.map(
     (w) =>
       `${w.num} ${w.dir === 'A' ? 'Across' : 'Down'}: ${w.answer} (${w.answer.length})${
         w.partOf
-          ? ` - half of our grid word ${w.partOf}, from "${w.from.split(' / ')[0]}": clue it through ${w.partOf}`
+          ? ` - half of our ${kind.slice(0, -1)} ${w.partOf}, from "${w.from.split(' / ')[0]}": clue it through ${w.partOf}`
           : w.ours
-            ? ` - one of our grid words, from "${w.from.split(' / ')[0]}"`
+            ? ` - one of our ${kind}, from "${w.from.split(' / ')[0]}"`
             : ''
-      }`
+      }${w.note ? ` (${w.note})` : ''}`
   );
   const system = `${siteVoice}\n\n---\n\n${CLUE_RULES}`;
   const content = [
+    ...(sp ? [sp.prompt, ''] : []),
+    ...(bonus
+      ? [`This is the 3x3 bonus grid that unlocks after the special is solved, the "${sp?.bonusName || 'bonus'}". Every word is 3 letters. Title it "${sp?.bonusName || 'Bonus'}". Clue it as gently as the main grid.`, '']
+      : []),
     'The grid (# is a black square):',
     ...fill.rows,
     '',
     'Its words:',
     ...lines,
     '',
-    `Difficulty for this grid: ${difficulty}.`,
-    'Write the title, a voice clue and a straight clue for every word above (same num, dir and answer), and a blurb for each of our grid words.'
+    `Difficulty for this grid: ${sp ? 'a notch easier than usual, mostly 2s' : difficulty}.`,
+    `Write the title, a voice clue and a straight clue for every word above (same num, dir and answer), and a blurb for each of our ${kind}.`
   ].join('\n');
   return { system, content, words };
 }

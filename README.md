@@ -577,6 +577,8 @@ How a grid gets there:
 
 **The on/off switch** is at the top of `/admin/listings`, and the game starts **off**. While it's off, the nav link and sitemap entry are hidden and `/listings` and its API refuse everyone but admins, so you can try grids first. The setting lives in `xm_state` (`listings_enabled`) and is cached for a minute per Worker instance; pages already in browser caches pick up the nav change within a few minutes. Members keep their streaks while it's off.
 
+**Specials** are one-day editions with their own word list, words on the page and a 3x3 bonus grid. They're defined in `src/lib/listings/specials.js`; the first is the **Christmas Day Holiday Special**, with a "stocking stuffer" bonus. Its theme words are `listings/specials/christmas.csv` in the voice repo, uploaded to R2 by `npm run voice:publish`. To make one, pick "the Christmas Day special" in the Draft panel's "for" menu: your browser fills a 5x5 with at least three theme references (plain holiday words like SLED and NOG are glue) plus the 3x3 bonus, and Claude clues both a notch easier than usual. Review it like any grid, including the bonus clues. A special's grid can only be approved for its own day and is never used as a spare. On the day, the game page, its end card, the share text and the homepage strip all carry the special's name, and the bonus appears under the end card once the main grid is done.
+
 **The homepage strip** sits above the topics on the first page of the homepage while the game is on and today has a grid: today's title, the tagline and a Play button. The homepage is cached for everyone, so `public/assets/listings-strip.js` reads the player's saved game from their browser and switches the strip to "partway through" or "solved", adds a member's streak and week, and saves a guest's win if they log in from it. A cached page from before midnight Eastern hides the strip.
 
 How it works:
@@ -591,6 +593,7 @@ How it works:
 | `public/assets/listings.js` | The game in the browser |
 | `public/assets/listings-admin.js` | The review page and the on/off switch |
 | `public/assets/listings-strip.js` | The homepage strip's played and solved states |
+| `src/lib/listings/specials.js` | The specials (Christmas Day): dates, words on the page, clue note |
 
 **Play stats** are on `/admin/stats` under The Listings, from the same cookie-free Analytics Engine data as the rest of the stats (your own plays left out). The game's API writes one data point per action: a grid opened, each hint (straight clue, tracking, rewind, eject), a wrong finished grid, a solve (with its time) or a give-up. Each grid gets a row: plays, solves, solve rate beside its weekday's target from the design (Mon 90%, Tue–Wed 80–85%, Thu–Fri 70–75%, Sat 60–70%), average solve time, give-ups and hints. A win saved after a guest logs in is not counted twice.
 

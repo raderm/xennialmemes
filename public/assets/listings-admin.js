@@ -51,7 +51,20 @@
     drawSwitch();
     drawSchedule();
     drawLists();
+    drawSpecials();
     flash(note);
+  }
+
+  /* ---- Specials, for the draft panel's "for" menu ---- */
+
+  function drawSpecials() {
+    const select = $('[data-draft-special]');
+    const chosen = select.value;
+    select.replaceChildren(
+      el('option', { value: '' }, 'any day'),
+      ...(data.specials || []).map((sp) => el('option', { value: sp.id }, `the ${sp.dayName} special (${dayName(sp.next)})`))
+    );
+    select.value = chosen;
   }
 
   /* ---- The switch ---- */
@@ -119,10 +132,10 @@
   function card(l) {
     const status = el('p', { class: 'alert-status', role: 'status' });
     const title = el('input', { type: 'text', value: l.title, maxlength: '80', 'aria-label': 'Title' });
-    const rows = l.clues.map((c) => {
-      const voice = el('input', { type: 'text', value: c.voice, maxlength: '120', 'aria-label': `${c.num} ${c.dir === 'A' ? 'Across' : 'Down'} voice clue` });
-      const straight = el('input', { type: 'text', value: c.straight, maxlength: '80', 'aria-label': `${c.num} ${c.dir === 'A' ? 'Across' : 'Down'} straight clue` });
-      const ours = l.blurbs[c.answer];
+    const clueRows = (clues, blurbs = {}, prefix = '') => clues.map((c) => {
+      const voice = el('input', { type: 'text', value: c.voice, maxlength: '120', 'aria-label': `${prefix}${c.num} ${c.dir === 'A' ? 'Across' : 'Down'} voice clue` });
+      const straight = el('input', { type: 'text', value: c.straight, maxlength: '80', 'aria-label': `${prefix}${c.num} ${c.dir === 'A' ? 'Across' : 'Down'} straight clue` });
+      const ours = blurbs[c.answer];
       return {
         c,
         voice,
@@ -138,6 +151,21 @@
         )
       };
     });
+    const rows = clueRows(l.clues, l.blurbs);
+    // A special's 3x3 bonus has clues of its own.
+    const bonusRows = l.bonus ? clueRows(l.bonus.clues, {}, 'Bonus ') : [];
+    const special = l.special ? (data.specials || []).find((sp) => sp.id === l.special.id) : null;
+    const clueTable = (list) =>
+      el(
+        'div',
+        { class: 'ladmin-table-wrap' },
+        el(
+          'table',
+          { class: 'ladmin-clues' },
+          el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, ''), el('th', { scope: 'col' }, 'Answer'), el('th', { scope: 'col' }, 'Voice clue'), el('th', { scope: 'col' }, 'Straight clue'), el('th', { scope: 'col', title: 'Difficulty, 1-5' }, 'Diff.'))),
+          el('tbody', {}, ...list.map((r) => r.tr))
+        )
+      );
 
     const run = async (label, body, button) => {
       button.disabled = true;
@@ -167,10 +195,15 @@
         .filter((r) => r.voice.value.trim() !== r.c.voice || r.straight.value.trim() !== r.c.straight)
         .map((r) => ({ num: r.c.num, dir: r.c.dir, voice: r.voice.value, straight: r.straight.value }));
       if (clues.length) change.clues = clues;
+      const bonusClues = bonusRows
+        .filter((r) => r.voice.value.trim() !== r.c.voice || r.straight.value.trim() !== r.c.straight)
+        .map((r) => ({ num: r.c.num, dir: r.c.dir, voice: r.voice.value, straight: r.straight.value }));
+      if (bonusClues.length) change.bonusClues = bonusClues;
       return change;
     };
 
-    const date = el('input', { type: 'date', value: l.air_date || nextOpenDate(), min: today, 'aria-label': 'Air date' });
+    // A special's grid airs only on its own day.
+    const date = el('input', { type: 'date', value: l.air_date || special?.next || nextOpenDate(), min: today, 'aria-label': 'Air date' });
     const save = el('button', { type: 'button', class: 'button-quiet' }, 'Save edits');
     save.addEventListener('click', () => {
       const change = edits();
@@ -183,12 +216,13 @@
       onDate.addEventListener('click', () => run('Approve', { ...edits(), status: 'approved', air_date: date.value || null }, onDate));
       const asSpare = el('button', { type: 'button', class: 'button-quiet' }, 'Approve as a spare');
       asSpare.addEventListener('click', () => run('Approve as a spare', { ...edits(), status: 'approved', air_date: null }, asSpare));
-      actions.push(el('label', { class: 'ladmin-date-pick' }, 'Air date ', date), onDate, asSpare);
+      actions.push(el('label', { class: 'ladmin-date-pick' }, 'Air date ', date), onDate);
+      if (!special) actions.push(asSpare);
     } else {
       const move = el('button', { type: 'button', class: 'button' }, l.air_date ? 'Move to this date' : 'Schedule for this date');
       move.addEventListener('click', () => run('Schedule', { ...edits(), air_date: date.value || null }, move));
       actions.push(el('label', { class: 'ladmin-date-pick' }, 'Air date ', date), move);
-      if (l.air_date) {
+      if (l.air_date && !special) {
         const unschedule = el('button', { type: 'button', class: 'button-quiet' }, 'Make it a spare');
         unschedule.addEventListener('click', () => run('Make it a spare', { air_date: null }, unschedule));
         actions.push(unschedule);
@@ -215,18 +249,18 @@
     return el(
       'li',
       { class: 'ladmin-card', id: `grid-${l.id}` },
-      el('div', { class: 'ladmin-card-head' }, miniGrid(l.solution), el('div', { class: 'ladmin-card-title' }, el('p', { class: 'ladmin-meta' }, `#${l.id} · ${when}`), title)),
+      el('div', { class: 'ladmin-card-head' }, miniGrid(l.solution), el('div', { class: 'ladmin-card-title' }, el('p', { class: 'ladmin-meta' }, `#${l.id} · ${l.special ? `${l.special.name}, ${l.special.dayName} only · ` : ''}${when}`), title)),
       notes.length ? el('ul', { class: 'ladmin-notes', 'aria-label': 'Check notes' }, ...notes.map((n) => el('li', {}, n))) : '',
-      (l.status === 'proposed' ? (x) => x : (x) => el('details', { class: 'ladmin-clue-box' }, el('summary', {}, 'Clues'), x))(el(
-        'div',
-        { class: 'ladmin-table-wrap' },
-        el(
-          'table',
-          { class: 'ladmin-clues' },
-          el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, ''), el('th', { scope: 'col' }, 'Answer'), el('th', { scope: 'col' }, 'Voice clue'), el('th', { scope: 'col' }, 'Straight clue'), el('th', { scope: 'col', title: 'Difficulty, 1-5' }, 'Diff.'))),
-          el('tbody', {}, ...rows.map((r) => r.tr))
-        )
-      )),
+      (l.status === 'proposed' ? (x) => x : (x) => el('details', { class: 'ladmin-clue-box' }, el('summary', {}, 'Clues'), x))(clueTable(rows)),
+      l.bonus
+        ? el(
+            'details',
+            { class: 'ladmin-bonus', open: l.status === 'proposed' ? '' : null },
+            el('summary', {}, `${l.special?.bonusName || 'Bonus'}: the 3x3 bonus`),
+            el('div', { class: 'ladmin-card-head' }, miniGrid(l.bonus.solution)),
+            clueTable(bonusRows)
+          )
+        : '',
       Object.keys(l.blurbs).length
         ? el('details', { class: 'ladmin-blurbs' }, el('summary', {}, 'Blurbs for the end card'), el('ul', {}, ...Object.entries(l.blurbs).map(([w, b]) => el('li', {}, el('strong', {}, w), ` (${b.from}): ${b.blurb}`))))
         : '',
@@ -248,7 +282,7 @@
 
   /* ---- Drafting new grids: fill here, clue on the server ---- */
 
-  let wordLists = null;
+  const wordLists = {};
 
   function parseCsv(text) {
     const rows = [];
@@ -273,23 +307,30 @@
     return body.map((r) => Object.fromEntries(head.map((k, i) => [k, r[i] ?? ''])));
   }
 
-  async function loadWordLists() {
-    if (wordLists) return wordLists;
-    const { grid, everyday } = await api('/admin/listings/words');
-    wordLists = [
-      ...parseCsv(grid)
-        .filter((r) => r.sampled === 'yes')
-        .map((r) => ({ entry: r.entry, quality: Number(r.quality), ours: true, from: r.from, partOf: r.part_of || '' })),
-      ...parseCsv(everyday).map((r) => ({ entry: r.entry, quality: Number(r.quality) }))
-    ];
-    return wordLists;
+  /* For a special, its theme words stand in for our grid words. Plain holiday words
+     (kind "everyday": SLED, NOG) are glue in the main grid, where the three theme
+     words must be references; in the 3x3 bonus any theme word counts. */
+  async function loadWordLists(special = '') {
+    if (wordLists[special]) return wordLists[special];
+    const { grid, everyday } = await api(`/admin/listings/words${special ? `?special=${encodeURIComponent(special)}` : ''}`);
+    const theme = parseCsv(grid).filter((r) => r.sampled === 'yes');
+    const every = parseCsv(everyday).map((r) => ({ entry: r.entry, quality: Number(r.quality) }));
+    const ours = (r) => ({ entry: r.entry, quality: Number(r.quality), ours: true, from: r.from, note: r.note || '', partOf: r.part_of || '' });
+    wordLists[special] = {
+      main: [...theme.map((r) => (special && r.kind === 'everyday' ? { entry: r.entry, quality: 5 } : ours(r))), ...every],
+      bonus: special ? [...theme.map(ours), ...every] : null
+    };
+    return wordLists[special];
   }
+
+  const wordOut = (w) => ({ word: w.word, ours: w.ours, from: w.from, note: w.note, partOf: w.partOf, quality: w.quality });
 
   const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 30));
 
   $('[data-draft]').addEventListener('click', async (e) => {
     const button = e.currentTarget;
     const count = Number($('[data-draft-count]').value) || 3;
+    const special = $('[data-draft-special]').value;
     const progress = $('[data-draft-progress]');
     const say = (text) => (progress.textContent = text);
     button.disabled = true;
@@ -297,26 +338,38 @@
     const problems = [];
     try {
       say('Loading the word lists…');
-      const entries = await loadWordLists();
+      const lists = await loadWordLists(special);
       const [{ buildLexicon, bestFills, rng }, { patternsFor }] = await Promise.all([import('/assets/listings/fill.js'), import('/assets/listings/patterns.js')]);
       const used = new Set(data.usedWords || []);
       const random = rng(Date.now() % 1e9);
       for (let i = 1; i <= count; i++) {
         say(`Filling grid ${i} of ${count}…`);
         await nextFrame();
-        const lexicon = buildLexicon(entries, { exclude: [...used] });
+        // A special's words are only for its day, so the daily grids' used words don't apply.
+        const lexicon = buildLexicon(lists.main, { exclude: special ? [] : [...used] });
         const [best] = bestFills(lexicon, { patterns: patternsFor(5), random, attempts: 15, keep: 1 });
         if (!best) {
           problems.push(`Grid ${i}: no fill found.`);
           continue;
         }
-        for (const w of best.words) if (w.ours) used.add(w.word);
+        if (!special) for (const w of best.words) if (w.ours) used.add(w.word);
+        // The special's 3x3 bonus, with none of the main grid's words.
+        let bonus = null;
+        if (special) {
+          const [b] = bestFills(buildLexicon(lists.bonus, { exclude: best.words.map((w) => w.word) }), { patterns: [['...', '...', '...']], random, attempts: 15, keep: 1, minOurs: 1 });
+          if (!b) {
+            problems.push(`Grid ${i}: no bonus fill found.`);
+            continue;
+          }
+          bonus = { pattern: b.pattern, rows: b.rows, words: b.words.map(wordOut) };
+        }
         say(`Writing clues for grid ${i} of ${count}…`);
         try {
           const saved = await api('/admin/listings/draft', {
             pattern: best.pattern,
             rows: best.rows,
-            words: best.words.map((w) => ({ word: w.word, ours: w.ours, from: w.from, partOf: w.partOf, quality: w.quality }))
+            words: best.words.map(wordOut),
+            ...(special ? { special, bonus } : {})
           });
           made.push(saved);
         } catch (err) {
