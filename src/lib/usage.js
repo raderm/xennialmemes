@@ -5,6 +5,7 @@
  */
 export const JOBS = {
   captions: 'New meme captions',
+  redescribe: 'Image descriptions redone',
   rewrites: 'Voice rewrites',
   sources: 'Source finding',
   'tag-review': 'Tag review',

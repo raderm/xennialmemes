@@ -12,6 +12,7 @@ import * as data from '../lib/db.js';
 import * as tags from '../lib/tags.js';
 import { setImagesVisible } from '../lib/media.js';
 import * as rewrites from '../ingest/rewrite.js';
+import * as redescribe from '../ingest/redescribe.js';
 import * as finder from '../ingest/sources.js';
 import * as sources from '../lib/sources.js';
 import * as consolidate from '../ingest/consolidate.js';
@@ -28,7 +29,7 @@ import { CLUE_TOOL, cluePrompt, toListing } from '../lib/listings/clues.js';
 import { callTool, modelFor } from '../ingest/claude.js';
 import { loadPrompts } from '../lib/prompts.js';
 import { usageRecorder } from '../lib/usage.js';
-import { json, safeEqual } from '../lib/util.js';
+import { ALT_TEXT_MAX, json, safeEqual } from '../lib/util.js';
 import { clearAdminCookie, setAdminCookie } from '../lib/adminCookie.js';
 import { postCard } from './render.js';
 
@@ -282,7 +283,7 @@ export async function handleSiteApi(request, env, deps) {
       }
       source = name ? { name, kind, url, person_name: String(raw.person_name ?? '').trim() || null } : null;
     }
-    const limits = { title: [1, 120], description: [0, 300], alt_text: [1, 600] };
+    const limits = { title: [1, 120], description: [0, 300], alt_text: [1, ALT_TEXT_MAX] };
     for (const [key, [min, max]] of Object.entries(limits)) {
       const v = fields[key];
       if (v === undefined) continue;
@@ -324,6 +325,28 @@ export async function handleSiteApi(request, env, deps) {
       source: await sources.postSource(db, updated.id),
       created_tags: tagResult?.created.map((t) => t.tag) || []
     });
+  }
+
+  /* ---- cut-off image descriptions (src/ingest/redescribe.js, run by scripts/redescribe.js) ---- */
+  // GET  /api/site/admin/redescribe                    — how many are cut off, and roughly what redoing them takes.
+  // POST /api/site/admin/redescribe?limit=5&before=id  — redo one batch, newest first. Pass back `next` to go on.
+  if (path === '/admin/redescribe') {
+    if (!isAdmin && !hasAdminKey(request, env)) return json(403, { error: 'Admins only.' });
+    if (method === 'GET') return json(200, await redescribe.redescribeEstimate(db));
+    if (method === 'POST') {
+      try {
+        return json(
+          200,
+          await redescribe.redescribeBatch(env, {
+            limit: Number(url.searchParams.get('limit')) || undefined,
+            before: Number(url.searchParams.get('before')) || undefined,
+            ...(deps.redescribe ? { describe: deps.redescribe } : {})
+          })
+        );
+      } catch (err) {
+        return json(500, { error: err?.message || String(err) });
+      }
+    }
   }
 
   /* ---- voice rewrites (src/ingest/rewrite.js, reviewed at /admin/rewrites) ---- */

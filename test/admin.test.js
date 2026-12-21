@@ -105,7 +105,7 @@ test('admins can read and edit every text field and the tags of a post', async (
   await call(env, `/api/site/admin/posts/${id}/edit`, { method: 'POST', ...admin, body: { description: '' } });
   assert.equal(env.DB.raw.prepare('SELECT title FROM xm_post WHERE id = ?').get(id).title, 'Pogs: the playground economy');
   assert.equal((await call(env, `/api/site/admin/posts/${id}/edit`, { method: 'POST', ...admin, body: { title: ' ' } })).status, 400);
-  assert.equal((await call(env, `/api/site/admin/posts/${id}/edit`, { method: 'POST', ...admin, body: { alt_text: 'x'.repeat(601) } })).status, 400);
+  assert.equal((await call(env, `/api/site/admin/posts/${id}/edit`, { method: 'POST', ...admin, body: { alt_text: 'x'.repeat(2001) } })).status, 400);
   assert.equal((await call(env, `/api/site/admin/posts/${id}/edit`, { method: 'POST', ...admin, body: { tags: [] } })).status, 200);
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM xm_post_tag WHERE post_id = ?').get(id).n, 0);
   assert.equal((await call(env, `/api/site/admin/posts/9999/edit`, { method: 'POST', ...admin, body: {} })).status, 404);

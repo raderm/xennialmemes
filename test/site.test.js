@@ -32,7 +32,7 @@ test('imageSize reads PNG, GIF, JPEG headers', () => {
 test('normalizeCaption cleans model output', () => {
   const c = normalizeCaption({
     title: '  Rewinding   tapes  ',
-    alt_text: 'x'.repeat(600),
+    alt_text: 'word '.repeat(600),
     description: 'Pencil plus cassette.',
     filename: 'Pencil Rewind Cassette Tape.JPG',
     tags: [
@@ -49,7 +49,7 @@ test('normalizeCaption cleans model output', () => {
     ]
   });
   assert.equal(c.title, 'Rewinding tapes');
-  assert.ok(c.alt_text.length <= 420);
+  assert.ok(c.alt_text.length > 1900 && c.alt_text.length <= 2000);
   assert.equal(c.filename, 'pencil-rewind-cassette-tape-jpg');
   assert.deepEqual(c.tags.slice(0, 2), [
     { tag: 'mixtapes', label: 'Mixtapes', category: 'music' },

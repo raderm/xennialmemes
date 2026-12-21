@@ -318,6 +318,13 @@ while logged in as an admin. Tags you type are matched to existing ones
 which the daily upkeep can recategorize. The page address (slug) and image file
 name don't change, so links keep working.
 
+**Image descriptions** (alt text) are stored in full, up to 2,000 characters. Memes captioned
+before December 21, 2026 were cut at 420, ending in "…". `npm run descriptions:redo` counts
+the ones still cut off and estimates the tokens; add `-- --run` to have Claude read
+those images again and replace only the description, or `-- --run 10` to stop after about 10.
+Titles, page text, tags and addresses stay as they are, and a description someone has
+edited is left alone. It's safe to stop and run again. Mosaic tiles and link previews still use the first 420 characters.
+
 **If login seems to do nothing,** the line under the masthead now says why (for
 example, the session couldn't be started). Common causes: `SESSION_SECRET` isn't set in
 production (`npx wrangler secret list`), or delegate hasn't allowed the domain.
@@ -424,7 +431,7 @@ Some AI work runs on Cloudflare Workers AI (the `AI` binding in `wrangler.jsonc`
 
 ## AI usage
 
-Every Claude and Workers AI answer reports its token counts, and the site adds them to a per-day, per-job, per-model total in the `xm_usage` table (`migrations-site/0008_usage.sql`, so run `npm run db:migrate:remote` before deploying). The **AI usage** table at the bottom of `/admin/stats` shows calls, input, cached input and output tokens for the last 7, 30 or 90 days, by job (new meme captions, voice rewrites, tag review, tag intros, tag consolidation, tag examples, tag embeddings). Workers AI models are the ones named `@cf/...`; embedding calls report no token count, so theirs is estimated at about one token per four characters. Tokens only: no prices, and no prompts or replies are stored. Retried and cut-off answers are counted too, because they were still used.
+Every Claude and Workers AI answer reports its token counts, and the site adds them to a per-day, per-job, per-model total in the `xm_usage` table (`migrations-site/0008_usage.sql`, so run `npm run db:migrate:remote` before deploying). The **AI usage** table at the bottom of `/admin/stats` shows calls, input, cached input and output tokens for the last 7, 30 or 90 days, by job (new meme captions, image descriptions redone, voice rewrites, tag review, tag intros, tag consolidation, tag examples, tag embeddings). Workers AI models are the ones named `@cf/...`; embedding calls report no token count, so theirs is estimated at about one token per four characters. Tokens only: no prices, and no prompts or replies are stored. Retried and cut-off answers are counted too, because they were still used.
 
 Ways the site keeps token use down:
 

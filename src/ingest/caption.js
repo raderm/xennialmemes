@@ -3,7 +3,7 @@
  * description, file name and tags. The answer comes back as structured
  * output, JSON that matches the schema below.
  */
-import { bytesToBase64, normalizeTag, slugify } from '../lib/util.js';
+import { ALT_TEXT_MAX, bytesToBase64, clip, normalizeTag, slugify } from '../lib/util.js';
 import { CATEGORIES, normalizeCategory } from '../lib/tags.js';
 import { SOURCE_HINT_SCHEMA, normalizeHint } from '../lib/sources.js';
 
@@ -11,6 +11,10 @@ import { callTool, DEFAULT_MODEL } from './claude.js';
 import { currentPrompts } from '../lib/prompts.js';
 
 export { DEFAULT_MODEL };
+
+/** What an image description should hold. Also used by redescribe.js, which redoes only this field. */
+export const ALT_TEXT_RULE =
+  'Alt text for screen readers, in plain words. First say briefly what the image shows, in under 200 characters. Then transcribe every word of text in it exactly and completely, however long that makes it: never shorten, summarize or trail off. This replaces any shorter length limit for alt text in the instructions. Do not start with "Image of" or "Meme of".';
 
 const TOOL = {
   name: 'describe_meme',
@@ -24,8 +28,7 @@ const TOOL = {
       },
       alt_text: {
         type: 'string',
-        description:
-          'Alt text for screen readers, under 300 characters. Say what the image shows and transcribe every word of text in it exactly. Do not start with "Image of" or "Meme of".'
+        description: ALT_TEXT_RULE
       },
       description: {
         type: 'string',
@@ -75,17 +78,10 @@ export function sourcesPrompt(names, limit = 200) {
   return `Sources the site already credits (use the same spelling when the image names one of them): ${names.slice(0, limit).join('; ')}`;
 }
 
-function clip(text, max) {
-  const value = String(text ?? '').replace(/\s+/g, ' ').trim();
-  if (value.length <= max) return value;
-  const cut = value.slice(0, max - 1);
-  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 20))}…`;
-}
-
 /** Clean up whatever the model returned so it is always safe to store. */
 export function normalizeCaption(input, { fallbackName = 'meme' } = {}) {
   const title = clip(input?.title, 90) || 'Xennial meme';
-  const altText = clip(input?.alt_text, 420) || title;
+  const altText = clip(input?.alt_text, ALT_TEXT_MAX) || title;
   const description = clip(input?.description, 200);
   const filename = slugify(input?.filename) || slugify(title) || slugify(fallbackName) || 'xennial-meme';
   const tags = [];
@@ -132,6 +128,6 @@ export async function captionImage({ bytes, mimeType, hint, vocab = [], added = 
         : 'Describe this meme.'
     }
   );
-  const input = await callTool({ apiKey, model, system: prompts.system.caption, content, tool: TOOL, fetchImpl, cache: true, onUsage });
+  const input = await callTool({ apiKey, model, system: prompts.system.caption, content, tool: TOOL, maxTokens: 2048, fetchImpl, cache: true, onUsage });
   return normalizeCaption(input, { fallbackName: hint });
 }

@@ -9,7 +9,7 @@
  * the admin asks to re-review them (generateRewrites with `manual`). That only
  * proposes: their text changes only if the proposal is applied.
  */
-import { bytesToBase64 } from '../lib/util.js';
+import { bytesToBase64, clip } from '../lib/util.js';
 import { clearTagCaches, getPostById, updatePostText } from '../lib/db.js';
 import { tagDetails } from '../lib/tags.js';
 import { freshnessNote, wornOutIn } from '../voice.js';
@@ -39,13 +39,6 @@ const TOOL = {
 };
 
 // The instructions (with the site voice) are stored in D1: src/lib/prompts.js, key "rewrite".
-
-function clip(text, max) {
-  const value = String(text ?? '').replace(/\s+/g, ' ').trim();
-  if (value.length <= max) return value;
-  const cut = value.slice(0, max - 1);
-  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 20))}…`;
-}
 
 /** One Claude call: the new title and description for one post. */
 export async function rewriteText({ bytes, mimeType, post, tags = [], fresh = '', apiKey, model = DEFAULT_MODEL, fetchImpl = fetch, onUsage, prompts = currentPrompts() }) {

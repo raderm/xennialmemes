@@ -1,5 +1,5 @@
 /** Server-rendered HTML for every page. Plain template strings; no framework. */
-import { escapeHtml as e } from '../lib/util.js';
+import { ALT_SHORT_MAX, ALT_TEXT_MAX, clip, escapeHtml as e } from '../lib/util.js';
 import { CATEGORIES, categoryLabel } from '../lib/tags.js';
 import { textOf } from '../lib/pages.js';
 import { SEARCH_LIMIT } from '../lib/search.js';
@@ -54,7 +54,7 @@ export function postCard(post, { level = 2, eager = false, priority = false } = 
   const { w, h } = thumbSize(post);
   const href = `/p/${e(post.slug)}`;
   return `<article class="tile" data-id="${post.id}" style="--ar:${w}/${h}">
-  <a class="tile-img" href="${href}" tabindex="-1"><img src="${e(thumbUrl(post))}" alt="${e(post.alt_text)}" width="${w}" height="${h}" ${eager ? (priority ? 'fetchpriority="high"' : '') : 'loading="lazy"'} decoding="async"></a>
+  <a class="tile-img" href="${href}" tabindex="-1"><img src="${e(thumbUrl(post))}" alt="${e(clip(post.alt_text, ALT_SHORT_MAX))}" width="${w}" height="${h}" ${eager ? (priority ? 'fetchpriority="high"' : '') : 'loading="lazy"'} decoding="async"></a>
   <h${level} class="tile-title"><a href="${href}">${e(post.title)}</a></h${level}>
 </article>`;
 }
@@ -506,7 +506,7 @@ ${related.map((p) => postCard(p, { level: 3 })).join('\n')}
     <label for="edit-description">Description <span class="hint">(search snippet, up to 300 characters)</span></label>
     <textarea id="edit-description" name="description" rows="3" maxlength="300"></textarea>
     <label for="edit-alt">Alt text <span class="hint">(describe the picture and transcribe its words)</span></label>
-    <textarea id="edit-alt" name="alt_text" rows="5" maxlength="600" required></textarea>
+    <textarea id="edit-alt" name="alt_text" rows="8" maxlength="${ALT_TEXT_MAX}" required></textarea>
     <label for="edit-tags">Tags <span class="hint">(comma-separated, up to 12; existing tags are matched, new ones are created)</span></label>
     <input id="edit-tags" name="tags" autocomplete="off">
     <fieldset class="edit-source">
@@ -532,7 +532,7 @@ ${related.map((p) => postCard(p, { level: 3 })).join('\n')}
     // Link previews get a 1200x630 card made from the meme (src/site/routes.js /og/), or the original when the Images binding is off.
     image: env.IMAGES ? `/og/${post.slug}.jpg` : imageUrl(post),
     imageSize: env.IMAGES ? { width: 1200, height: 630, type: 'image/jpeg' } : { width: post.width, height: post.height, type: post.mime_type },
-    imageAlt: post.alt_text,
+    imageAlt: clip(post.alt_text, ALT_SHORT_MAX),
     page: 'post',
     jsonLd: postJsonLd(site, post, tags, url, crumbs),
     body

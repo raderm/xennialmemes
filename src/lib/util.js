@@ -9,6 +9,22 @@ export function escapeHtml(value) {
     .replaceAll("'", '&#39;');
 }
 
+/** Tidy whitespace and shorten to `max` characters at a word break, ending in "…" when anything was cut. */
+export function clip(text, max) {
+  const value = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (value.length <= max) return value;
+  const cut = value.slice(0, max - 1);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 20))}…`;
+}
+
+/**
+ * Image descriptions (xm_post.alt_text). They transcribe every word in the meme, so the full text can be
+ * long: ALT_TEXT_MAX only guards against a runaway answer. Places that repeat it beside many images, or
+ * that have a limit of their own (og:image:alt allows 420), show the first ALT_SHORT_MAX characters.
+ */
+export const ALT_TEXT_MAX = 2000;
+export const ALT_SHORT_MAX = 420;
+
 export function json(status, body, headers = {}) {
   return new Response(JSON.stringify(body), {
     status,

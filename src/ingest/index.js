@@ -96,6 +96,23 @@ export async function listingFingerprint(files) {
 }
 
 /**
+ * The copy of an image Claude reads: the original when it is small enough, otherwise a downscaled JPEG.
+ * @returns {Promise<{ bytes: Uint8Array, mimeType: string }>}
+ */
+export async function captionImageCopy(env, { bytes, mimeType, width, height }) {
+  const longEdge = Math.max(width || 0, height || 0);
+  if (env.IMAGES && (bytes.length > MAX_CAPTION_BYTES || longEdge > 2 * CAPTION_LONG_EDGE)) {
+    const targetWidth = width && height && height > width ? Math.round((CAPTION_LONG_EDGE * width) / height) : CAPTION_LONG_EDGE;
+    bytes = await resize(env.IMAGES, bytes, targetWidth, 'image/jpeg');
+    mimeType = 'image/jpeg';
+  }
+  if (bytes.length > MAX_CAPTION_BYTES) {
+    throw new Error('image is too large to caption; turn on the Images binding or upload a smaller file');
+  }
+  return { bytes, mimeType };
+}
+
+/**
  * New files that duplicate a meme already on the site are held back before Claude sees them
  * (src/lib/dupes.js); `duplicates` lists them.
  *
@@ -205,22 +222,8 @@ async function ingestOne(env, drive, file, caption, tagging, dupes) {
     }
   }
 
-  // What Claude sees: the original when it is small enough, otherwise a downscaled JPEG.
-  let captionBytes = bytes;
-  let captionMime = mimeType;
-  const longEdge = Math.max(width || 0, height || 0);
-  if (env.IMAGES && (bytes.length > MAX_CAPTION_BYTES || longEdge > 2 * CAPTION_LONG_EDGE)) {
-    const targetWidth = width && height && height > width ? Math.round((CAPTION_LONG_EDGE * width) / height) : CAPTION_LONG_EDGE;
-    captionBytes = await resize(env.IMAGES, bytes, targetWidth, 'image/jpeg');
-    captionMime = 'image/jpeg';
-  }
-  if (captionBytes.length > MAX_CAPTION_BYTES) {
-    throw new Error('image is too large to caption; turn on the Images binding or upload a smaller file');
-  }
-
   const meta = await caption({
-    bytes: captionBytes,
-    mimeType: captionMime,
+    ...(await captionImageCopy(env, { bytes, mimeType, width, height })),
     hint: usefulHint(file),
     // The run's starting tag list is identical for every meme, so Claude can cache it; tags added since are sent separately.
     vocab: tagging.base,
