@@ -1,0 +1,150 @@
+{
+  "slug": "2026-12-25",
+  "title": "A bunker in the ballroom pit, billionaires buy losses, and The Onion runs Infowars",
+  "description": "15 saves from Dec 18–25: the ballroom dig exposes a White House bunker, billionaires' midterm losses, a Border Patrol shooter talks, and arcades remembered.",
+  "week_start": "2026-12-18T11:00:00Z",
+  "week_end": "2026-12-25T11:00:00Z",
+  "summary": [
+    "The week opened with the cost of the crackdown. ProPublica's Melissa Sanchez spent hours with Charlie Exum, the Border Patrol agent who shot Marimar Martinez in Chicago and now concedes his story may not match the bullet paths, which the government still hasn't fully investigated. At Off Message, Will Stancil documented Minneapolis parents and school staff quietly running food and rent to families afraid to leave home, and TPM's Christopher Mathias showed X carrying a neo-Nazi's mosque attack to millions, moderation policies apparently optional.",
+    "Money had a rough week, at least on paper. WIRED tallied the tech billionaires, Elon Musk first, who spent record sums on candidates who lost anyway, and Paul Waldman argued at Public Notice that voters are worn out by the right's cruelty-as-content act. Liberal Currents reviewed a book on three million quiet business-owner millionaires its reviewer considers more influential than the billionaires, while Drilled's Amy Westervelt described a foundation abandoning its own climate coalition the moment the Trump administration frowned. Courage remains unfunded.",
+    "The administration kept exposing the wrong things. WIRED reported a judge blocking more of its USAID Files over privacy harms, and The New York Times found the ballroom dig revealed a long-secret White House bunker to anyone with satellite images. 404 Media's Jason Koebler set TIME's Person of the Year, Dario Amodei, against court filings alleging he approved pirating books for AI training, and The Baffler's Tyler McBrien warned that tech is building its own friendly press.",
+    "For relief, The New Yorker profiled Ben Collins and The Onion's Infowars parody, Costco is handing its tariff refunds back to members, Polygon visited an archive of over 5,000 lost arcades, and ProPublica explained how to vet a charity. We remember the arcades."
+  ],
+  "items": [
+    {
+      "title": "A Neo-Nazi Attack on a Mosque, Brought to You by X, the Everything App",
+      "url": "https://talkingpointsmemo.com/news/a-neo-nazi-attack-on-a-mosque-brought-to-you-by-x-the-everything-app",
+      "source": "TPM – Talking Points Memo",
+      "author": "Christopher Mathias",
+      "published": "2026-12-18",
+      "image": "https://talkingpointsmemo.com/wp-content/uploads/2026/12/neo-nazi-mosque-attack-X.png?w=1200",
+      "summary": "Christopher Mathias reports that X spread the livestream and manifesto of a teenage neo-Nazi who attacked a Milwaukee mosque, killing volunteer guard Dawud Alston. He argues the platform's lax moderation let posts praising the attacker and calling for more anti-Muslim violence circulate widely."
+    },
+    {
+      "title": "The Unbearable Cowardice of Climate Philanthropy",
+      "url": "https://drilled.media/newsletter/unbearable-cowardice-of-climate-philanthropy/",
+      "source": "drilled.media",
+      "author": "Amy Westervelt",
+      "published": "2026-12-18",
+      "image": "https://drilled.media/wp-content/uploads/2026/12/AdobeStock_2050520949-scaled.jpeg",
+      "summary": "Amy Westervelt recounts how a Danish foundation dropped the climate-disinformation coalition it had built once the Trump administration paid it negative attention. She argues climate philanthropy too often protects donors instead of backing bold work, and says Drilled is turning to independent funding."
+    },
+    {
+      "title": "How to Protect Your Neighbor",
+      "url": "https://www.offmessage.net/p/how-to-protect-your-neighbor?utm_source=activity_item",
+      "source": "offmessage.net",
+      "author": "Will Stancil",
+      "published": "2026-12-18",
+      "image": "https://substackcdn.com/image/fetch/$s_!xMEK!,w_1200,h_675,c_fill,f_jpg,q_auto:good,fl_progressive:steep,g_auto/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2Fe4c7b332-e9b7-4ad6-ac32-07e8e14f6b55_1276x718.png",
+      "summary": "Will Stancil describes how Minneapolis parents, neighbors and school staff built quiet aid networks during the ICE surge, bringing food, rent money and supplies to families afraid to leave home. He presents the exhausting, improvised effort as an act of community resistance."
+    },
+    {
+      "title": "Breaking the News",
+      "url": "https://thebaffler.com/latest/breaking-the-news-mcbrien",
+      "source": "The Baffler",
+      "author": "Tyler McBrien",
+      "published": "2026-12-16",
+      "image": "https://thebaffler.com/wp-content/uploads/2026/12/cropped-social.jpg",
+      "summary": "Tyler McBrien argues that tech companies and investors are building their own media outlets to get coverage without critical scrutiny. He says deals like OpenAI's purchase of TBPN and prediction markets' newsroom partnerships blur the lines between journalism, PR and advertising."
+    },
+    {
+      "title": "We used to be a proper country with glorious arcades — here's proof",
+      "url": "https://www.polygon.com/atlas-arcadia-database-interview-1980s-arcades/",
+      "source": "Polygon",
+      "author": "Matt Patches, Jen Glennon",
+      "published": "2026-12-20",
+      "image": "https://static0.polygonimages.com/wordpress/wp-content/uploads/2026/12/sandy-ut-from-right-side_aawatermark.jpg?w=1600&h=900&fit=crop",
+      "summary": "Polygon talks with David Bishop, a former Atari and Namco executive and co-founder of Atlas Arcadia, a new archive that has documented more than 5,000 arcade locations. The project gathers photos, records and memories of arcades as one of the vanishing social spaces of the 1980s and '90s."
+    },
+    {
+      "title": "Costco cuts prices after major windfall",
+      "url": "https://www.thestreet.com/retail/costco-cuts-prices-after-tariff-refunds",
+      "source": "TheStreet",
+      "author": "Maurie Backman",
+      "published": "2026-12-19",
+      "image": "https://www.thestreet.com/.image/NDA6MDAwMDAwMDAyODg1MDUx/costco-food-court-lead-3.jpg?profile=share16-9",
+      "summary": "“The warehouse club giant is sharing tariff refunds with members rather than pocketing more cash.”"
+    },
+    {
+      "title": "Area Man Buys Paper",
+      "url": "https://www.newyorker.com/magazine/2026/12/28/area-man-buys-paper?_sp=52372cfe-043e-4e09-bd94-9fb8732ba229.1797859208749.5e4f4f8f-6749-4a71-8661-84eb0b80c3c3",
+      "source": "The New Yorker",
+      "author": "Ariel Levy",
+      "published": "2026-12-28",
+      "image": "https://media.newyorker.com/photos/6b22b43738e95b114d6e47ca/16:9/w_1280,c_limit/r50187.jpg",
+      "summary": "Ariel Levy profiles Ben Collins, a former disinformation reporter who now runs The Onion, and traces how the satirical paper bought Infowars after Alex Jones's legal defeats. The piece follows Collins's turn of Jones's conspiracy site into a parody of itself."
+    },
+    {
+      "title": "Rich People Can’t Buy Elections Like They Used To",
+      "url": "https://www.wired.com/story/expired-tired-wired-elon-musk-political-donations/",
+      "source": "WIRED",
+      "author": "Tess Owen",
+      "published": "2026-12-21",
+      "image": "https://media.wired.com/photos/6b1c85e239ff833ce1938f2e/191:100/w_1280,c_limit/Cant-Buy-An-Election-04.jpg",
+      "summary": "AI and crypto billionaires drove record midterm spending, yet many of their candidates lost, led by Elon Musk's nearly half-billion-dollar bet on losing Republicans. WIRED says the losses show the limits of political money heading into 2028."
+    },
+    {
+      "title": "“We’re Not Going to Lose Any Fight”: Inside the Mind of the Border Patrol Agent Who Shot a Chicago Woman",
+      "url": "https://www.propublica.org/article/border-patrol-agent-charles-exum-marimar-martinez-chicago",
+      "source": "ProPublica",
+      "author": "Melissa Sanchez",
+      "published": "2026-12-19",
+      "image": "https://www.propublica.org/wp-content/uploads/2026/12/AP26025564302490-SOCIAL_maxHeight_3000_maxWidth_3000.jpg?resize=2000,1050",
+      "summary": "In hours of interviews with ProPublica, Border Patrol agent Charlie Exum discussed shooting Marimar Martinez in Chicago and conceded his first account may not match the bullet trajectories. The reporting finds the government has not fully investigated the shooting, and that Exum was redeployed to other cities."
+    },
+    {
+      "title": "TIME's Person of the Year Is a Piracy Kingpin",
+      "url": "https://www.404media.co/times-person-of-the-year-dario-amodei-is-a-piracy-kingpin/",
+      "source": "404 Media",
+      "author": "Jason Koebler",
+      "published": "2026-12-10",
+      "image": "https://storage.ghost.io/c/0f/76/0f76b548-bc58-4f25-abc3-3f5ebca07da4/content/images/size/w1200/2026/12/CleanShot-2026-12-10-at-10.55.19-AM@2x.png",
+      "summary": "Jason Koebler argues that TIME's choice of Anthropic CEO Dario Amodei as Person of the Year clashes with court filings alleging he approved torrenting pirated book archives at OpenAI and Anthropic. The claims come from plaintiffs in copyright lawsuits against both companies."
+    },
+    {
+      "title": "The USAID Files Are Turning Into a Debacle for the Trump Administration",
+      "url": "https://www.wired.com/story/the-usaid-files-are-turning-into-a-debacle-for-the-trump-administration/",
+      "source": "WIRED",
+      "author": "Molly Knight Raskin",
+      "published": "2026-12-22",
+      "image": "https://media.wired.com/photos/6b2078e2ed53b98c1d9d242c/191:100/w_1280,c_limit/politics_usaid_lawsuits_files.jpg",
+      "summary": "A federal judge extended an order blocking the Trump administration from posting more unredacted internal USAID records, finding it likely violated privacy law and exposed former staff to threats. Lawyers suing over USAID's dismantling say the files already released may undercut the government's own defense."
+    },
+    {
+      "title": "Millionaires Everywhere for Those With the Eyes to See",
+      "url": "https://www.liberalcurrents.com/millionaires-everywhere-for-those-with-the-eyes-to-see/",
+      "source": "Liberal Currents",
+      "author": "Cameron Cummins-Smith",
+      "published": "2026-11-25",
+      "image": "https://storage.ghost.io/c/b6/39/b6398cfc-5fe8-43f9-bf18-c8ef836a8846/content/images/2026/11/960px-Monopoly_Roadster_-4040177580--1-.jpg",
+      "summary": "Cameron Cummins-Smith reviews Owen Zidar and Eric Zwick's The Everywhere Millionaire, which finds roughly three million private business owners worth about $55 trillion together. He argues their influence on policy, through lobbying and holding office, matters more than billionaires' for anyone tackling inequality."
+    },
+    {
+      "title": "How to Vet a Nonprofit Before You Donate",
+      "url": "https://www.propublica.org/article/how-to-research-nonprofit-charity-990?utm_campaign=propublica-sprout&utm_content=1798123023&utm_medium=social&utm_source=bluesky",
+      "source": "ProPublica",
+      "author": "Teddy Amenabar",
+      "published": "2026-11-30",
+      "image": "https://www.propublica.org/wp-content/uploads/2026/11/20261124-npe-vetting-charity-lead3x2.jpg?resize=2000,1333",
+      "summary": "ProPublica's guide to checking a charity before giving covers confirming its tax-exempt status, reading its Form 990 for program spending, fundraising costs and executive pay, and consulting outside evaluators. It also flags scam tactics such as false urgency and look-alike names."
+    },
+    {
+      "title": "“Chud fatigue” has arrived, and it’s trouble for the right",
+      "url": "https://www.publicnotice.co/p/chud-republicans-trump-vance",
+      "source": "publicnotice.co",
+      "author": "Paul Waldman",
+      "published": "2026-12-22",
+      "image": "https://substackcdn.com/image/fetch/$s_!jShb!,w_1200,h_675,c_fill,f_jpg,q_auto:good,fl_progressive:steep,g_auto/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2F3e37fd45-4ea0-47e0-9c28-6fd9af367f15_4490x2993.jpeg",
+      "summary": "Paul Waldman argues Americans are tiring of the online right's cruel, trollish style now that its champions hold power. He points to midterm losses by candidates who adopted it and to young men drifting away from it."
+    },
+    {
+      "title": "How Trump’s White House Ballroom Project Exposed Closely Guarded White House Secrets",
+      "url": "https://www.nytimes.com/interactive/2026/12/24/us/trump-white-house-ballroom-east-wing-bunker-security.html?unlocked_article_code=1.aVE.I_0m.hG-aza9CHnr_&smid=url-share",
+      "source": "New York Times",
+      "author": "Simon Ducroquet, James Glanz, Anushka Patil, Raj Saha, Marco Hernandez, Junho Lee, Eric Schmitt, Yuliya Parshina-Kottas, Jeremy White",
+      "published": "2026-12-24",
+      "image": "https://static01.nyt.com/images/2026/12/21/multimedia/2026-12-03-ballroom-bunker-index/2026-12-03-ballroom-bunker-index-facebookJumbo-v4.jpg",
+      "summary": "A Times review of more than 300 images shows the excavation for Trump's East Wing ballroom exposed the exact location of a long-hidden presidential bunker and other underground structures. Security experts say leaving the site unshielded put those vulnerabilities in view of adversaries."
+    }
+  ]
+}
